@@ -2,6 +2,7 @@
 import {checkName,checkMessage,nameKey} from '../public/js/names.js';
 import {dayKey,weekKey} from '../public/js/period.js';
 import {account,tables as T1,userOf,wipe} from './account.js';
+import * as social from './social.js';
 import {TITLES} from '../public/js/titles.js';
 const MODES={adventure:1,endless:1,rush:1,bossrush:1,daily:1,event:1},DIFF={calm:.6,standard:1,sharp:1.5,brutal:2.2,hairline:3.2},FIXED={daily:'standard',event:'standard'};
 const CHAMP='endless:hairline',HIDE_AT=5;
@@ -73,10 +74,10 @@ async function api(req,env,url){
       let me=null,above=[];if(sp.get('id')){me=await rankOf(db,b,pr,sp.get('id'));if(me&&me.rank>100)above=(await db.prepare('SELECT p.name,b.score,b.wave,b.title FROM best b JOIN players p ON p.id=b.pid WHERE b.board=? AND b.period=? AND p.banned=0 ORDER BY b.score DESC,b.at ASC LIMIT 3 OFFSET ?').bind(b,pr,me.rank-4).all()).results}
       return out({rows:r.results,me,above});
     }
-    return no('Not found',404);
+    return await social.get(path,sp,{db,now,out,no,sha})||no('Not found',404);
   }
   if(req.method!=='POST')return no('Not found',404);
-  const text=await req.text();if(text.length>(path==='/api/account/save'?4e5:16000))return no('Too large',413);let b;try{b=JSON.parse(text)}catch(e){return no('Bad JSON')}if(!b||typeof b!=='object')return no('Bad JSON');
+  const text=await req.text();if(text.length>({'/api/account/save':4e5,'/api/ghost':5e4}[path]||16000))return no('Too large',413);let b;try{b=JSON.parse(text)}catch(e){return no('Bad JSON')}if(!b||typeof b!=='object')return no('Bad JSON');
   if(path==='/api/nonce'||path==='/api/google'||path.startsWith('/api/account/')){
     if(path==='/api/google'&&!await limit(db,'g'+await who(req,now),40,now))return no('Too many tries. Come back tomorrow.',429);
     return account(path,b,{db,env,now,no,out,auth:a=>auth(db,a),sign,same,take:async id=>(await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run()).meta.changes});
@@ -92,9 +93,9 @@ async function api(req,env,url){
     return r.meta.changes?out({name:nm.name,auth:u?{id,s:b.auth.s}:{id,key:k}}):no('That nickname is taken.',409);
   }
   if(path==='/api/start'){const d=FIXED[b.mode]||b.diff;if(!MODES[b.mode]||!DIFF[d])return no('Unknown mode');const t=[crypto.randomUUID(),now,b.mode,d].join('.');return out({ticket:t+'.'+await sign(t)})}
+  const ticket=async v=>{const p=String(v||'').split('.');if(p.length!==5||!same(await sign(p.slice(0,4).join('.')),p[4]))return{error:'Bad ticket'};if(now-p[1]>6*36e5)return{error:'Ticket expired'};return{id:p[0],at:+p[1],mode:p[2],diff:p[3]}},take=async id=>(await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run()).meta.changes;
   if(path==='/api/submit'){
-    const p=String(b.ticket||'').split('.');if(p.length!==5||!same(await sign(p.slice(0,4).join('.')),p[4]))return no('Bad ticket',403);
-    const[id,ts,m,d]=p;if(m!==b.mode||d!==(FIXED[m]||b.diff))return no('Ticket is for another mode',403);if(now-ts>6*36e5)return no('Ticket expired',403);
+    const tk=await ticket(b.ticket);if(tk.error)return no(tk.error,403);const{id,at:ts,mode:m,diff:d}=tk;if(m!==b.mode||d!==(FIXED[m]||b.diff))return no('Ticket is for another mode',403);
     const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);const why=plausible(b.run,m,d,(now-ts)/1000);if(why)return no(why,422);
     const first=await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run();if(!first.meta.changes)return no('This run was already submitted',409);
     // Runs count for the day they started, with a short grace period around midnight.
@@ -102,8 +103,10 @@ async function api(req,env,url){
     await db.batch([...P.map(q=>db.prepare('INSERT INTO best(board,period,pid,score,wave,title,at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(board,period,pid) DO UPDATE SET score=excluded.score,wave=excluded.wave,title=excluded.title,at=excluded.at WHERE excluded.score>best.score').bind(bd,q,pl.id,s,w,ti,now)),
       db.prepare('DELETE FROM used WHERE at<?').bind(now-12*36e5),db.prepare('DELETE FROM rate WHERE at<?').bind(now-2*864e5)]);
     if(crypto.getRandomValues(new Uint8Array(1))[0]<4)await db.batch([db.prepare("DELETE FROM best WHERE period LIKE 'd%' AND at<?").bind(now-10*864e5),db.prepare("DELETE FROM best WHERE period LIKE 'w%' AND at<?").bind(now-60*864e5),db.prepare('DELETE FROM reports WHERE day<?').bind(dayKey(now-10*864e5))]);
+    await social.leagueRun(db,pl.id,s,now,+ts);
     const r=[];for(const q of P)r.push(await rankOf(db,bd,q,pl.id));let champ=false;if(bd===CHAMP){const c=await champion(db,now);champ=!!c&&c.pid===pl.id}
-    return out({day:r[0]&&r[0].rank,week:r[1]&&r[1].rank,all:r[2]&&r[2].rank,champion:champ});
+    const ghost=m==='daily'&&r[0]&&r[0].rank===1&&r[0].score===s&&day0(now)===day0(+ts);
+    return out({...(ghost?{ghost}:{}),day:r[0]&&r[0].rank,week:r[1]&&r[1].rank,all:r[2]&&r[2].rank,champion:champ});
   }
   if(path==='/api/message'){
     const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);const c=await champion(db,now);if(!c||c.pid!==pl.id)return no('Someone has beaten your score. Take the top spot back to write.',403);
@@ -116,6 +119,7 @@ async function api(req,env,url){
     await db.prepare('INSERT OR IGNORE INTO reports(day,pid,who) VALUES(?,?,?)').bind(dayKey(now),c.pid,await who(req,now)).run();
     const n=await db.prepare('SELECT COUNT(*) AS n FROM reports WHERE day=? AND pid=?').bind(dayKey(now),c.pid).first();if(n.n>=HIDE_AT)await db.prepare('UPDATE champ SET hidden=1 WHERE day=? AND pid=?').bind(dayKey(now),c.pid).run();return out({ok:true});
   }
+  const me=await who(req,now),more=await social.post(path,b,{db,now,out,no,sha,auth:a=>auth(db,a),limit:(k,n)=>limit(db,k,n,now),me,ticket,plausible,take,champPid:()=>db.prepare("SELECT b.pid,b.score FROM best b JOIN players p ON p.id=b.pid WHERE b.board='daily:standard' AND b.period=? AND p.banned=0 ORDER BY b.score DESC,b.at LIMIT 1").bind(day0(now)).first()});if(more)return more;
   return no('Not found',404);
 }
 export default{async fetch(req,env){const url=new URL(req.url);if(url.pathname.startsWith('/api/')){try{return await api(req,env,url)}catch(e){console.error(e&&e.message);return no('Server error',500)}}return env.ASSETS.fetch(req)}};

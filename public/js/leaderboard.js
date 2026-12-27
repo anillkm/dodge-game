@@ -17,9 +17,10 @@ export function saveLocal(run,mode,diff,day){
   const k=key(mode,diff,day),l=store.boards[k]=(store.boards[k]||[]);l.push({name:store.nick||'You',score:run.score,wave:run.wave,at:Date.now()});l.sort((a,b)=>b.score-a.score);l.length=Math.min(l.length,20);
   const ds=Object.keys(store.boards).filter(k=>k.startsWith('daily:')).sort();while(ds.length>14)delete store.boards[ds.shift()];save();
 }
+export const pack=run=>({score:run.score,time:run.time,waves:run.waves,wave:run.wave,grazes:run.grazes,echo:run.echo,phase:run.phase,events:run.events,upgrades:run.upgrades,log:run.log});
 export async function submit(run,mode,diff,ticket){
   if(!store.acct)return{why:'name'};if(!ticket)return{why:'offline'};
-  try{return await call('/api/submit',{ticket,auth:store.acct,title:store.title,mode,diff:dOf(mode,diff),run:{score:run.score,time:run.time,waves:run.waves,wave:run.wave,grazes:run.grazes,echo:run.echo,phase:run.phase,events:run.events,upgrades:run.upgrades,log:run.log}})}catch(e){if(e.status===403&&/nickname/.test(e.message)){store.acct=null;save();return{why:'name'}}return{why:e.message}}
+  try{return await call('/api/submit',{ticket,auth:store.acct,title:store.title,mode,diff:dOf(mode,diff),run:pack(run)})}catch(e){if(e.status===403&&/nickname/.test(e.message)){store.acct=null;save();return{why:'name'}}return{why:e.message}}
 }
 export async function top(mode,diff,period,day){try{const r=await call(`/api/top?mode=${mode}&diff=${dOf(mode,diff)}&period=${period}&id=${id()}`);return{global:true,...r}}catch(e){return{global:false,rows:store.boards[key(mode,diff,day)]||[]}}}
 export const sendMessage=message=>call('/api/message',{auth:store.acct,message});

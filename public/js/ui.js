@@ -1,13 +1,13 @@
-import {store,save,reset,levelOf,missions,claim,ACH,achHave,unlocked,howText,buy,nextUnlock,refresh,today,mastery,MAST_MAX,titles,CHAPTERS,chapterNow,stepDone,chapterDone,season,tierReward,TIERS,TIER_XP,event,rested,setOwned,auraId,exportCode,importCode,bestKey,all,shop,price,featured} from './store.js';
+import {store,save,reset,levelOf,missions,claim,ACH,achHave,unlocked,howText,buy,nextUnlock,refresh,today,mastery,MAST_MAX,titles,CHAPTERS,chapterNow,stepDone,chapterDone,season,tierReward,TIERS,TIER_XP,event,rested,setOwned,auraId,exportCode,importCode,bestKey,all,shop,price,featured,LEAGUES,LEAGUE_PAY,leagueClaim} from './store.js';
 import {MODES,DIFFS,WORLDS,TAGS,SETS,UPGRADES} from './content.js';
 import {DRILLS} from './patterns.js';
 import {COSMETICS,COLLECTIONS,RARITY,find,drawSkin,aura} from './cosmetics.js';
 import {themeOf} from './themes.js';
 import {backdrop} from './backdrop.js';
 import {TITLES} from './titles.js';
-import {SITE} from './config.js';
 import {T,fmt,setLang,lang} from './lang.js';
 import * as A from './account.js';
+import * as X from './social.js';
 import {top,homeInfo,setName,sendMessage,report} from './leaderboard.js';
 import {checkName,checkMessage,MSG_MAX} from './names.js';
 import {setVolume,sfx,initAudio} from './audio.js';
@@ -44,12 +44,12 @@ export function writeMessage(done){
 }
 // ---------- home ----------
 export function home(go){
-  if(store.world<sel.world)sel.world=store.world;loadChamp();
+  if(store.world<sel.world)sel.world=store.world;loadChamp();leagueNews(go);
   const draw=()=>{
     const L=levelOf(store.xp),m=store.mode,df=store.diff,ms=missions(),dot=ms.some(x=>!x.claimed&&x.have>=x.goal),ev=event(),rs=rested(),mo=MODES.find(x=>x.id===m);
     const keep=[ui.querySelector('.modes'),ui.querySelector('.opts')].map(x=>x?x.scrollLeft:0),foc=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.a:null;
     const chips=(k,l,on)=>`<div class="opts" role="group">${l.map(([id,n,off])=>`<button class="chip" data-a="${k}:${id}" aria-pressed="${String(on)===String(id)}" ${off?'disabled':''}>${n}</button>`).join('')}</div>`;
-    const lower=m==='daily'?`<p class="hint">Everyone plays the same Standard run today. A new one starts at midnight UTC.</p>`
+    const lower=m==='daily'?`<p class="hint">Everyone plays the same Standard run today. A new one starts at midnight UTC.</p>`+chips('ghost',[['world','Race the number one'],['mine','Race my best',!X.myGhost()],['off','No ghost']],store.ghost)
       :m==='event'?`<p class="hint evh"><b>${ev.name}.</b> ${ev.rule} ${ev.won?`Reward won. Best ${fmt(ev.best)}.`:`Score ${fmt(ev.goal)} to win ${find(...ev.reward).name}.${ev.best?` Best ${fmt(ev.best)}.`:''}`} Ends in ${left(weekEnds())}.</p>`
       :chips('diff',DIFFS.map(d=>[d.id,d.name]),df)+(m==='adventure'&&store.world?chips('world',WORLDS.map((w,i)=>[i,i>store.world?'Locked':w.name,i>store.world]),sel.world):m==='training'?chips('drill',Object.keys(DRILLS).map(d=>[d,d[0].toUpperCase()+d.slice(1)]),sel.drill):`<p class="hint">${DIFFS.find(d=>d.id===df).blurb}</p>`);
     show('home',`<div class="home"><div class="top"><h1 class="logo" data-t="ECHOSKIM">ECHOSKIM</h1>
@@ -60,7 +60,7 @@ export function home(go){
       <div class="go"><button class="play" data-a="play">Play</button>${rs?`<span class="rest">Double XP and coins for your next ${rs>1?rs+' runs':'run'}</span>`:''}</div>
       <nav class="nav" aria-label="Menu">${[['locker','Locker'],['season','Season'],['missions','Missions'],['ranks','Ranks'],['profile','Profile'],['settings','Settings']].map(([k,n])=>`<button data-a="open:${k}" class="${k==='missions'&&dot?'dot':''}"><svg viewBox="0 0 24 24" aria-hidden="true">${ico[k]}</svg>${n}</button>`).join('')}</nav>
       <div class="legal"><a href="how-to-play.html">How to play</a><a href="privacy.html">Privacy</a></div></div>`,
-      {mode:x=>{store.mode=x;save();draw()},diff:x=>{store.diff=x;save();draw()},world:i=>{sel.world=+i;draw();go.preview(+i)},drill:x=>{sel.drill=x;draw()},play:()=>go.play(),open:k=>open(k,go),...champActs(()=>go.home())});
+      {mode:x=>{store.mode=x;save();draw()},diff:x=>{store.diff=x;save();draw()},ghost:x=>{store.ghost=x;save();draw();X.loadGhost()},world:i=>{sel.world=+i;draw();go.preview(+i)},drill:x=>{sel.drill=x;draw()},play:()=>go.play(),open:k=>open(k,go),...champActs(()=>go.home())});
     paintChamp();const a=ui.querySelector('.modes'),b=ui.querySelector('.opts');if(a)a.scrollLeft=keep[0];if(b)b.scrollLeft=keep[1];
     const p=ui.querySelector('.mode[aria-pressed=true]');if(p&&a.scrollWidth>a.clientWidth&&(p.offsetLeft<a.scrollLeft||p.offsetLeft+p.offsetWidth>a.scrollLeft+a.clientWidth))a.scrollLeft=p.offsetLeft-16;
     if(foc){const f=ui.querySelector(`[data-a="${foc}"]`);f&&f.focus({preventScroll:true})}go.placed&&go.placed();
@@ -165,11 +165,46 @@ function nickClash(go,c){ // this device and the account both own a nickname
 }
 // ---------- rankings ----------
 let rk={period:'day'};
+const views=v=>tabs('v',[['world','World'],['league','League'],['friends','Friends']],v),viewActs=go=>({v:x=>{cur='';x==='league'?leagueUI(go):x==='friends'?friendsUI(go):ranks(go)}});
+const COLS=['#c98a5a','#c3cbe0','#ffd24d','#7de8ff','#c79bff'];
+async function leagueUI(go){
+  sheet('ranks','Ranks',views('league')+`<div id="lg"><p class="hint">Loading the league</p></div>`,{...viewActs(go),nick:()=>askName(()=>leagueUI(go)),play:()=>{if(store.mode==='training')store.mode='endless';go.play()}},go);const box=$('#lg');let d;
+  try{d=await X.league()}catch(e){if(box.isConnected)box.innerHTML='<p>The league shows up here when you are online.</p>';return}if(!box.isConnected)return;
+  const n=d.rows.length,badge=`<div class="lgh" style="--lc:${COLS[d.tier]}"><i></i><div><h3>${LEAGUES[d.tier]} league</h3><p class="hint">Ends in ${left(d.ends)}</p></div></div>`;
+  box.innerHTML=badge+(!store.acct?`<p>Choose a nickname to join. You start in Bronze.</p><div class="row" style="margin:14px 0"><button class="btn sun" data-a="nick">Choose a nickname</button></div>`:!n?`<p>Finish one run this week to join a group.</p><div class="row" style="margin:14px 0"><button class="btn sun" data-a="play">Play</button></div>`:
+   `<p class="hint">${d.solo?`Your group is still small. Reach ${fmt(d.solo)} points to move up.`:d.up?d.up===1?'First place moves up.':`The top ${d.up} move up.`:'You are in the highest league.'}</p>${d.down?`<p class="hint">${d.down===1?'Last place moves down.':`The last ${d.down} move down.`}</p>`:''}<table><tr><th>Place</th><th>Player</th><th>Points</th></tr>${d.rows.map((x,i)=>`<tr class="${x.me?'you':''} ${i<d.up&&!d.solo?'goup':i>=n-d.down?'godn':''}"><td class="num">${i+1}</td><td class="nm"><span data-raw>${esc(x.name)}</span></td><td class="num">${fmt(x.pts)}</td></tr>`).join('')}</table>`)
+   +`<h3>How it works</h3><p>Your ten best runs of the week count, in any mode. A better score gives more points: 10,000 gives 100 and 1,000,000 gives 1,000. Everyone who plays gets coins when the week ends, and a week off costs you nothing.</p><div class="lgr">${LEAGUES.map((l,i)=>`<div style="--lc:${COLS[i]}"><i></i><b>${l}</b><span class="num">${LEAGUE_PAY[i]} coins</span></div>`).join('')}</div>`;
+}
+let lgSeen=0;async function leagueNews(go){
+  if(!store.acct||Date.now()-lgSeen<6e5)return;lgSeen=Date.now();let d;try{d=await X.league()}catch(e){lgSeen=0;return}const l=d.last;if(!l||store.lg['w'+l.week])return;if(cur!=='home'){lgSeen=0;return}
+  const pay=leagueClaim(l);sfx('win');show('form',`<div class="over"><div class="card"><h2>${l.next>l.tier?'You moved up':'League results'}</h2><div class="lgh" style="--lc:${COLS[l.next]}"><i></i><div><h3>${LEAGUES[l.next]} league</h3><p>You finished ${ord(l.rank)} of ${l.n} in the ${LEAGUES[l.tier]} league.</p></div></div><p class="pb new" style="margin:14px 0"><span class="coin">+${pay}</span></p><button class="btn sun" data-a="ok">Continue</button></div></div>`,{ok:()=>go.home()});
+}
+const mName=o=>MODES.find(m=>m.id===o.mode).name+(['daily','event'].includes(o.mode)?'':', '+DIFFS.find(d=>d.id===o.diff).name);
+async function friendsUI(go){
+  const l=X.duelList();sheet('ranks','Ranks',views('friends')+(l.length?`<ul class="list" id="fr">${l.map(d=>`<li class="li" id="f${d.id}"><div><b>${mName(d)}</b><p>Loading scores</p></div><div class="row"><button class="btn" data-a="open:${d.id}">Open</button></div></li>`).join('')}</ul>`:'<p>Finish a run, then press Challenge a friend. Your friend gets the same run and tries to beat your score.</p>'),{...viewActs(go),open:id=>duelOpen(id,go)},go);
+  for(const d of l){let t;try{const i=await X.duelInfo(d.id),me=i.runs.findIndex(r=>r.me);t=i.runs.length<2?'Nobody has answered yet.':me===0?`You lead ${i.runs.length} players.`:`${me<0?'Not played yet':`You are ${ord(me+1)} of ${i.runs.length}`}. Best: ${fmt(i.runs[0].score)}`}catch(e){t=e.message}const e=$('#f'+d.id+' p');if(!e)return;e.textContent=t}
+}
+const dRows=l=>`<table>${l.map((x,i)=>`<tr class="${x.me?'you':''}"><td class="num">${i+1}</td><td class="nm">${x.name?`<span data-raw>${esc(x.name)}</span>`:'<span>Guest</span>'}${x.me?' <small>You</small>':x.host?' <small>Sent the challenge</small>':''}</td><td class="num">${fmt(x.score)}</td></tr>`).join('')}</table>`;
+const target=d=>{const o=d.runs.filter(r=>!r.me);return o.length?o[0].score:d.runs[0]?d.runs[0].score:0};
+export async function duelOpen(id,go){
+  show('form','<div class="over"><div class="card"><h2>Friend challenge</h2><p style="margin:14px 0">Loading the challenge</p></div></div>');let d;
+  try{d=await X.duelInfo(id)}catch(e){show('form',`<div class="over"><div class="card"><h2>Friend challenge</h2><p style="margin:14px 0">${esc(e.message)}</p><button class="btn sun" data-a="skip">Menu</button></div></div>`,{skip:()=>go.home()});return}
+  const h=d.runs.find(r=>r.host)||d.runs[0]||{name:'',score:0,me:0},mine=h.me;d.target=target(d);
+  show('form',`<div class="over"><div class="card"><h2>${mine?'Your challenge':'You are challenged'}</h2><p style="margin:12px 0 2px">${mine?'Send the link to a friend. They get the same run.':h.name?`<b data-raw>${esc(h.name)}</b> <span>dares you to beat this score.</span>`:'A friend dares you to beat this score.'}</p><div class="big num">${fmt(h.score)}</div><p class="hint">${mName(d)}</p>${d.runs.length>1?dRows(d.runs):''}<div class="row" style="margin-top:18px">${mine?'<button class="btn sun" data-a="send">Send the link</button>':'<button class="play" data-a="go" style="flex:1">Play</button>'}<button class="btn" data-a="skip">${mine?'Menu':'Not now'}</button></div></div></div>`,{go:()=>go.duel(d),skip:()=>go.home(),send:()=>sendLink(id,h.score,()=>duelOpen(id,go))});
+}
+function sendLink(id,score,done){
+  const url=X.duelLink(id),t=T(`Can you beat my ${fmt(score)} in ECHOSKIM? You get exactly the same run.`);
+  show('form',`<div class="over"><div class="card"><h2>Challenge a friend</h2><p style="margin:12px 0">Whoever opens this link plays the same run and tries to beat your score.</p><input type="text" id="dl" readonly aria-label="Challenge link" value="${esc(url)}"><div class="row" style="margin-top:14px">${navigator.share?'<button class="btn sun" data-a="share">Send</button>':''}<button class="btn ${navigator.share?'':'sun'}" data-a="copy">Copy link</button><button class="btn" data-a="skip">Back</button></div></div></div>`,{skip:done,share:()=>navigator.share({title:'ECHOSKIM',text:t,url}).catch(e=>{if(e.name!=='AbortError')toast('Sharing is blocked in this browser')}),copy:async()=>{try{await navigator.clipboard.writeText(t+' '+url);toast('Copied')}catch(e){$('#dl').select();toast('Copy the text in the box')}}});
+}
+export function duelNote(d,o,go){
+  const e=$('#rk2');if(!e)return;if(d.error){e.innerHTML=`<span>${esc(d.error)}</span>`;return}const me=d.runs.find(r=>r.me),rv=d.runs.filter(r=>!r.me)[0],b=ui.querySelector('.card h2');o.duel={...d,target:target(d)};
+  const w=!rv||me.score>rv.score;if(w&&rv&&!o.won){o.won=1;store.stats.duelWins=(store.stats.duelWins||0)+1;refresh();save();sfx('record')}if(b)b.textContent=!rv?'Run over':w?'You win':me.score===rv.score?'A draw':'They win';e.className='';e.innerHTML=dRows(d.runs.slice(0,5));
+}
 async function ranks(go,mode=store.mode==='training'?'endless':store.mode,diff=store.diff,period=rk.period){
   rk.period=period;const fix=mode==='daily'||mode==='event',tk=rk.t={};
-  sheet('ranks','Ranks',tabs('m',MODES.filter(m=>m.id!=='training').map(m=>[m.id,m.name]),mode)+(fix?'':tabs('d',DIFFS.map(d=>[d.id,d.name]),diff))+tabs('p',[['day','Today'],['week','This week'],['all','All time']],period)+`<div id="rk"><p class="hint">Loading scores</p></div>
+  sheet('ranks','Ranks',views('world')+tabs('m',MODES.filter(m=>m.id!=='training').map(m=>[m.id,m.name]),mode)+(fix?'':tabs('d',DIFFS.map(d=>[d.id,d.name]),diff))+tabs('p',[['day','Today'],['week','This week'],['all','All time']],period)+`<div id="rk"><p class="hint">Loading scores</p></div>
    <div class="row" style="margin-top:20px;align-items:center"><span style="flex:1">Nickname: <b ${store.nick?'data-raw':''}>${store.nick?esc(store.nick):'not set'}</b></span><button class="btn ${store.acct?'':'sun'}" data-a="nick">${store.nick?'Change':'Choose one to enter'}</button></div>`,
-   {m:x=>ranks(go,x,diff,period),d:x=>ranks(go,mode,x,period),p:x=>ranks(go,mode,diff,x),nick:()=>askName(()=>ranks(go,mode,diff,period))},go);
+   {...viewActs(go),m:x=>ranks(go,x,diff,period),d:x=>ranks(go,mode,x,period),p:x=>ranks(go,mode,diff,x),nick:()=>askName(()=>ranks(go,mode,diff,period))},go);
   const box=$('#rk'),r=await top(mode,diff,period,today());if(!box.isConnected||rk.t!==tk)return;
   const row=(x,i,me)=>`<tr class="${me?'you':''}"><td class="num">${i}</td><td class="nm"><span data-raw>${esc(x.name)}</span>${TITLES[x.title]?`<small>${TITLES[x.title]}</small>`:''}</td><td class="num">${x.wave|0}</td><td class="num">${fmt(x.score)}</td></tr>`;
   const mine=r.global&&r.me&&r.me.rank>100?`<tr class="gapr"><td colspan="4">Your place</td></tr>${r.above.map((x,i)=>row(x,r.me.rank-r.above.length+i)).join('')}${row({name:store.nick,...r.me},fmt(r.me.rank),1)}`:'';
@@ -203,21 +238,22 @@ export function upgrade(list,g,done){
 export function moveFocus(k){const l=[...ui.querySelectorAll('button:not([disabled]),input,a')].filter(b=>b.offsetParent);if(!l.length)return;const j=l.indexOf(document.activeElement);l[j<0?(cur==='home'?l.findIndex(b=>b.classList.contains('play')):0):(j+k+l.length)%l.length].focus()}
 export function pause(g,go){show('pause',`<div class="over"><div class="card"><h2>Paused</h2><p style="margin:12px 0 20px">${g.mode==='training'?'Training':esc(g.world.name)+', wave '+g.wave}</p><div class="row"><button class="btn sun" data-a="r">Resume</button><button class="btn" data-a="n">Restart</button><button class="btn" data-a="s">Settings</button><button class="btn" data-a="q">Quit to menu</button></div>
   ${g.run.upgrades?`<h3 style="margin:26px 0 8px;font-size:20px">Your build</h3><p>${UPGRADES.filter(u=>g.up[u.id]).map(u=>u.name+(g.up[u.id]>1?' x'+g.up[u.id]:'')).join(', ')}</p>`:''}</div></div>`,{r:go.resume,n:go.restart,s:()=>settings(go,()=>pause(g,go)),q:go.home});ui.querySelector('.btn').focus({preventScroll:true})}
-export function results(run,rec,o,go){
+export function results(run,rec,o,go,tk){
   const n=nextUnlock(),L=rec.L1,up=L.level>rec.L0.level,title=run.win?({adventure:'You made it out',bossrush:'All five down',rush:'Time'}[o.mode]||'Run complete'):'Run over',se=season(),ci=chapterNow(),ch=ci<CHAPTERS.length?CHAPTERS[ci].steps.map(([t,k,g],j)=>({t,f:Math.min(1,(store.stats[k]||0)/g),d:stepDone(ci,j),h:Math.min(g,store.stats[k]||0),g})).filter(x=>!x.d).sort((a,b)=>b.f-a.f)[0]:null;
   const got=[...rec.ach.map(a=>'Award: '+a.name),...rec.fresh.map(x=>'Unlocked: '+x.c.name),...rec.sea.got.filter(x=>!rec.fresh.some(f=>f.c.name===x)).map(x=>'Season: '+x),...rec.story.map(x=>'Story: '+x),...(rec.evWin?['Event reward: '+rec.evWin]:[]),...(rec.m1>rec.m0?[`Mastery ${rec.m1}`]:[])];
-  show('results',`<div class="over"><div class="card"><h2>${title}</h2><div class="big num" id="rs">${fmt(run.score)}</div><p class="pb ${rec.pb?'new':''}">${rec.pb?(rec.old?`New best, up ${fmt(run.score-rec.old)}`:'First score on the board'):rec.old===run.score?'Level with your best':`${fmt(rec.old-run.score)} short of your best`}</p><div id="rk2" class="rankline" aria-live="polite">${o.mode==='training'?'':'Checking your place in the world'}</div>
+  show('results',`<div class="over"><div class="card"><h2>${title}</h2><div class="big num" id="rs">${fmt(run.score)}</div><p class="pb ${rec.pb?'new':''}">${o.duel?'Friend challenge':rec.pb?(rec.old?`New best, up ${fmt(run.score-rec.old)}`:'First score on the board'):rec.old===run.score?'Level with your best':`${fmt(rec.old-run.score)} short of your best`}</p><div id="rk2" class="rankline" aria-live="polite">${o.mode==='training'?'':o.duel?'Comparing scores':'Checking your place in the world'}</div>
    <div class="trio"><div><b class="num">${run.wave}</b><span>Wave</span></div><div><b class="num">x${run.maxMult}</b><span>Best multiplier</span></div><div><b class="num">${run.grazes}</b><span>Grazes</span></div><div><b class="num">${run.challenges}</b><span>Challenges</span></div><div><b class="num">${dur(run.time)}</b><span>Survived</span></div></div>
    <div class="prog"><div class="t"><b>Level ${L.level}${up?', level up':''}</b><span class="num">${rec.dbl?'Doubled: ':''}+${rec.xp} XP, <span class="coin">+${rec.coins}</span></span></div><span class="bar" id="xb" style="--p:${up?0:rec.L0.into/rec.L0.need*100}%"><i></i></span>
     <div class="t"><span>Season tier ${se.tier}</span><span class="num">${se.tier>=TIERS?'Complete':TIER_XP-se.into+' XP to go'}</span></div>${bar(se.into/TIER_XP,'var(--echo)')}
     ${n?`<div class="t"><span>Next: ${n.c.name}</span><span class="num">${n.text}</span></div>${bar(n.f,'var(--ac)')}`:''}${ch?`<div class="t"><span>Story: ${ch.t}</span><span class="num">${fmt(ch.h)} / ${fmt(ch.g)}</span></div>${bar(ch.f,'var(--hot)')}`:''}</div>
    ${got.length?`<div class="got">${got.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}
-   <div class="row" style="margin-top:18px"><button class="play" data-a="again" style="flex:1">Go again</button></div><div class="row" style="margin-top:10px"><button class="btn" data-a="home" style="flex:1">Menu</button><button class="btn" data-a="share" style="flex:1">Share score</button></div></div></div>`,
-   {again:go.restart,home:go.home,name:()=>askName(()=>go.home()),write:()=>writeMessage(()=>go.home()),share:async()=>{const t=`I scored ${fmt(run.score)} in ECHOSKIM ${MODES.find(m=>m.id===o.mode).name}. Can you beat it?`,url=SITE;try{if(navigator.share)await navigator.share({title:'ECHOSKIM',text:t,url});else{await navigator.clipboard.writeText(t+' '+url);toast('Copied to clipboard')}}catch(e){if(e.name!=='AbortError')toast('Sharing is blocked in this browser')}}});
+   <div class="row" style="margin-top:18px"><button class="play" data-a="again" style="flex:1">Go again</button></div><div class="row" style="margin-top:10px"><button class="btn" data-a="home" style="flex:1">Menu</button>${o.mode==='training'?'':o.duel?'<button class="btn" data-a="re" style="flex:1">Rematch</button>':`<button class="btn ${o.rematch?'sun':''}" data-a="duel" style="flex:1">${o.rematch?'Send the rematch':'Challenge a friend'}</button>`}</div></div></div>`,
+   {again:go.restart,home:go.home,name:()=>askName(()=>go.home()),write:()=>writeMessage(()=>go.home()),re:()=>go.rematch(o),duel:async()=>{const b=ui.querySelector('[data-a=duel]'),again=()=>{results(run,{...rec},o,go,tk);const e=$('#rk2');if(e&&o.note)rankNote(o.note)};if(o.link){sendLink(o.link,run.score,again);return}b.disabled=true;try{o.link=await X.duelCreate(run,o,await tk);sendLink(o.link,run.score,again)}catch(e){b.disabled=false;sfx('denied');toast(e.message)}}});
+  if(o.rematch&&!o.toldRe){o.toldRe=1;setTimeout(()=>toast('Send this run back to your friend'),700)}
   requestAnimationFrame(()=>requestAnimationFrame(()=>{const b=$('#xb');b&&b.style.setProperty('--p',L.into/L.need*100+'%')}));
 }
 const ord=n=>fmt(n)+(n%100>10&&n%100<14?'th':{1:'st',2:'nd',3:'rd'}[n%10]||'th');
-export function rankNote(r){
+export function rankNote(r,o){if(o)o.note=r;
   const e=$('#rk2');if(!e)return;if(r.champion){champ.at=0;store.stats.champion=1;refresh();save();sfx('record')}
   e.innerHTML=r.all?`<b>World rank</b><span>${ord(r.day)} today</span><span>${ord(r.week)} this week</span><span>${ord(r.all)} all time</span>${r.champion?'<button class="btn sun" data-a="write">You lead today. Write a message</button>':''}`:r.why==='name'?'<button class="btn" data-a="name">Choose a nickname to join the world rankings</button>':esc(r.why==='offline'?'You were offline when this run started, so it stays on this device.':r.why);
 }

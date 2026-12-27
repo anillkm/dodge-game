@@ -7,6 +7,7 @@ import {WORLDS,DIFFS,UPGRADES,SETS,TAGS,baseStats} from './content.js';
 import {Boss,BOSS_IDS,bossInfo} from './bosses.js';
 import {makeRng} from './rng.js';
 import {TAU,rgba,glow,style} from './draw.js';
+import {T} from './lang.js';
 import {find,drawSkin,aura,skinCopy} from './cosmetics.js';
 const STEP=1/120,cl=(v,a,b)=>v<a?a:v>b?b:v,HN=720;
 const nop=()=>{};
@@ -31,6 +32,7 @@ export class Game{
     this.wave=0;this.world=WORLDS[0];this.startWorld=o.world||0;this.wave=o.mode==='adventure'?this.startWorld*5:0;this.beat=0;this.still=false;
     this.drill=o.drill||'lasers';this.drillK=o.drillK??1;this.tut=o.tutorial||false;
     this.pendingPicks=o.mode==='adventure'?this.startWorld*2:0;
+    this.path=o.record?{w:[],b:[]}:null;this.pt=0;this.wt=0;
     this.setWorld(0);
     if(this.pendingPicks)this.offer();else this.nextWave();
   }
@@ -60,7 +62,7 @@ export class Game{
   }
   // ---- flow ----
   nextWave(){
-    const m=this.mode;this.wave++;this.waveT=0;this.main=this.light=null;this.gap=1.1;this.lgap=5;this.planChallenge();this.kin=1;this.hitWave=0;this.recent=[];this.state='play';this.clearT=0;
+    const m=this.mode;this.wave++;this.waveT=0;this.wt=0;this.pt=0;if(this.path)this.path.w.push(0);this.main=this.light=null;this.gap=1.1;this.lgap=5;this.planChallenge();this.kin=1;this.hitWave=0;this.recent=[];this.state='play';this.clearT=0;
     let n=(this.wave-1)%5+1,wi,boss=false;
     if(m==='rush'){this.setWorld(this.order[Math.floor(this.rng()*5)]);this.waveDur=60;this.k0=1.2;this.banner('60 seconds','Hits cost multiplier, not hearts')}
     else if(m==='training'){this.setWorld(0);this.waveDur=1e9;this.k0=this.drillK;this.gap=.7}
@@ -141,7 +143,7 @@ export class Game{
     const s=this.s,p=this.player;if(this.inv>0||this.dashT>0||this.state!=='play')return;
     if(h.kind==='echo'&&s.kindred&&this.kin){this.kin=0;this.inv=.8;this.sfx('shield');this.pop('KINDRED',p.x,p.y-26,'#c9adff',18);return}
     if(s.bubble&&this.bub<=0){this.bub=s.bubble;this.inv=1;this.rings.push({x:p.x,y:p.y,r:90,t:0});this.sfx('shield');this.pop('BLOCKED',p.x,p.y-26,this.pal.safe,18);return}
-    this.run.hits++;this.hitWave=1;this.sinceHit=0;this.chain=0;this.mult=Math.max(1,this.mult*(1-s.loss));this.inv=s.inv;this.shake(14);this.hitStop(.09);this.burst(p.x,p.y,this.pal.hz,26,260);h.cool=1.6;h.near=Infinity;this.flash=1;this.sfx('hit');this.hooks.hit&&this.hooks.hit();
+    this.run.hits++;this.killer=(h.d&&h.d.name?'boss':h.kind||'other')+(this.ev[0]?'+'+this.ev[0].id:'');this.hitWave=1;this.sinceHit=0;this.chain=0;this.mult=Math.max(1,this.mult*(1-s.loss));this.inv=s.inv;this.shake(14);this.hitStop(.09);this.burst(p.x,p.y,this.pal.hz,26,260);h.cool=1.6;h.near=Infinity;this.flash=1;this.sfx('hit');this.hooks.hit&&this.hooks.hit();
     for(const q of this.hazards)if(q.kind==='bullet'&&q.vx!==undefined&&Math.hypot(q.x-p.x,q.y-p.y)<150)q.dead=true;
     if(this.sets.has('flux'))this.slowT=2;
     if(this.mode==='rush'||this.mode==='training'||this.tut)return;
@@ -165,7 +167,7 @@ export class Game{
     for(const p of this.pops)p.t+=dt;this.pops=this.pops.filter(p=>p.t<.8);for(const r of this.rings)r.t+=dt;this.rings=this.rings.filter(r=>r.t<.45);
   }
   step(dt,inp,first){
-    const p=this.player,s=this.s;this.t+=dt;this.bt+=dt*this.bpm/60*(this.has('overdrive')?1.12:1);this.onBeat=false;if(Math.floor(this.bt)!==this.beatN){this.beatN=Math.floor(this.bt);this.onBeat=true;if(this.state==='play')this.beatTick()}
+    const p=this.player,s=this.s;this.t+=dt;this.wt+=dt;if(this.path&&(this.pt+=dt)>=.1&&this.path.b.length<24000){this.pt-=.1;this.path.w[this.path.w.length-1]++;this.path.b.push(Math.round(p.x*.3125),Math.round(p.y*.3125))}this.bt+=dt*this.bpm/60*(this.has('overdrive')?1.12:1);this.onBeat=false;if(Math.floor(this.bt)!==this.beatN){this.beatN=Math.floor(this.bt);this.onBeat=true;if(this.state==='play')this.beatTick()}
     if(this.state==='clear'){this.clearT-=dt;this.move(dt,inp,first);if(this.clearT<=0){if(this.after==='win')this.finish(true);else if(this.after==='offer')this.offer();else this.nextWave()}return}
     this.waveT+=dt;this.inv-=dt;this.lowT-=dt;this.slipT-=dt;if(this.bub>0)this.bub-=dt;
     this.move(dt,inp,first);
@@ -239,8 +241,13 @@ export class Game{
   }
   // ---- drawing (arena units, 0..800) ----
   get cos(){return this.o.cos||{skin:'spark',trail:'line',burst:'shatter',color:'#ffe14d'}}
+  // Another run of today's seed, faint and underneath every hazard. It never collides with anything.
+  drawGhost(c){
+    const G=this.o.ghost;if(!G||this.state==='over')return;const n=G.w[this.wave-1];if(!n)return;const q=Math.min(n-1,this.wt*10-1),i=Math.max(0,Math.floor(q)),o=G.at[this.wave-1]+i,f=Math.max(0,Math.min(1,q-i)),j=Math.min(o+1,G.at[this.wave-1]+n-1),x=(G.b[o*2]+(G.b[j*2]-G.b[o*2])*f)*3.2,y=(G.b[o*2+1]+(G.b[j*2+1]-G.b[o*2+1])*f)*3.2,last=!G.w[this.wave],a=last&&this.wt*10>n?Math.max(0,1-(this.wt*10-n)/12):1;if(!a)return;
+    c.save();c.globalAlpha=.3*a;c.strokeStyle=c.fillStyle=style.light?'#3a1d5c':'#ffffff';c.lineWidth=2;c.beginPath();c.arc(x,y,13,0,TAU);c.stroke();c.globalAlpha=.16*a;c.beginPath();c.arc(x,y,10,0,TAU);c.fill();c.globalAlpha=.3*a;c.font='700 14px Text, sans-serif';c.textAlign='center';c.fillText(G.name,cl(x,60,S-60),y<40?y+32:y-20);c.restore();
+  }
   draw(c){
-    const p=this.player,pal=this.pal,cos=this.cos,R=this.react,skin=x=>skinCopy(x,cos.skin,cos.color,this.t,R);
+    this.drawGhost(c);const p=this.player,pal=this.pal,cos=this.cos,R=this.react,skin=x=>skinCopy(x,cos.skin,cos.color,this.t,R);
     if(this.inset>1){const i=this.inset;c.fillStyle=rgba(pal.hz,.16);c.beginPath();c.rect(-10,-10,S+20,S+20);c.rect(i,S-i,S-2*i,2*i-S);c.fill('evenodd');c.strokeStyle=pal.accent;c.lineWidth=4;c.strokeRect(i,i,S-2*i,S-2*i)}
     for(const e of this.ev)CH[e.id].draw&&CH[e.id].draw(c,this,e);if(this.perm.has('wind'))CH.wind.draw(c,this,{dir:Math.floor(this.t/6)*2.4});
     if(this.well){const w=this.well;for(let i=0;i<4;i++){c.strokeStyle=rgba(pal.accent,.16);c.lineWidth=2;const q=1-((this.t*.35+i/4)%1);c.beginPath();c.arc(w.x,w.y,20+210*q,0,TAU);c.stroke()}glow(c,w.x,w.y,70,pal.accent,.5)}
@@ -262,6 +269,6 @@ export class Game{
       const q=this.dashes>=this.s.charges?1:this.dashCd/this.s.dashCd;if(q<1){c.strokeStyle=rgba('#ffffff',.75);c.lineWidth=2.5;c.beginPath();c.arc(p.x,p.y,20,-Math.PI/2,-Math.PI/2+TAU*q);c.stroke()}
       if(this.focus){c.fillStyle='#fff';c.strokeStyle='#ff2255';c.lineWidth=2.5;c.beginPath();c.arc(p.x,p.y,this.s.hit,0,TAU);c.fill();c.stroke();c.strokeStyle=rgba('#ffffff',.25);c.lineWidth=1;c.beginPath();c.arc(p.x,p.y,this.s.graze+this.s.hit,0,TAU);c.stroke()}
     }else if(this.dieT<1.1){c.save();c.translate(p.x,p.y);find('burst',cos.burst).d(c,Math.min(1,this.dieT/1.1),cos.color);c.restore();c.globalAlpha=1}
-    c.textAlign='center';for(const q of this.pops){const f=q.t/.8;c.globalAlpha=f<.6?1:1-(f-.6)/.4;c.font=`800 italic ${q.s*(1+.25*Math.max(0,1-q.t*9))}px Display, sans-serif`;c.fillStyle=style.light?'rgba(255,255,255,.85)':'rgba(5,4,12,.75)';const x=cl(q.x,80,S-80),y=Math.max(26,q.y-34*Math.sqrt(f));c.fillText(q.text,x+1.5,y+2);c.fillStyle=style.light&&/^#(fff|ffe14d|c9adff)/.test(q.c)?'#3a1d5c':q.c;c.fillText(q.text,x,y)}c.globalAlpha=1;
+    c.textAlign='center';for(const q of this.pops){const f=q.t/.8;c.globalAlpha=f<.6?1:1-(f-.6)/.4;c.font=`800 italic ${q.s*(1+.25*Math.max(0,1-q.t*9))}px Display, sans-serif`;c.fillStyle=style.light?'rgba(255,255,255,.85)':'rgba(5,4,12,.75)';const x=cl(q.x,80,S-80),y=Math.max(26,q.y-34*Math.sqrt(f));const tx=T(q.text);c.fillText(tx,x+1.5,y+2);c.fillStyle=style.light&&/^#(fff|ffe14d|c9adff)/.test(q.c)?'#3a1d5c':q.c;c.fillText(tx,x,y)}c.globalAlpha=1;
   }
 }

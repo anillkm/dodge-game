@@ -149,9 +149,10 @@ input[type=text]{font:inherit;font-size:18px;color:var(--text);background:var(--
 .pickwrap{width:min(100%,900px);margin:auto}
 #toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translate(-50%,120px);background:var(--echo);color:var(--on);font-weight:700;padding:12px 26px;clip-path:var(--cut);z-index:20;transition:transform .25s;max-width:92vw;text-align:center}#toast.on{transform:translate(-50%,0)}
 
-body:has(#ui .over) :is(#b-dash,#pad,#joy){visibility:hidden}
+body:has(#ui .over) :is(#b-dash,#pad,#joy,#banner,#boss,#event){visibility:hidden}body:has(#ui .over .card) #hud{opacity:0}
 .light :is(#banner,#tip) :is(b,span){text-shadow:0 0 8px var(--ink),0 0 3px var(--ink)}
 .sheet h3+.cset{max-width:440px}
+.lgh{display:flex;gap:16px;align-items:center;margin:18px 0 12px}.lgh h3{margin:0;font-size:26px}.lgh>i,.lgr i{display:block;width:46px;height:52px;background:var(--lc);clip-path:polygon(50% 0,100% 22%,100% 66%,50% 100%,0 66%,0 22%)}.lgr{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:14px}.lgr>div{background:var(--panel);padding:12px;display:grid;gap:4px}.lgr i{width:24px;height:27px}.lgr span{color:var(--dim);font-size:14px}.goup td:first-child{box-shadow:inset 4px 0 #4fc98a}.godn td:first-child{box-shadow:inset 4px 0 var(--hot)}
 input::placeholder{color:var(--dim)}.gsi{min-height:44px;margin:16px 0 0;color-scheme:light}.lnk{text-decoration:underline;padding:8px 0}
 /* ---------- phones held upright, and other narrow windows ---------- */
 @media (max-width:1100px) and (orientation:portrait),(max-width:700px){

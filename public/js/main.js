@@ -13,6 +13,7 @@ import {hash} from './rng.js';
 import {glow,rgba,TAU} from './draw.js';
 import {initAudio,setTrack,setMix,setVoice,cue,beatNow,setVolume,sfx,suspendAudio} from './audio.js';
 import {startRun,submit,saveLocal,setName} from './leaderboard.js';
+import * as X from './social.js';
 import {adBreak} from './ads.js';
 import * as UI from './ui.js';
 import {T,fmt,setLang} from './lang.js';
@@ -32,12 +33,13 @@ addEventListener('resize',()=>{size()});
 function attract(i=Math.floor(Math.random()*5)){
   g=new Game({mode:'adventure',world:i,diff:DIFFS[1],cos:cos(),settings:store.set,hooks:{upgrade:(l,x)=>x.choose(0),over:()=>setTimeout(()=>phase==='menu'&&attract(),0)}});g.s.maxHp=g.hp=9;g.plan=[];setTrack('menu');setMix({intensity:.35,duck:1,rate:1,low:false});document.documentElement.style.setProperty('--ac',g.pal.accent)}
 const go={theme,layout,placed:()=>place(),home(){phase='menu';tut=null;clearInput();$('#hud').hidden=$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');document.body.classList.remove('playing');setTrack('menu');setMix({intensity:.35,duck:1,rate:1,low:false});UI.home(go);if(!g||!g.menu||g.state==='over')attract();g.menu=true;place()},
- preview:i=>{attract(i);g.menu=true},play(){if(!store.tut&&store.mode!=='training')go.tutorial(true);else begin()},restart(){begin(opts)},resume(){if(phase!=='pause')return;UI.hide();phase='play';clearInput();setMix({duck:1});last=performance.now()},tutorial:t=>startTut(t)};
+ preview:i=>{attract(i);g.menu=true},play(){if(!store.tut&&store.mode!=='training')go.tutorial(true);else begin()},restart(){begin(opts)},resume(){if(phase!=='pause')return;UI.hide();phase='play';clearInput();setMix({duck:1});last=performance.now()},tutorial:t=>startTut(t),duel(d){const o={mode:d.mode,diff:d.diff,world:d.world,seed:d.seed,mods:d.mods,duel:d};store.tut?begin(o):startTut(o)},rematch(o){begin({...o,duel:null,rematch:true})}};
 function begin(o){
-  initAudio();const mode=o?o.mode:store.mode,diff=o?o.diff:store.diff,day=today();opts={mode,diff,world:o?o.world:mode==='adventure'?UI.selection.world:0,drill:o?o.drill:UI.selection.drill,day};
-  UI.hide();phase='play';document.body.classList.add('playing');tut=null;hudc={};beat=false;const ev=event();setMix({duck:1,rate:1,low:false});clearInput();$('#hud').hidden=false;$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');place();
+  initAudio();const mode=o?o.mode:store.mode,diff=o?o.diff:store.diff,day=today();const duel=o&&o.duel||null,rematch=!!(o&&o.rematch);
+  opts={mode,diff,world:o?o.world:mode==='adventure'?UI.selection.world:0,drill:o?o.drill:UI.selection.drill,day,duel,rematch,seed:duel?o.seed:mode==='daily'?hash('echoskim'+day):crypto.getRandomValues(new Uint32Array(1))[0],mods:duel?o.mods:mode==='event'?event().mods:[]};
+  UI.hide();phase='play';document.body.classList.add('playing');tut=null;hudc={};beat=false;setMix({duck:1,rate:1,low:false});clearInput();$('#hud').hidden=false;$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');place();
   ticket=startRun(mode,diff);
-  g=new Game({mode,diff:DIFFS.find(d=>d.id===diff),world:opts.world,drill:opts.drill,drillK:1.2,seed:mode==='daily'?hash('echoskim'+day):undefined,mods:mode==='event'?ev.mods:[],cos:cos(),settings:store.set,hooks});
+  g=new Game({mode,diff:DIFFS.find(d=>d.id===diff),world:opts.world,drill:opts.drill,drillK:1.2,seed:opts.seed,mods:opts.mods,record:mode==='daily'&&!duel,ghost:mode==='daily'&&!duel?X.ghostFor():null,cos:cos(),settings:store.set,hooks});
 }
 function pause(){if(phase!=='play'||!g||g.state==='over')return;phase='pause';setMix({duck:.4});clearInput();UI.pause(g,go)}
 const buzz=p=>{if(store.set.haptics&&navigator.vibrate)try{navigator.vibrate(p)}catch(e){}};
@@ -46,8 +48,8 @@ let bt;const hooks={sfx,cue,track:id=>setTrack(id),banner(a,b,t,k){const e=$('#b
  hit(){buzz(60)},graze(n){const b=$('#h-mult b');b.classList.remove('bump');void b.offsetWidth;b.classList.add('bump');if(n.endsWith('PERFECT'))buzz(12)},
  async over(run,x){
   if(phase!=='play')return;if(opts.mode==='adventure'){const reach=Math.min(4,run.win?4:Math.floor((x.wave-1)/5));if(reach>store.world)store.world=reach}
-  phase='results';document.body.classList.remove('playing');clearInput();setMix({duck:.55,low:false,rate:1,intensity:.3});const rec=record(run,opts.mode,opts.diff,opts.day),o=opts,tk=ticket;saveLocal(run,o.mode,o.diff,o.day);await adBreak('results');
-  const fin=()=>{UI.results(run,rec,o,go);place();Promise.resolve(tk).then(t=>submit(run,o.mode,o.diff,t)).then(r=>{if(opts===o&&phase==='results')UI.rankNote(r)})};
+  phase='results';document.body.classList.remove('playing');clearInput();setMix({duck:.55,low:false,rate:1,intensity:.3});const o=opts,tk=ticket,rec=record(run,o.mode,o.diff,o.day,!!o.duel),path=x.path&&x.path.b.length?X.packPath(x.path):null;if(o.mode!=='training')X.count(run,o,run.win?'win':x.killer||'other');if(!o.duel)saveLocal(run,o.mode,o.diff,o.day);if(path)X.keepGhost(path,run.score,o.day);await adBreak('results');
+  const fin=()=>{UI.results(run,rec,o,go,tk);place();if(o.duel){Promise.resolve(tk).then(t=>X.duelRun(run,o,t)).then(r=>{if(opts===o&&phase==='results')UI.duelNote(r,o,go)}).catch(e=>UI.duelNote({error:e.message},o,go));return}Promise.resolve(tk).then(t=>submit(run,o.mode,o.diff,t)).then(r=>{if(r.ghost&&path)X.sendGhost(path);if(opts===o&&phase==='results')UI.rankNote(r,o)})};
   if(!store.acct&&store.stats.runs>=Math.max(2,store.asked||0))UI.askName(fin);else fin();if(rec.pb&&rec.old)sfx('record');else if(rec.L1.level>rec.L0.level||rec.fresh.length)sfx('unlock');
  }};
 // ---------- tutorial ----------
@@ -60,15 +62,15 @@ const TS=[
  {t:'Dash through the wall',d:()=>(touch()?'Tap Dash, or tap with a second finger, while moving into it.':`Press ${kn('dash')} while moving into it.`)+' You are untouchable mid-dash.',start(){tut.n=g.run.phase;tut.w=0;g.clearHazards(true)},run(dt){tut.w-=dt;if(tut.w<=0){tut.w=4.2;g.add(new Wall({side:g.player.x>400?0:1,warn:1.2,v:190,gaps:[]}))}return g.run.phase>tut.n}},
  {t:'This is your Echo',d:()=>'It walks the path you just took. Touching it hurts. Skim past it twice for a big bonus.',start(){tut.n=g.run.echo;g.clearHazards(true);g.tut=true;g.echoClock=9},run(){return g.run.echo-tut.n>=2}},
 ];
-function next(){tut.i++;const s=TS[tut.i];if(!s){const th=tut.then;store.tut=true;save();$('#tip').hidden=true;tut=null;sfx('win');if(th){hooks.banner('You are ready','',1);const x=g;setTimeout(()=>{if(g===x&&phase==='play')begin()},1100)}else go.home();return}
+function next(){tut.i++;const s=TS[tut.i];if(!s){const th=tut.then;store.tut=true;save();$('#tip').hidden=true;tut=null;sfx('win');if(th){hooks.banner('You are ready','',1);const x=g;setTimeout(()=>{if(g===x&&phase==='play')begin(th===true?undefined:th)},1100)}else go.home();return}
   tut.w=0;s.start();const e=$('#tip');e.hidden=false;e.innerHTML='<b></b><span></span><button>Skip tutorial</button>';e.children[0].textContent=s.t;e.children[1].textContent=s.d();e.children[2].onclick=()=>{tut.i=TS.length;next()}}
 // ---------- HUD ----------
 const set=(k,v,f)=>{if(hudc[k]!==v){hudc[k]=v;f(v)}};
 function hud(){
   const tr=g.mode==='training';set('sc',tr?(tut?'Tutorial':'Practice'):fmt(g.score),v=>$('#h-score').textContent=v);
-  const pbk=bestKey(opts.mode,opts.diff,opts.day),pb=store.best[pbk]||0;
-  set('pb',tr||!pb?-1:Math.min(100,Math.floor(g.score/pb*200)/2),v=>{const e=$('#h-best');e.hidden=v<0;e.style.setProperty('--p',v+'%');e.lastElementChild.textContent=v>=100?'New best':'Best '+fmt(pb)});
-  if(pb&&!beat&&g.score>pb&&!tr){beat=true;hooks.banner('New best','Everything from here is extra',1.6);sfx('record')}
+  const du=opts.duel,pbk=bestKey(opts.mode,opts.diff,opts.day),pb=du?du.target:store.best[pbk]||0;
+  set('pb',tr||!pb?-1:Math.min(100,Math.floor(g.score/pb*200)/2),v=>{const e=$('#h-best');e.hidden=v<0;e.style.setProperty('--p',v+'%');e.lastElementChild.textContent=du?(v>=100?'Ahead':'Score to beat: '+fmt(pb)):v>=100?'New best':'Best '+fmt(pb)});
+  if(pb&&!beat&&g.score>pb&&!tr){beat=true;du?hooks.banner('You are ahead','Now make it count',1.6):hooks.banner('New best','Everything from here is extra',1.6);sfx('record')}
   set('mu',g.mult.toFixed(1),v=>$('#h-mult b').textContent='x'+v);
   set('wv',tr?'t':g.mode==='rush'?'r'+Math.max(0,Math.ceil(60-g.waveT)):'w'+g.wave,v=>$('#h-wave').innerHTML=tr?'':g.mode==='rush'?v.slice(1)+' s<small>remaining</small>':`${g.mode==='bossrush'?'Boss':'Wave'} ${g.wave}<small>${g.world.name}</small>`);
   set('hp',tr||g.mode==='rush'?'':g.hp+'/'+g.s.maxHp,v=>{const e=$('#h-hp');e.setAttribute('aria-label',v?v+' hearts':'');e.innerHTML=v?Array.from({length:g.s.maxHp},(_,i)=>`<i class="${i<g.hp?'':'off'}"></i>`).join(''):''});
@@ -106,6 +108,6 @@ on('mute',()=>{const v=store.set;v.mute=!v.mute;save();setVolume({mute:v.mute});
 on('key',(e,code)=>{if(UI.screen()==='upgrade')UI.upgrade.key(code);if((code==='Enter'||code==='Space')&&(document.activeElement===document.body||!document.activeElement)){if(UI.screen()==='home')go.play();else if(UI.screen()==='results'&&code==='Enter')go.restart()}});
 $('#b-pause').onclick=pause;UI.setGo(go);document.addEventListener('visibilitychange',()=>{suspendAudio(document.hidden);if(document.hidden)pause();last=performance.now()});
 if(matchMedia('(pointer:coarse)').matches)document.documentElement.classList.add('touch');
-theme();layout();size();go.home();if(signedIn())sync();else if(store.nick&&!store.acct)setName(store.nick).catch(()=>{});document.fonts&&document.fonts.ready.then(()=>place());last=performance.now();requestAnimationFrame(loop);
+theme();layout();size();go.home();if(signedIn())sync();else if(store.nick&&!store.acct)setName(store.nick).catch(()=>{});document.fonts&&document.fonts.ready.then(()=>place());last=performance.now();requestAnimationFrame(loop);{const c=X.duelParam();if(c)UI.duelOpen(c,go)}X.loadGhost();
 try{if(sessionStorage.getItem('moved')){sessionStorage.removeItem('moved');UI.toast('Welcome to the new address. Your progress came with you.')}}catch(e){}
 if(location.hostname==='localhost'&&/[?&]test\b/.test(location.search))window.__t={get g(){return g},get phase(){return phase},get view(){return view},go,UI,store,begin,bot:()=>botInput(g),input};

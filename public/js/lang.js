@@ -16,6 +16,6 @@ export const fmt=n=>Math.floor(n||0).toLocaleString(cur==='tr'?'tr':'en');
 const RAW='[data-raw],script,style,input,textarea';
 function node(n){if(n.nodeType===3){const v=n.nodeValue,t=v.trim();if(!t||n.parentElement&&n.parentElement.closest(RAW))return;const o=translate(t.replace(/\s+/g,' '));if(o!==t){const w=v.replace(t,()=>o);if(w!==v)n.nodeValue=w}}
   else if(n.nodeType===1){for(const a of['aria-label','placeholder','title'])if(n.hasAttribute(a)&&!n.hasAttribute('data-raw')){const v=n.getAttribute(a),o=translate(v);if(o!==v)n.setAttribute(a,o)}if(!n.matches(RAW)||n.matches('input'))for(const c of n.childNodes)node(c)}}
-const seen=new MutationObserver(l=>{for(const m of l)if(m.type==='childList')for(const n of m.addedNodes)n.isConnected&&node(n);else node(m.target)});
+const seen=typeof MutationObserver==='undefined'?null:new MutationObserver(l=>{for(const m of l)if(m.type==='childList')for(const n of m.addedNodes)n.isConnected&&node(n);else node(m.target)});
 export const pick=v=>v==='en'||v==='tr'?v:(typeof navigator!=='undefined'&&(navigator.languages||[navigator.language||'']).map(x=>x.slice(0,2).toLowerCase()).find(x=>x==='tr'||x==='en'))||'en';
 export function setLang(v){cur=pick(v);document.documentElement.lang=cur;seen.disconnect();if(cur==='tr'){node(document.body);seen.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label']})}}
