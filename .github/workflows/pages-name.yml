@@ -1,0 +1,22 @@
+name: Reserve Pages address
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/pages-name.yml]
+permissions: { contents: read }
+jobs:
+  reserve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: |
+          cd "$RUNNER_TEMP" && npm install --prefix wr wrangler@4 --no-audit --no-fund >/dev/null
+          W=wr/node_modules/.bin/wrangler
+          $W pages project create echoskim --production-branch main || true
+          $W pages project list
