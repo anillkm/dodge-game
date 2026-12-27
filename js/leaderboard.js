@@ -9,7 +9,7 @@ async function call(p,body){
 }
 const FIX={daily:1,event:1},dOf=(m,d)=>FIX[m]?'standard':d,id=()=>store.acct?store.acct.id:'';
 export const homeInfo=()=>call('/api/home?id='+id());
-export async function setName(name){const r=await call('/api/name',{name,auth:store.acct||undefined});store.nick=r.name;if(r.auth)store.acct=r.auth;save();return r.name}
+export async function setName(name){let r;try{r=await call('/api/name',{name,auth:store.acct||undefined})}catch(e){if(e.status!==403||!store.acct)throw e;store.acct=null;r=await call('/api/name',{name})}store.nick=r.name;if(r.auth)store.acct=r.auth;save();return r.name}
 export async function startRun(mode,diff){if(mode==='training')return null;try{return(await call('/api/start',{mode,diff:dOf(mode,diff)})).ticket}catch(e){return null}}
 const key=(m,d,day)=>m==='daily'?`daily:${day}`:m==='event'?'event:'+weekNo():`${m}:${d}`;
 export function saveLocal(run,mode,diff,day){
@@ -18,7 +18,7 @@ export function saveLocal(run,mode,diff,day){
 }
 export async function submit(run,mode,diff,ticket){
   if(!store.acct)return{why:'name'};if(!ticket)return{why:'offline'};
-  try{return await call('/api/submit',{ticket,auth:store.acct,title:store.title,mode,diff:dOf(mode,diff),run:{score:run.score,time:run.time,waves:run.waves,wave:run.wave,grazes:run.grazes,echo:run.echo,phase:run.phase,events:run.events,upgrades:run.upgrades,log:run.log}})}catch(e){return{why:e.message}}
+  try{return await call('/api/submit',{ticket,auth:store.acct,title:store.title,mode,diff:dOf(mode,diff),run:{score:run.score,time:run.time,waves:run.waves,wave:run.wave,grazes:run.grazes,echo:run.echo,phase:run.phase,events:run.events,upgrades:run.upgrades,log:run.log}})}catch(e){if(e.status===403&&/nickname/.test(e.message)){store.acct=null;save();return{why:'name'}}return{why:e.message}}
 }
 export async function top(mode,diff,period,day){try{const r=await call(`/api/top?mode=${mode}&diff=${dOf(mode,diff)}&period=${period}&id=${id()}`);return{global:true,...r}}catch(e){return{global:false,rows:store.boards[key(mode,diff,day)]||[]}}}
 export const sendMessage=message=>call('/api/message',{auth:store.acct,message});
