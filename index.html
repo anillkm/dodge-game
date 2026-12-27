@@ -20,7 +20,7 @@
     if(j&&j.v===1){
       if(!j.lid){j.lid=Array.from(crypto.getRandomValues(new Uint8Array(12)),function(x){return x.toString(16).padStart(2,'0')}).join('');localStorage.setItem(K,JSON.stringify(j))}
       var bytes=new TextEncoder().encode(JSON.stringify(j)),kind='r';
-      if(window.CompressionStream)try{bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());kind='d'}catch(e){}
+      if(bytes.length>24000&&window.CompressionStream)try{var small=await Promise.race([new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer(),new Promise(function(r,n){setTimeout(function(){n(1)},2000)})]);bytes=new Uint8Array(small);kind='d'}catch(e){}
       var s='';for(var i=0;i<bytes.length;i++)s+=String.fromCharCode(bytes[i]);
       to+='#move='+kind+'.'+btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
     }

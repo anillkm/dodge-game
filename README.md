@@ -36,13 +36,13 @@ https://echoskim.pages.dev/numbers shows where runs end, as anonymous totals. Th
 | `public/js/game.js` | Rules, scoring, waves, the Echo |
 | `public/js/hazards.js`, `public/js/patterns.js`, `public/js/bosses.js` | Everything that tries to hit you |
 | `public/js/content.js`, `public/js/cosmetics.js`, `public/js/store.js` | Worlds, upgrades, unlocks, missions, awards |
-| `public/js/ads.js` | Empty hook for adding ads later |
+| `public/js/breaks.js` | Empty hook for adding ads later |
 | `public/js/challenges.js` | The 18 surprise challenges |
 | `public/js/themes.js` | Themes for the arena, menus and sounds |
 | `public/js/tracks.js`, `public/js/audio.js` | Music and sound effects |
 | `public/js/premium.js`, `public/js/premium-themes.js` | Legendary and Mythic cosmetics |
 | `public/js/tr.js` | All Turkish wording |
-| `public/js/save.js`, `public/js/account.js` | Checking, merging and syncing saves |
+| `public/js/save.js`, `public/js/cloud.js` | Checking, merging and syncing saves |
 | `worker/account.js`, `worker/social.js` | Google sign-in, friend challenges, ghosts, leagues, counters |
 | `worker/index.js` | Rankings, nicknames and champion message, with score checks |
 | `tests/browser.py` | Drives the page with real keys, touches and clicks |
