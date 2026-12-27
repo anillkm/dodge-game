@@ -1,5 +1,6 @@
 // Every hazard answers one question: how far is (x,y) from the lethal part, `a` seconds from now?
 // dist() <= 0 means inside. Infinity means it cannot hurt at that moment. The game, the menu bot and the tests all use it.
+import {TUNE} from './content.js';
 import {TAU,rgba,glow,bulletSprite,neonLine,neonRect,style} from './draw.js';
 export const S=800;
 const hyp=Math.hypot,ease=t=>t*t*(3-2*t),cl=(v,a,b)=>v<a?a:v>b?b:v;
@@ -66,7 +67,7 @@ export class Marker extends Hazard{
   }
 }
 export class Shockwave extends Hazard{
-  constructor(o){super('shockwave');Object.assign(this,{warn:1.1,v:210,th:20,gaps:[]},o);this.rearm=5}
+  constructor(o){super('shockwave');Object.assign(this,{warn:1.1,v:210,th:20,gaps:[]},o);this.v*=TUNE.shock.speed;this.gaps=this.gaps.map(g=>({...g,w:g.w*TUNE.shock.gap}));this.rearm=5}
   R(a=0){return(this.t+a-this.warn)*this.v}
   inGap(x,y){const an=Math.atan2(y-this.y,x-this.x);return this.gaps.some(g=>{let d=(an-g.a)%TAU;if(d>Math.PI)d-=TAU;if(d<-Math.PI)d+=TAU;return Math.abs(d)<g.w/2})}
   dist(x,y,a=0){

@@ -1,4 +1,9 @@
 // Worlds, difficulties, modes, events and upgrades.
+// Balance knobs. Read numbers.html, change a value a little, run "npm test", publish.
+export const TUNE={
+ shock:{speed:.93,gap:1.12}, // shockwaves ended a third of all runs, twice as many as anything else
+ ramp:.7, // share of a hard difficulty's extra density in wave 1. It reaches all of it in wave 4
+};
 export const WORLDS=[
  {id:'driftline',name:'Driftline',tag:'Clean air, clean lines',rule:'Every Perfect graze recharges your dash.',bg:'#0f1236',bg2:'#26318f',accent:'#5ce1ff',hz:'#ff3d6e',safe:'#7dffb2',sig:['lanes','fan'],boss:'prism'},
  {id:'cinder',name:'Cinder Works',tag:'The floor is running hot',rule:'Stand still too long and the floor erupts under you.',bg:'#220d1c',bg2:'#7a2a22',accent:'#ffb04d',hz:'#ff4b3a',safe:'#ffe27a',sig:['meteors','blasts'],boss:'forge'},

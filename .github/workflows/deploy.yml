@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Test
-        run: node tests/api.mjs && node tests/save.mjs && node tests/account.mjs && node tests/social.mjs
+        run: node tests/api.mjs && node tests/save.mjs && node tests/account.mjs && node tests/social.mjs && node tests/lang.mjs
       - name: Install Wrangler outside the site folder
         run: npm install --prefix "$RUNNER_TEMP/wr" wrangler@4 --no-audit --no-fund
       - name: Publish to Cloudflare Pages

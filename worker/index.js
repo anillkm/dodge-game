@@ -50,7 +50,9 @@ export function plausible(r,mode,diff,elapsed){
   const cap=(t,g,e,p,ev,wv,w)=>F*10*(10*t+600*Math.max(0,g-e)+4500*e+900*p)+mul*3.4*ev*42000+mul*3.4*wv*(2500+60*(w+1))*8+1500;
   if(r.score>cap(r.time,r.grazes,r.echo,r.phase,r.events,r.waves,r.wave))return'Score is too high for this run';
   const l=r.log;if(!Array.isArray(l)||l.length<Math.min(r.waves,300)||l.length>400)return'Bad run data';
-  let q=[0,0,0];for(const x of l){if(!Array.isArray(x)||x.length!==3||x.some(v=>!Number.isFinite(v)))return'Bad run data';const dt=x[0]-q[0],ds=x[1]-q[1],dg=x[2]-q[2];if(dt<3||ds<0||dg<0||dg>dt*9+15)return'Waves do not add up';if(ds>cap(dt,dg,dg,dt*3,3,1,r.wave))return'Score is too high for this run';q=x}
+  // A normal wave lasts at least 17 seconds, and only every fifth one is a boss that can end sooner.
+  const first=r.wave-r.waves+(r.time&&r.wave>r.waves?0:1),waves=!['rush','bossrush'].includes(mode);let i=0;
+  let q=[0,0,0];for(const x of l){const wn=first+i++;if(!Array.isArray(x)||x.length!==3||x.some(v=>!Number.isFinite(v)))return'Bad run data';const dt=x[0]-q[0],ds=x[1]-q[1],dg=x[2]-q[2];if(dt<(mode==='rush'?50:waves&&wn%5?16.5:5)||ds<0||dg<0||dg>dt*9+15)return'Waves do not add up';if(ds>cap(dt,dg,dg,dt*3,3,1,r.wave))return'Score is too high for this run';q=x}
   if(l.length&&(q[0]>r.time+1||q[1]>r.score+1||q[2]>r.grazes))return'Waves do not add up';
   return null;
 }
@@ -96,7 +98,7 @@ async function api(req,env,url){
   const ticket=async v=>{const p=String(v||'').split('.');if(p.length!==5||!same(await sign(p.slice(0,4).join('.')),p[4]))return{error:'Bad ticket'};if(now-p[1]>6*36e5)return{error:'Ticket expired'};return{id:p[0],at:+p[1],mode:p[2],diff:p[3]}},take=async id=>(await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run()).meta.changes;
   if(path==='/api/submit'){
     const tk=await ticket(b.ticket);if(tk.error)return no(tk.error,403);const{id,at:ts,mode:m,diff:d}=tk;if(m!==b.mode||d!==(FIXED[m]||b.diff))return no('Ticket is for another mode',403);
-    const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);const why=plausible(b.run,m,d,(now-ts)/1000);if(why)return no(why,422);
+    const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);if(!await limit(db,'r'+pl.id+dayKey(now),600,now))return no('Too many tries. Come back tomorrow.',429);const why=plausible(b.run,m,d,(now-ts)/1000);if(why)return no(why,422);
     const first=await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run();if(!first.meta.changes)return no('This run was already submitted',409);
     // Runs count for the day they started, with a short grace period around midnight.
     const bd=m+':'+d,s=Math.floor(b.run.score),w=Math.floor(b.run.wave),ti=TITLES[b.title]?b.title:'',P=[day0(+ts),weekKey(+ts),'all'];

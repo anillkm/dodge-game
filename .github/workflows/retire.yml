@@ -1,0 +1,14 @@
+name: Retire the old address
+on: { workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  retire:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --prefix "$RUNNER_TEMP/wr" wrangler@4 --no-audit --no-fund
+      - run: cd "$RUNNER_TEMP" && ./wr/node_modules/.bin/wrangler delete --name echoskim --force > out.txt 2>&1 && echo done || { grep -o "code. [0-9]*" out.txt; exit 1; }

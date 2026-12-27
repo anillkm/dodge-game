@@ -3,7 +3,7 @@ import {CH,CH_IDS,PAIRS,FROM} from './challenges.js';
 import {TRACKS} from './tracks.js';
 import {applyTheme} from './themes.js';
 import {P,LIGHT,MAIN,DRILLS} from './patterns.js';
-import {WORLDS,DIFFS,UPGRADES,SETS,TAGS,baseStats} from './content.js';
+import {TUNE,WORLDS,DIFFS,UPGRADES,SETS,TAGS,baseStats} from './content.js';
 import {Boss,BOSS_IDS,bossInfo} from './bosses.js';
 import {makeRng} from './rng.js';
 import {TAU,rgba,glow,style} from './draw.js';
@@ -72,7 +72,7 @@ export class Game{
       this.k0=m==='adventure'?seq*.85+(n-1)*.25:Math.min(7,(this.wave-1)*.24);this.waveDur=17+Math.min(8,this.wave*.6);
       if(n===1)this.banner(this.world.name,this.world.rule,3);else if(!boss)this.banner('Wave '+this.wave,'',1.2);
     }
-    this.k=Math.max(0,this.k0+this.diff.dens);
+    this.k=Math.max(0,this.k0+(this.diff.dens>1&&this.mode!=='bossrush'?this.diff.dens*Math.min(1,TUNE.ramp+(this.wave-1)*(1-TUNE.ramp)/3):this.diff.dens));
     if(boss){const id=WORLDS[wi].boss;this.boss=new Boss(id,this.k,makeRng(this.seed+this.wave*977));this.waveDur=1e9;this.banner(bossInfo(id).name,bossInfo(id).title,2.4);this.track=TRACKS[id];this.sfx('boss');this.hooks.track&&this.hooks.track(id,true)}else if(m!=='training')this.hooks.track&&this.hooks.track(this.world.id);
     this.sfx('wave');this.hooks.wave&&this.hooks.wave(this);
   }

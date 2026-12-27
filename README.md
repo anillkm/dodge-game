@@ -22,6 +22,10 @@ Open **Actions**, choose **Moderate**, press **Run workflow** and pick what to d
 
 The output appears in the public log of the run. A message also hides itself after five different people report it.
 
+## Balance
+
+https://echoskim.pages.dev/numbers shows where runs end, as anonymous totals. The knobs are in `TUNE` at the top of `public/js/content.js`.
+
 ## Develop
 
 - `npm start` runs the game and the leaderboard locally at http://localhost:8787
@@ -36,6 +40,10 @@ The output appears in the public log of the run. A message also hides itself aft
 | `public/js/challenges.js` | The 18 surprise challenges |
 | `public/js/themes.js` | Themes for the arena, menus and sounds |
 | `public/js/tracks.js`, `public/js/audio.js` | Music and sound effects |
+| `public/js/premium.js`, `public/js/premium-themes.js` | Legendary and Mythic cosmetics |
+| `public/js/tr.js` | All Turkish wording |
+| `public/js/save.js`, `public/js/account.js` | Checking, merging and syncing saves |
+| `worker/account.js`, `worker/social.js` | Google sign-in, friend challenges, ghosts, leagues, counters |
 | `worker/index.js` | Rankings, nicknames and champion message, with score checks |
 | `tests/browser.py` | Drives the page with real keys, touches and clicks |
 
