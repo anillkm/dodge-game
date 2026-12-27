@@ -1,0 +1,12 @@
+{
+  "name": "echoskim",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tests/serve.mjs",
+    "test": "node tests/sim.mjs && node tests/api.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": { "wrangler": "^4.68.0" }
+}

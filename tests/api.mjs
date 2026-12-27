@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';import w from '../worker/index.js';import {fakeD1} from './d1.mjs';
+const env={DB:fakeD1()},real=Date.now;let shift=0;Date.now=()=>real()+shift;
+const call=async(p,b)=>{const r=await w.fetch(new Request('http://x'+p,b?{method:'POST',body:typeof b==='string'?b:JSON.stringify(b)}:{}),env);return[r.status,await r.json()]};
+const run={score:20000,time:200,waves:8,wave:9,grazes:70,echo:8,phase:4,events:1},M={mode:'endless',diff:'standard'};
+const tk=async(m=M)=>(await call('/api/start',m))[1].ticket;
+const t=await tk();assert.equal((await call('/api/submit',{...M,ticket:t,name:'Neo',run}))[0],422,'too soon');
+shift=210e3;assert.deepEqual(await call('/api/submit',{...M,ticket:t,name:'Neo',run}),[200,{rank:1}]);
+assert.equal((await call('/api/submit',{...M,ticket:t,name:'Neo',run}))[0],409,'replay');
+const next=async(name,o={},m=M)=>{const k=await tk(m);shift+=210e3;return call('/api/submit',{...m,ticket:k,name,run:{...run,...o}})};
+assert.equal((await next('Trinity',{score:9999999}))[0],422,'impossible score');assert.equal((await next('Trinity',{grazes:9000,echo:9000}))[0],422);assert.equal((await next('sh1t'))[0],400,'name');
+assert.deepEqual((await next('Trinity',{score:25000}))[1],{rank:1});await next('NEO',{score:500});
+assert.equal((await call('/api/submit',{...M,ticket:t.slice(0,-1)+'0',name:'Neo',run}))[0],403,'forged');
+const k=await tk();assert.equal((await call('/api/submit',{mode:'endless',diff:'hairline',ticket:k,name:'Neo',run}))[0],403,'other board');
+const[,b]=await call('/api/top?mode=endless&diff=standard');assert.deepEqual(b.rows.map(x=>[x.name,x.score]),[['Trinity',25000],['Neo',20000]]);
+assert.equal((await call('/api/submit','{'))[0],400);assert.equal((await call('/api/top?mode=x&diff=standard'))[0],400);
+console.log('leaderboard API ok');
