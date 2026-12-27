@@ -1,5 +1,5 @@
 // Prints the SQL for one moderation action. Input comes from the environment and is escaped here.
-import {nameKey} from '../js/names.js';import {dayKey} from '../js/period.js';
+import {nameKey} from '../public/js/names.js';import {dayKey} from '../public/js/period.js';
 const q=s=>"'"+String(s).replace(/'/g,"''")+"'",day=q(dayKey()),a=process.env.ACTION,p=(process.env.PLAYER||'').trim(),who=`(SELECT id FROM players WHERE key=${q(nameKey(p))})`;
 if(/player/.test(a)&&!p){console.error('Type the nickname in the player box.');process.exit(1)}
 console.log({

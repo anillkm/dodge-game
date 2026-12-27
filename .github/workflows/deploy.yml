@@ -1,4 +1,4 @@
-name: Deploy to Cloudflare
+name: Publish the game
 on:
   push:
     branches: [main]
@@ -16,17 +16,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: Test
+        run: node tests/api.mjs && node tests/save.mjs
       - name: Install Wrangler outside the site folder
         run: npm install --prefix "$RUNNER_TEMP/wr" wrangler@4 --no-audit --no-fund
-      - name: Find or create the database
+      - name: Publish to Cloudflare Pages
         run: |
-          W="$RUNNER_TEMP/wr/node_modules/.bin/wrangler"
-          find_id() { "$W" d1 list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const i=s.indexOf("[");const l=i<0?[]:JSON.parse(s.slice(i));console.log((l.find(d=>d.name==="echoskim-scores")||{}).uuid||"")})'; }
-          ID=$(cd "$RUNNER_TEMP" && find_id)
-          if [ -z "$ID" ]; then (cd "$RUNNER_TEMP" && "$W" d1 create echoskim-scores); ID=$(cd "$RUNNER_TEMP" && find_id); fi
+          W="$RUNNER_TEMP/wr/node_modules/.bin/wrangler"; B="$RUNNER_TEMP/build"; mkdir -p "$B"
+          ID=$(cd "$RUNNER_TEMP" && "$W" d1 list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const l=JSON.parse(s.slice(s.indexOf("[")));console.log((l.find(d=>d.name==="echoskim-scores")||{}).uuid||"")})')
           test -n "$ID"
-          sed -i "s/00000000-0000-0000-0000-000000000000/$ID/" wrangler.jsonc
-      - name: Deploy
-        run: |
-          node tests/api.mjs
-          "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy
+          cp -r public "$B/site"; mkdir "$B/public"; cp -r public/js "$B/public/js"; cp -r worker "$B/worker"
+          echo 'export {default} from "../worker/index.js";' > "$B/site/_worker.js"
+          sed "s/DATABASE_ID/$ID/" tools/pages.wrangler.json > "$B/wrangler.json"
+          cd "$B" && "$W" pages deploy --branch main --commit-dirty=true

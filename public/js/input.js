@@ -1,0 +1,73 @@
+import {store} from './store.js';
+import {S} from './hazards.js';
+// One small object the game reads every frame, fed by keyboard, mouse, touch or gamepad.
+// Held keys live in `held` with the time they went down, so the newest of two opposite keys wins
+// and a key that is still down keeps working after a pause, an upgrade screen or a restart.
+export const input={mx:0,my:0,focus:false,dash:false,target:null,onDash:null,mirror:false,joy:null,source:'keys'};
+const held=new Map(),handlers={},now=()=>performance.now();
+let view=null,tid=null,lx=0,ly=0,mouse=null,capture=null,dashAt=-1e9,rmb=false;
+export const setView=v=>view=v,on=(n,f)=>handlers[n]=f,captureKey=f=>capture=f;
+const alt={up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight',focus:'ShiftRight',dash:'KeyX'};
+const BUFFER=170; // ms a dash press stays valid while the dash is still recharging
+const down=a=>Math.max(held.get(store.set.keys[a])??-1,held.get(alt[a])??-1);
+export let playing=()=>false;export const setPlaying=f=>playing=f;
+export let player=()=>null;export const setPlayer=f=>player=f;
+const press=()=>{input.dash=true;dashAt=now()};
+// Some tablet keyboards report no physical code, so fall back to the character.
+const codeOf=e=>{if(e.code&&e.code!=='Unidentified')return e.code;const k=e.key||'';if(/^[a-z]$/i.test(k))return'Key'+k.toUpperCase();if(/^\d$/.test(k))return'Digit'+k;return{' ':'Space',Shift:'ShiftLeft',Esc:'Escape'}[k]||k};
+addEventListener('keydown',e=>{
+  const code=codeOf(e);
+  if(capture){e.preventDefault();const f=capture;capture=null;f(code);return}
+  if(e.target.matches&&e.target.matches('input[type=text],textarea'))return;
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  const k=store.set.keys,live=playing();if(live&&(/^Arrow|^Space$/.test(code)||Object.values(k).includes(code)))e.preventDefault();
+  if(!held.has(code))held.set(code,now()); // auto-repeat also lands here, which restores a key lost to a focus change
+  if(e.repeat)return;
+  if(live){input.source='keys';if(tid===null)input.target=null;if(code===k.dash||code===alt.dash)press()}
+  if(code===k.pause||code==='KeyP'&&live)handlers.pause&&handlers.pause();if(code===k.restart)handlers.restart&&handlers.restart();if(code==='KeyM')handlers.mute&&handlers.mute();handlers.key&&handlers.key(e,code);
+});
+addEventListener('keyup',e=>{held.delete(codeOf(e));if(e.key==='Meta'||e.key==='Control'||e.key==='Alt')held.clear()});
+const lost=()=>{held.clear();release();rmb=false;handlers.blur&&handlers.blur()};addEventListener('blur',lost);
+const axis=(neg,pos)=>{const a=down(neg),b=down(pos);return a<0&&b<0?0:a>b?-1:1};
+export function poll(){
+  let mx=axis('left','right'),my=axis('up','down'),focus=down('focus')>=0||rmb&&store.set.mouse;
+  const p=pad();if(p&&(p.x||p.y||p.focus)){if(!mx&&!my){mx=p.x;my=p.y}focus=focus||p.focus;if(p.x||p.y)input.source='pad'}
+  if(mx||my||tid===null){input.mx=mx;input.my=my}if(mx||my){if(tid===null||!store.set.drag)input.target=null}input.focus=focus;
+  if(tid!==null&&!store.set.drag&&input.joy&&!mx&&!my){const j=input.joy;input.mx=j.mx;input.my=j.my}
+  if(store.set.mouse&&mouse&&playing()&&!mx&&!my&&tid===null&&input.source==='mouse')input.target=input.mirror?{x:S-mouse.x,y:S-mouse.y}:mouse;
+  if(input.dash&&now()-dashAt>BUFFER)input.dash=false;
+}
+const cv=document.getElementById('cv'),clampT=t=>({x:Math.min(S-14,Math.max(14,t.x)),y:Math.min(S-14,Math.max(14,t.y))});
+input.onDash=p=>{if(input.target&&input.source!=='mouse')input.target={x:p.x,y:p.y}};
+const isTouch=e=>e.pointerType!=='mouse';
+function stick(x,y){ // floating joystick: the base follows once the thumb goes past the rim
+  const j=input.joy,s=store.set,R=s.joy;let dx=x-j.bx,dy=y-j.by,d=Math.hypot(dx,dy);if(d>R){j.bx=x-dx/d*R;j.by=y-dy/d*R;dx=x-j.bx;dy=y-j.by;d=R}
+  j.x=x;j.y=y;const dz=s.dead*R,full=Math.max(dz+6,R*.72/s.jsens),m=d<=dz?0:Math.min(1,.25+.75*(d-dz)/(full-dz));j.mx=d?dx/d*m:0;j.my=d?dy/d*m:0;
+}
+function release(){tid=null;input.target=null;input.joy=null}
+addEventListener('pointerdown',e=>{
+  if(isTouch(e))document.documentElement.classList.add('touch');
+  if(!playing())return;const btn=e.target.closest&&e.target.closest('button');if(btn&&btn.id!=='b-dash')return;
+  if(!isTouch(e)){if(store.set.mouse){input.source='mouse';if(e.button===0)press();if(e.button===2)rmb=true}return}
+  e.preventDefault();input.source='touch';if(btn){press();return}
+  if(tid===null){tid=e.pointerId;lx=e.clientX;ly=e.clientY;const p=player();if(store.set.drag){if(p)input.target={x:p.x,y:p.y}}else{input.joy={bx:lx,by:ly,x:lx,y:ly,mx:0,my:0};input.target=null}}else press();
+},{passive:false});
+addEventListener('pointermove',e=>{
+  if(!view)return;if(!isTouch(e)){mouse=clampT({x:(e.clientX-view.x)/view.k,y:(e.clientY-view.y)/view.k});if(e.movementX||e.movementY)input.source='mouse';return}
+  if(e.pointerId!==tid||!playing())return;if(!store.set.drag){if(input.joy)stick(e.clientX,e.clientY);return}
+  const s=store.set.sens/view.k*(input.mirror?-1:1),p=player();if(!input.target&&p)input.target={x:p.x,y:p.y};if(input.target)input.target=clampT({x:input.target.x+(e.clientX-lx)*s,y:input.target.y+(e.clientY-ly)*s});lx=e.clientX;ly=e.clientY;
+});
+const up=e=>{if(e.pointerId===tid)release();if(e.button===2)rmb=false};addEventListener('pointerup',up);addEventListener('pointercancel',up);
+// ---------- gamepad ----------
+let prev=[];function pad(){
+  if(!navigator.getGamepads)return null;let g=null;for(const q of navigator.getGamepads())if(q&&q.connected&&q.axes.length>1){g=q;break}if(!g)return null;
+  const b=i=>!!(g.buttons[i]&&g.buttons[i].pressed),hit=i=>b(i)&&!prev[i];let x=g.axes[0],y=g.axes[1],d=Math.hypot(x,y);const dz=.18;if(d<dz)x=y=0;else{const m=Math.min(1,(d-dz)/(.9-dz));x=x/d*m;y=y/d*m}
+  if(b(14))x=-1;if(b(15))x=1;if(b(12))y=-1;if(b(13))y=1;
+  if(playing()){if(hit(0)||hit(5)||hit(7))press()}else{const nav=hit(12)||hit(14)||y<-.6&&!(prev.y<-.6)||x<-.6&&!(prev.x<-.6)?-1:hit(13)||hit(15)||y>.6&&!(prev.y>.6)||x>.6&&!(prev.x>.6)?1:0;if(nav)handlers.nav&&handlers.nav(nav);if(hit(0))handlers.ok&&handlers.ok();if(hit(1))handlers.pause&&handlers.pause()}
+  if(hit(9))handlers.pause&&handlers.pause();prev=g.buttons.map(q=>q.pressed);prev.x=x;prev.y=y;return{x,y,focus:b(4)||b(6)};
+}
+export const pollMenu=()=>{pad()};
+export const clearInput=()=>{release();input.dash=false;rmb=false}; // keys that are physically down stay down
+// ---------- keep the page itself still while playing ----------
+addEventListener('touchmove',e=>{if(playing())e.preventDefault()},{passive:false});for(const n of['gesturestart','gesturechange','dblclick'])document.addEventListener(n,e=>e.preventDefault(),{passive:false});
+addEventListener('contextmenu',e=>{if(playing()||e.target===cv)e.preventDefault()});document.addEventListener('selectstart',e=>{if(!(e.target.closest&&e.target.closest('input,textarea,.sel')))e.preventDefault()});

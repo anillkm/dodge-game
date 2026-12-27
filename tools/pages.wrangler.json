@@ -1,0 +1,6 @@
+{
+  "name": "echoskim",
+  "compatibility_date": "2026-11-01",
+  "pages_build_output_dir": "./site",
+  "d1_databases": [{ "binding": "DB", "database_name": "echoskim-scores", "database_id": "DATABASE_ID" }]
+}

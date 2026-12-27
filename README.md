@@ -1,15 +1,14 @@
 # ECHOSKIM
 
-Dodge everything, including yourself. A free browser dodge game: https://anillkm.github.io/dodge-game/
+Dodge everything, including yourself. A free browser dodge game: https://echoskim.pages.dev
 
-![ECHOSKIM](og.png)
+![ECHOSKIM](public/og.png)
 
 Plain HTML, CSS and JavaScript with no build step. All graphics, music and sounds are generated in code.
 
 ## How it is published
 
-- The site itself: GitHub Pages, from the `main` branch.
-- The worldwide rankings and the champion message: a Cloudflare Worker with a D1 database (free plan). Every push to `main` deploys it through GitHub Actions, using the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+Every push to `main` runs the tests and publishes the `public` folder, the API in `worker` and the database binding to Cloudflare Pages (free plan), using the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The files in the top folder are only the forwarding pages of the old GitHub Pages address. They carry a player's saved progress over.
 
 ## Removing a message or a player
 
@@ -30,13 +29,13 @@ The output appears in the public log of the run. A message also hides itself aft
 
 | File | What it holds |
 | --- | --- |
-| `js/game.js` | Rules, scoring, waves, the Echo |
-| `js/hazards.js`, `js/patterns.js`, `js/bosses.js` | Everything that tries to hit you |
-| `js/content.js`, `js/cosmetics.js`, `js/store.js` | Worlds, upgrades, unlocks, missions, awards |
-| `js/ads.js` | Empty hook for adding ads later |
-| `js/challenges.js` | The 18 surprise challenges |
-| `js/themes.js` | Themes for the arena, menus and sounds |
-| `js/tracks.js`, `js/audio.js` | Music and sound effects |
+| `public/js/game.js` | Rules, scoring, waves, the Echo |
+| `public/js/hazards.js`, `public/js/patterns.js`, `public/js/bosses.js` | Everything that tries to hit you |
+| `public/js/content.js`, `public/js/cosmetics.js`, `public/js/store.js` | Worlds, upgrades, unlocks, missions, awards |
+| `public/js/ads.js` | Empty hook for adding ads later |
+| `public/js/challenges.js` | The 18 surprise challenges |
+| `public/js/themes.js` | Themes for the arena, menus and sounds |
+| `public/js/tracks.js`, `public/js/audio.js` | Music and sound effects |
 | `worker/index.js` | Rankings, nicknames and champion message, with score checks |
 | `tests/browser.py` | Drives the page with real keys, touches and clicks |
 

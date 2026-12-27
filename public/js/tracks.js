@@ -1,0 +1,18 @@
+// Eleven original tracks. Melodies are scale degrees per 16th note: 0-9 then a-f, "." rests.
+// prog = chord per bar (scale degree). Patterns: x hit, o soft hit.
+const MIN=[0,2,3,5,7,8,10],PHR=[0,1,3,5,7,8,10],DOR=[0,2,3,5,7,9,10],HAR=[0,2,3,5,7,8,11];
+export const TRACKS={
+ menu:{bpm:112,root:45,scale:MIN,prog:[0,5,2,6],kick:'x...x...x...x...',snare:'....x.......x...',hat:'..x...x...x...x.',bass:'0..0..0...0.0.7.',arp:'0.4.7.4.9.7.4.2.',lead:['4.......2...4...','5.......7...5...','6.......4...2...','8.....6...4.....'],wave:'tri',lp:2600,gain:.8,soft:1},
+ driftline:{bpm:128,root:45,scale:MIN,prog:[0,5,2,6],kick:'x...x...x...x...',snare:'....x.......x..o',hat:'..x...x...x...xo',bass:'0.00.0.00.0.0.7.',arp:'0.4.7.9.7.4.2.4.',lead:['4..4.2.4..7.4.2.','5..5.4.5..7.9.7.','6..6.4.6..4.2.4.','8..8.6.8.a.8.6.4'],wave:'saw',lp:4200,gain:1},
+ cinder:{bpm:140,root:42,scale:PHR,prog:[0,0,5,1],kick:'x..x..x...x..x..',snare:'....x.......x...',hat:'x.xxx.xxx.xxx.xx',bass:'00.0..30.0.0.10.',arp:'0.0.3.0.4.0.3.1.',lead:['0..0..3.2..0..2.','0..0..3.4..3..2.','5..5..7.6..5..4.','4..4..6.5.4.3.1.'],wave:'sq',lp:3000,gain:.95,dirty:1},
+ glasswater:{bpm:134,root:38,scale:MIN,prog:[0,6,5,6],kick:'x...x...x...x...',snare:'....x..o....x...',hat:'..x...x...x...x.',bass:'..0...0...0...0.',arp:'7.4.9.7.b.9.7.4.',lead:['7...9.b...9.7...','6...8.a...d.a...','5...7.9...c.9...','6...8.a.b.a.8.6.'],wave:'saw',lp:5200,gain:1},
+ undertow:{bpm:136,root:40,scale:MIN,prog:[0,0,3,4],kick:'x...x...x...x..o',snare:'....o..x....o...',hat:'.xx..xx..xx..xx.',bass:'.00.000.0.00.07.',arp:'0.7.0.6.0.4.0.6.',lead:['7..7..7.6..6..4.','7..7..7.9..9..b.','7..7..9.7..5..3.','8..8..b.8..6..4.'],wave:'sq',lp:3200,gain:1},
+ hall:{bpm:148,root:37,scale:HAR,prog:[0,5,3,4],kick:'x.....x...x.....',snare:'....x.......x..o',hat:'x.x.x.x.x.x.x.xx',bass:'0..0.0..0.0..0.4',arp:'b.9.7.4.b.9.7.4.',lead:['b.9.7...4.7.9...','c.9.7...5.7.9...','a.7.5...3.5.7...','b.8.6...4.6.8.b.'],wave:'saw',lp:4600,gain:1},
+ prism:{bpm:140,root:45,scale:MIN,prog:[0,5,6,4],kick:'x...x...x...x.x.',snare:'....x.......x.oo',hat:'x.x.x.x.x.x.x.x.',bass:'0000.000.000.077',arp:'0.4.7.b.9.7.4.7.',lead:['7.7.47.9.7.4.2.4','9.9.79.c.9.7.5.7','a.a.8a.d.a.8.6.8','b.b.8b.8.6.4.6.8'],wave:'saw',lp:5200,gain:1,dirty:1},
+ forge:{bpm:150,root:42,scale:PHR,prog:[0,1,0,6],kick:'x..x.x..x..x.x..',snare:'....x.......x...',hat:'xxx.xxx.xxx.xxxx',bass:'000.00.0000.0010',arp:'0.3.0.4.0.3.0.1.',lead:['0.00..3.0.00..1.','1.11..4.1.11..3.','0.00..3.7.66..4.','6.66..8.6.5.4.3.'],wave:'sq',lp:3600,gain:.95,dirty:1},
+ warden:{bpm:144,root:38,scale:MIN,prog:[0,3,5,4],kick:'x...x...x...x...',snare:'....x..o.o..x..o',hat:'..xx..xx..xx..xx',bass:'.000.000.000.000',arp:'b.7.9.7.4.7.9.7.',lead:['b...9...b.9.7...','a...7...a.7.5...','9...7...c.9.7...','8...6...b.8.6.4.'],wave:'saw',lp:5600,gain:1},
+ abyss:{bpm:146,root:40,scale:PHR,prog:[0,0,1,1],kick:'x...x..xx...x...',snare:'....x.......x...',hat:'.xxx.xxx.xxx.xxx',bass:'0.0000.00.0000.1',arp:'0.7.0.6.0.4.0.3.',lead:['0.7.0.6.0.4.0.3.','0.7.0.6.0.9.0.7.','1.8.1.7.1.5.1.4.','1.8.1.a.1.8.1.5.'],wave:'sq',lp:3800,gain:.95,dirty:1},
+ mirror:{bpm:156,root:37,scale:HAR,prog:[0,5,2,6],kick:'x.....x...x..x..',snare:'....x.......x.xx',hat:'x.xxx.xxx.xxx.xx',bass:'0.00.0.00.00.0.4',arp:'b.7.4.7.b.7.9.7.',lead:['4.7.b.7.4.7.9.7.','5.9.c.9.5.9.7.9.','6.9.b.9.6.9.d.9.','8.a.d.a.8.a.6.8.'],wave:'saw',lp:5400,gain:1,dirty:1},
+};
+// Song form in bars. The game can jump straight to "drop" when a boss or challenge begins.
+export const FORM=[['intro',4],['build',4],['drop',16],['break',4],['build',4],['drop',16],['ride',4]];

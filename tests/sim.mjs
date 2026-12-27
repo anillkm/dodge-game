@@ -1,6 +1,6 @@
 // 1) Every pattern is escapable: flood the set of positions a player could reach without dashing.
 // 2) Full runs in every mode never crash.
-import {Game} from '../js/game.js';import {DIFFS,WORLDS,UPGRADES,WEEKLY} from '../js/content.js';import {CH,CH_IDS,PAIRS} from '../js/challenges.js';import {P,LIGHT} from '../js/patterns.js';import {BOSS_IDS,Boss,bossInfo} from '../js/bosses.js';import {makeRng} from '../js/rng.js';import {botInput} from '../js/bot.js';import {plausible} from '../worker/index.js';import {S,Wall} from '../js/hazards.js';
+import {Game} from '../public/js/game.js';import {DIFFS,WORLDS,UPGRADES,WEEKLY} from '../public/js/content.js';import {CH,CH_IDS,PAIRS} from '../public/js/challenges.js';import {P,LIGHT} from '../public/js/patterns.js';import {BOSS_IDS,Boss,bossInfo} from '../public/js/bosses.js';import {makeRng} from '../public/js/rng.js';import {botInput} from '../public/js/bot.js';import {plausible} from '../worker/index.js';import {S,Wall} from '../public/js/hazards.js';
 const N=40,C=S/N;let bad=0;
 function flood(g,secs,edge){ // 4-neighbour spread every C/speed seconds
   let set=new Uint8Array(N*N),min=1e9;const ci=v=>Math.min(N-1,Math.max(0,Math.floor(v/C)));set[ci(g.player.y)*N+ci(g.player.x)]=1;

@@ -1,7 +1,7 @@
 // Cloudflare Worker: serves the site and keeps the worldwide rankings and the champion message in D1.
-import {checkName,checkMessage,nameKey} from '../js/names.js';
-import {dayKey,weekKey} from '../js/period.js';
-import {TITLES} from '../js/titles.js';
+import {checkName,checkMessage,nameKey} from '../public/js/names.js';
+import {dayKey,weekKey} from '../public/js/period.js';
+import {TITLES} from '../public/js/titles.js';
 const MODES={adventure:1,endless:1,rush:1,bossrush:1,daily:1,event:1},DIFF={calm:.6,standard:1,sharp:1.5,brutal:2.2,hairline:3.2},FIXED={daily:'standard',event:'standard'};
 const CHAMP='endless:hairline',HIDE_AT=5;
 const H={'content-type':'application/json; charset=utf-8','cache-control':'no-store','access-control-allow-origin':'*','access-control-allow-headers':'content-type','x-content-type-options':'nosniff'};

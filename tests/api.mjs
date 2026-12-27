@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';import w from '../worker/index.js';import {fakeD1} from './d1.mjs';import {checkMessage,checkName,nameKey} from '../js/names.js';
+import assert from 'node:assert/strict';import w from '../worker/index.js';import {fakeD1} from './d1.mjs';import {checkMessage,checkName,nameKey} from '../public/js/names.js';
 const env={DB:fakeD1()},real=Date.now;let shift=36e5*3-real()%864e5;Date.now=()=>real()+shift;
 const call=async(p,b,ip='1')=>{const r=await w.fetch(new Request('http://x'+p,b?{method:'POST',headers:{'cf-connecting-ip':ip},body:typeof b==='string'?b:JSON.stringify(b)}:{}),env);return[r.status,await r.json()]};
 const RUN={score:20000,time:200,waves:4,wave:5,grazes:70,echo:8,phase:4,events:1,upgrades:2,log:[[40,2000,10],[80,5000,25],[120,9000,40],[170,16000,60]]},M={mode:'endless',diff:'hairline'};
