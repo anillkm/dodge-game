@@ -1,4 +1,4 @@
-import {store,save,reset,levelOf,missions,claim,ACH,achHave,unlocked,howText,buy,nextUnlock,refresh,today,mastery,MAST_MAX,titles,CHAPTERS,chapterNow,stepDone,chapterDone,season,tierReward,TIERS,TIER_XP,event,rested,setOwned,auraId,exportCode,importCode,bestKey,all} from './store.js';
+import {store,save,reset,levelOf,missions,claim,ACH,achHave,unlocked,howText,buy,nextUnlock,refresh,today,mastery,MAST_MAX,titles,CHAPTERS,chapterNow,stepDone,chapterDone,season,tierReward,TIERS,TIER_XP,event,rested,setOwned,auraId,exportCode,importCode,bestKey,all,shop,price,featured} from './store.js';
 import {MODES,DIFFS,WORLDS,TAGS,SETS,UPGRADES} from './content.js';
 import {DRILLS} from './patterns.js';
 import {COSMETICS,COLLECTIONS,RARITY,find,drawSkin,aura} from './cosmetics.js';
@@ -12,7 +12,7 @@ import {top,homeInfo,setName,sendMessage,report} from './leaderboard.js';
 import {checkName,checkMessage,MSG_MAX} from './names.js';
 import {setVolume,sfx,initAudio} from './audio.js';
 import {captureKey} from './input.js';
-import {weekEnds,seasonEnds,seasonNo} from './period.js';
+import {weekEnds,seasonEnds,seasonNo,dayEnds} from './period.js';
 import {TAU,style} from './draw.js';
 export const $=s=>document.querySelector(s);
 const ui=$('#ui'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -74,12 +74,17 @@ export function open(k,go){({locker,season:seasonUI,missions:missionsUI,ranks,pr
 // ---------- locker ----------
 const KN1={skin:'Skins',color:'Colors',trail:'Trails',burst:'Exits',theme:'Themes'};
 let look=null;const eqNow=()=>({...store.eq});
-function wear(eq){store.eq={...store.eq,...eq};save();if(eq.theme)G.theme()}
-function locker(go,tab='set',pickd=null){
+function wear(eq){store.eq={...store.eq,...eq};save();G.theme()}
+function locker(go,tab='shop',pickd=null){
   const eq=pickd?{...eqNow(),[tab]:pickd}:eqNow(),coin=`<span class="coin num" style="margin-left:auto;font-weight:700">${fmt(store.coins)}</span>`;let body='',on={};
-  const head=tabs('tab',[['set','Sets'],...Object.entries(KN1),['fit','Outfits']],tab);
-  if(tab==='set'){
-    body=`<div class="sets">${COLLECTIONS.map(s=>{const n=setOwned(s),w=auraId()===s.id;return`<div class="cset ${n===4?'full':''}"><canvas width="560" height="220" data-set="${s.id}"></canvas><div><b>${s.name}</b><p>${n===4?`Title: ${TITLES[s.id]}`:`${n} of 4 owned. Complete it for the title ${TITLES[s.id]} and an animated ring.`}</p><div class="parts">${Object.entries(s.parts).map(([k,id])=>{const c=find(k,id),u=unlocked(k,c);return`<button data-a="see:${k}:${id}" class="${u?'on':''}">${{skin:'Skin',trail:'Trail',burst:'Exit',theme:'Theme'}[k]}${u?'':`<small>${c.how[0]==='coins'?c.how[1]:'Lv '+c.how[1]}</small>`}</button>`}).join('')}</div>${n===4?`<button class="btn ${w?'':'sun'}" data-a="wearset:${s.id}" ${w?'disabled':''}>${w?'Wearing it':'Wear the set'}</button>`:''}</div></div>`}).join('')}</div>`;
+  const head=tabs('tab',[['shop','Shop'],['set','Sets'],...Object.entries(KN1),['fit','Outfits']],tab);
+  const tag=(k,c)=>unlocked(k,c)?'Owned':c.how[0]!=='coins'?howText(c):featured(k,c)?`<s>${fmt(c.how[1])}</s> <b class="off">${fmt(price(k,c))}</b>`:fmt(price(k,c))+' coins';
+  if(tab==='shop'){
+    const S=shop(),KIND={skin:'Skin',trail:'Trail',burst:'Exit',theme:'Theme'},card=(x,i,big)=>`<button class="shopc r${x.c.rar} ${big?'bigc':''}" data-a="see:${x.kind}:${x.c.id}"><canvas width="560" height="${big?260:220}" data-shop="${big?'w':'d'}${i}"></canvas><span class="rar r${x.c.rar}">${RARITY[x.c.rar]}</span><b>${x.c.name}</b><small>${KIND[x.kind]}</small><span class="cost num">${tag(x.kind,x.c)}</span></button>`;
+    body=`<div class="shead"><h3>This week</h3><span class="hint">Changes in ${left(weekEnds())}</span></div><div class="shop2">${S.weekly.map((x,i)=>card(x,i,1)).join('')}</div><div class="shead"><h3>Today</h3><span class="hint">Changes in ${left(dayEnds())}</span></div><div class="shop4">${S.daily.map((x,i)=>card(x,i)).join('')}</div><p class="hint">Featured items cost 15% less. Nothing ever leaves the game: everything stays on sale at its normal price in the other tabs.</p>`;
+    on={see:(k,id)=>locker(go,k,id)};
+  }else if(tab==='set'){
+    body=`<div class="sets">${COLLECTIONS.map(s=>{const n=setOwned(s),w=auraId()===s.id;return`<div class="cset ${n===4?'full':''}"><canvas width="560" height="220" data-set="${s.id}"></canvas><div><b>${s.name}</b><p>${n===4?`Title: ${TITLES[s.id]}`:`${n} of 4 owned. Complete it for the title ${TITLES[s.id]} and an animated ring.`}</p><div class="parts">${Object.entries(s.parts).map(([k,id])=>{const c=find(k,id),u=unlocked(k,c);return`<button data-a="see:${k}:${id}" class="${u?'on':''}">${{skin:'Skin',trail:'Trail',burst:'Exit',theme:'Theme'}[k]}${u?'':`<small>${c.how[0]==='coins'?fmt(price(k,c)):'Lv '+c.how[1]}</small>`}</button>`}).join('')}</div>${n===4?`<button class="btn ${w?'':'sun'}" data-a="wearset:${s.id}" ${w?'disabled':''}>${w?'Wearing it':'Wear the set'}</button>`:''}</div></div>`}).join('')}</div>`;
     on={see:(k,id)=>locker(go,k,id),wearset:id=>{wear(COLLECTIONS.find(s=>s.id===id).parts);sfx('unlock');locker(go,'set')}};
   }else if(tab==='fit'){
     body=`<div class="row" style="margin-bottom:16px"><button class="btn sun" data-a="random">Random outfit</button></div><div class="sets">${store.fits.map((f,i)=>`<div class="cset"><canvas width="560" height="220" data-fit="${i}"></canvas><div><b>Outfit ${i+1}</b><p>${f?['skin','trail','burst','theme'].map(k=>find(k,f[k]).name).join(', ')+'.':'Empty. Save what you are wearing now.'}</p><div class="row">${f?`<button class="btn sun" data-a="wear:${i}">Wear</button>`:''}<button class="btn" data-a="savefit:${i}">${f?'Replace':'Save current'}</button></div></div></div>`).join('')}</div>`;
@@ -87,18 +92,19 @@ function locker(go,tab='set',pickd=null){
   }else{
     const c=find(tab,eq[tab]),u=unlocked(tab,c),worn=store.eq[tab]===c.id,can=!u&&c.how[0]==='coins',fav=store.fav[tab+':'+c.id];
     const list=COSMETICS[tab].map((c,i)=>({c,i,s:(store.fav[tab+':'+c.id]?-100:0)+(unlocked(tab,c)?0:50)})).sort((a,b)=>a.s-b.s||a.i-b.i);
-    body=`<div class="view"><canvas id="pv" width="720" height="320"></canvas><div><h3>${c.name}</h3><p><span class="rar r${c.rar}">${RARITY[c.rar]}</span> ${u?'Owned':howText(c)}</p><div class="row"><button class="btn sun" data-a="use" ${worn||!u&&!can||can&&store.coins<c.how[1]?'disabled':''}>${worn?'Equipped':u?'Equip':can?`Buy for ${c.how[1]}`:'Locked'}</button><button class="btn" data-a="fav" aria-pressed="${!!fav}">${fav?'Unfavorite':'Favorite'}</button></div></div></div>
-     <div class="grid">${list.map(({c})=>{const u=unlocked(tab,c);return`<button class="item r${c.rar} ${u?'':'lock'}" data-a="pick:${c.id}" aria-pressed="${eq[tab]===c.id}"><canvas width="264" height="156" data-k="${tab}" data-id="${c.id}"></canvas>${store.fav[tab+':'+c.id]?'<i class="star"></i>':''}${c.name}<small>${store.eq[tab]===c.id?'Equipped':u?RARITY[c.rar]:c.how[0]==='coins'?c.how[1]+' coins':howText(c)}</small></button>`}).join('')}</div>`;
-    on={pick:id=>{const same=eq[tab]===id&&unlocked(tab,find(tab,id));if(same&&store.eq[tab]!==id)wear({[tab]:id});locker(go,tab,id)},fav:()=>{const k=tab+':'+c.id;store.fav[k]?delete store.fav[k]:store.fav[k]=1;save();locker(go,tab,c.id)},
-      use:()=>{if(u){wear({[tab]:c.id});sfx('pick')}else if(buy(tab,c)){wear({[tab]:c.id});sfx('buy');toast(`${c.name} is yours`)}else{sfx('denied');toast(`You need ${c.how[1]-store.coins} more coins`)}locker(go,tab,c.id)}};
+    body=`<div class="view"><canvas id="pv" width="720" height="320"></canvas><div><h3>${c.name}</h3><p><span class="rar r${c.rar}">${RARITY[c.rar]}</span> ${tag(tab,c)}</p><div class="row"><button class="btn sun" data-a="use" ${worn||!u&&!can||can&&store.coins<price(tab,c)?'disabled':''}>${worn?'Equipped':u?'Equip':can?`Buy for ${fmt(price(tab,c))}`:'Locked'}</button><button class="btn" data-a="fav" aria-pressed="${!!fav}">${fav?'Unfavorite':'Favorite'}</button></div></div></div>
+     <div class="grid">${list.map(({c})=>{const u=unlocked(tab,c);return`<button class="item r${c.rar} ${u?'':'lock'}" data-a="pick:${c.id}" aria-pressed="${eq[tab]===c.id}"><canvas width="264" height="156" data-k="${tab}" data-id="${c.id}"></canvas>${store.fav[tab+':'+c.id]?'<i class="star"></i>':''}${c.name}<small>${store.eq[tab]===c.id?'Equipped':u?RARITY[c.rar]:tag(tab,c)}</small></button>`}).join('')}</div>`;
+    on={pick:id=>{const same=eq[tab]===id&&unlocked(tab,find(tab,id));if(same&&store.eq[tab]!==id)wear({[tab]:id});locker(go,tab,id);const v=ui.querySelector('.view');if(v&&v.getBoundingClientRect().top<60)ui.querySelector('.sheet').scrollTo({top:0,behavior:store.set.reduced?'auto':'smooth'})},fav:()=>{const k=tab+':'+c.id;store.fav[k]?delete store.fav[k]:store.fav[k]=1;save();locker(go,tab,c.id)},
+      use:()=>{if(u){wear({[tab]:c.id});sfx(c.snd?'equip':'pick')}else if(buy(tab,c)){wear({[tab]:c.id});sfx('buy');if(c.snd)setTimeout(()=>sfx('equip'),280);toast(`${c.name} is yours`)}else{sfx('denied');toast(`You need ${fmt(price(tab,c)-store.coins)} more coins`)}locker(go,tab,c.id)}};
   }
   sheet('locker','Locker',`<div class="lhead">${head}${coin}</div>${body}`,{tab:t=>{cur='';locker(go,t)},...on},go);look=eq;
-  anim=[...ui.querySelectorAll('canvas')].map((cv,i)=>{const d=cv.dataset,c=cv.getContext('2d');if(cv.id==='pv')return{c,w:720,h:320,scene:eq,i};if(d.set)return{c,w:560,h:220,scene:{...eqNow(),...COLLECTIONS.find(s=>s.id===d.set).parts},i};if(d.fit!=null)return{c,w:560,h:220,scene:store.fits[+d.fit]||eqNow(),dim:!store.fits[+d.fit],i};return{c,k:d.k,o:find(d.k,d.id),i,cv,col:d.k==='color'?find('color',d.id).hex:find('color',eq.color).hex}});
+  anim=[...ui.querySelectorAll('canvas')].map((cv,i)=>{const d=cv.dataset,c=cv.getContext('2d');if(cv.id==='pv')return{c,w:720,h:320,scene:eq,i};if(d.shop){const x=shop()[d.shop[0]==='w'?'weekly':'daily'][+d.shop[1]];return{c,w:560,h:+cv.height,scene:{...eqNow(),[x.kind]:x.c.id},i}}
+    if(d.set)return{c,w:560,h:220,scene:{...eqNow(),...COLLECTIONS.find(s=>s.id===d.set).parts},i};if(d.fit!=null)return{c,w:560,h:220,scene:store.fits[+d.fit]||eqNow(),dim:!store.fits[+d.fit],i};return{c,k:d.k,o:find(d.k,d.id),i,cv,col:d.k==='color'?find('color',d.id).hex:find('color',eq.color).hex}});
 }
 const fakeG=(eq)=>({world:WORLDS[0],well:null,mult:4,t:0,player:{x:400,y:400},pal:null,eq});
 function scene(c,w,h,eq,t,i){ // a small live stage: theme, trail, skin, then the exit
   const th=themeOf(eq.theme),W=WORLDS[0],g=fakeG(eq);g.pal={bg:th.bg||W.bg,bg2:th.bg2||W.bg2,accent:th.ac?th.ac[0]:W.accent,hz:th.hz||W.hz,safe:th.safe||W.safe,theme:th};const col=find('color',eq.color).hex,bt=Math.pow(1-(t*2)%1,3),k=w/800,ol=style.light;style.light=!!th.light;
-  c.setTransform(k,0,0,k,0,(h-w)/2);c.globalAlpha=1;backdrop(c,g,t+i,bt);const z=1.5,q=(t*.9+i*.3)%5;c.setTransform(z,0,0,z,w/2,h/2);const R={beat:bt,graze:Math.max(0,1-(q%1.7)*2),dash:0,mult:.5},P=a=>[Math.cos(a*1.6)*(w*.24),Math.sin(a*3.2)*(h*.17)],hs=u=>P(q-u*.32),sk=x=>find('skin',eq.skin).d(x,col,t,R);
+  c.setTransform(k,0,0,k,0,(h-w)/2);c.globalAlpha=1;backdrop(c,g,t+i,bt);const z=1.5,q=(t*.9+i*.3)%5;c.setTransform(z,0,0,z,w/2,h/2);const R={beat:bt,graze:Math.max(0,1-(q%1.7)*2),dash:Math.max(0,1-Math.abs(q-3)*3),mult:.5},P=a=>[Math.cos(a*1.6)*(w*.24),Math.sin(a*3.2)*(h*.17)],hs=u=>P(q-u*.32),sk=x=>find('skin',eq.skin).d(x,col,t,R);
   if(q<4){c.save();find('trail',eq.trail).d(c,hs,col,t,sk,R);c.restore();c.globalAlpha=1;const p=P(q),a=P(q+.02);if(auraId(eq))aura(c,p[0],p[1],auraId(eq),col,t,R);drawSkin(c,eq.skin,p[0],p[1],col,t,Math.atan2(a[1]-p[1],a[0]-p[0]),1.15,R)}else{const p=P(4);c.save();c.translate(...p);c.scale(.62,.62);find('burst',eq.burst).d(c,q-4,col);c.restore()}
   c.globalAlpha=1;style.light=ol;
 }
@@ -108,7 +114,7 @@ export function tickUI(t){
     if(a.scene){c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.clearRect(0,0,a.w,a.h);scene(c,a.w,a.h,a.scene,t,i);if(a.dim){c.setTransform(1,0,0,1,0,0);c.globalAlpha=.6;c.fillStyle='#000';c.fillRect(0,0,a.w,a.h)}continue}
     if(k==='theme'&&a.done&&tickUI.n%6)continue;c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.clearRect(0,0,264,156);
     if(k==='theme'){a.done=1;const g=fakeG(),W=WORLDS[0];g.pal={bg:o.bg||W.bg,bg2:o.bg2||W.bg2,accent:o.ac?o.ac[0]:W.accent,hz:o.hz||W.hz,safe:o.safe||W.safe,theme:o};c.setTransform(.33,0,0,.33,0,-54);backdrop(c,g,t,0)}
-    else if(k==='skin'||k==='color')drawSkin(c,k==='skin'?o.id:look.skin,132,78,col,t,Math.sin(t)*.5,2.8);
+    else if(k==='skin'||k==='color'){const hi=k==='skin'&&o.rar>3;drawSkin(c,k==='skin'?o.id:look.skin,132,78,col,t,Math.sin(t)*.5,hi?2:2.8,hi?{beat:Math.pow(1-(t*1.6)%1,3),graze:Math.max(0,1-(t*.8+i*.3)%2*2),dash:0,mult:.5}:undefined)}
     else if(k==='trail'){c.setTransform(1.7,0,0,1.7,0,0);const h=q=>[118-q*92,46+Math.sin(t*3-q*4)*15],sk=x=>find('skin',look.skin).d(x,col,t,{graze:0,dash:0,mult:0,beat:0});c.save();o.d(c,h,col,t,sk);c.restore();c.globalAlpha=1;drawSkin(c,look.skin,...h(0),col,t,0,.8)}
     else{c.setTransform(.55,0,0,.55,132,78);const f=((t*.55+i*.13)%1.3);if(f<1){c.save();o.d(c,f,col);c.restore()}else{c.globalAlpha=(f-1)/.3;drawSkin(c,look.skin,0,0,col,t,0,2)}}}
 }

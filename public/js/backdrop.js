@@ -30,7 +30,10 @@ export function backdrop(c,g,t,beat=0){
   }
   c.restore();c.globalAlpha=1;
 }
+// Mythic themes fill the screen around the arena too.
+export function outer(c,g,t,beat=0){const th=g.pal.theme;if(th&&th.outer){c.save();th.outer(c,g,t,beat);c.restore();c.globalAlpha=1}}
 export function frame(c,g,t,beat=0){
+  if(g.pal.theme&&g.pal.theme.trim){c.save();g.pal.theme.trim(c,g,t,beat);c.restore();c.globalAlpha=1}
   const p=g.pal,th=p.theme,m=(g.mult-1)/9,b=g.boss?1:0,q=.6+.4*m,col=b?p.hz:p.accent;c.lineJoin='miter';
   c.strokeStyle=rgba(col,.10+.14*m);c.lineWidth=12+14*m+10*beat;c.strokeRect(-4,-4,S+8,S+8);c.strokeStyle=rgba(col,q);c.lineWidth=3+3*m;c.strokeRect(-1,-1,S+2,S+2);
   c.strokeStyle=th&&th.light?th.ui.text:'#fff';c.lineWidth=5+2*beat;c.globalAlpha=.9;for(const[x,y]of[[0,0],[1,0],[0,1],[1,1]]){const X=x*S+(x?2:-2),Y=y*S+(y?2:-2),l=22+34*m;c.beginPath();c.moveTo(X+(x?-l:l),Y);c.lineTo(X,Y);c.lineTo(X,Y+(y?-l:l));c.stroke()}c.globalAlpha=1;

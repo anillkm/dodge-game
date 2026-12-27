@@ -6,7 +6,7 @@ import {themeOf} from './themes.js';
 import {setStyle} from './draw.js';
 import {botInput} from './bot.js';
 import {input,poll,pollMenu,on,setView,setPlaying,setPlayer,clearInput} from './input.js';
-import {backdrop,frame} from './backdrop.js';
+import {backdrop,frame,outer} from './backdrop.js';
 import {store,save,record,today,refresh,event,auraId,bestKey} from './store.js';
 import {find} from './cosmetics.js';
 import {hash} from './rng.js';
@@ -20,7 +20,7 @@ import {sync,signedIn} from './account.js';
 const {$}=UI,cv=$('#cv'),c=cv.getContext('2d',{alpha:false});
 let g=null,phase='menu',W=0,H=0,dpr=1,q=1,view={x:0,y:0,k:1},last=0,ticket=null,opts=null,tut=null,slow=0,frames=0,beat=false,hudc={};
 {const v=store.set;setVolume({music:v.music,sfx:v.sfx,ui:v.ui,mute:v.mute})}refresh();setLang(store.set.lang);
-function theme(){const t=themeOf(store.eq.theme);setStyle(t);setVoice(t.voice);UI.applyThemeUI();if(g){g.o.cos=cos();g.setWorld(g.wi)}}
+function theme(){const t=themeOf(store.eq.theme);setStyle(t);setVoice({...t.voice,...(find('skin',store.eq.skin).snd?{skin:find('skin',store.eq.skin).snd}:{}),die:find('burst',store.eq.burst).die||find('skin',store.eq.skin).die});UI.applyThemeUI();if(g){g.o.cos=cos();g.setWorld(g.wi)}}
 function layout(){document.documentElement.classList.toggle('lefty',store.set.lefty)}
 const cos=()=>({skin:store.eq.skin,trail:store.eq.trail,burst:store.eq.burst,color:find('color',store.eq.color).hex,theme:store.eq.theme,aura:auraId()});
 // ---------- sizing: the arena is drawn wherever the visible .slot sits ----------
@@ -84,7 +84,7 @@ function render(t){
   const s=dpr,v=view;c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';c.fillStyle=g.pal.bg;c.fillRect(0,0,cv.width,cv.height);
   const gr=c.createRadialGradient(cv.width/2,cv.height/2,0,cv.width/2,cv.height/2,Math.max(cv.width,cv.height)*.7);gr.addColorStop(0,g.pal.bg2);gr.addColorStop(1,g.pal.bg);c.globalAlpha=.35;c.fillStyle=gr;c.fillRect(0,0,cv.width,cv.height);c.globalAlpha=1;
   const sh=(phase==='menu'?0:g.shk*store.set.shake),ox=(Math.random()-.5)*sh,oy=(Math.random()-.5)*sh;c.setTransform(v.k*s,0,0,v.k*s,(v.x+ox*v.k)*s,(v.y+oy*v.k)*s);
-  c.save();c.beginPath();c.rect(0,0,S,S);c.clip();const mt=store.set.reduced?t*.25:t,bp=store.set.reduced?0:g.react.beat;backdrop(c,g,mt,bp);
+  const mt=store.set.reduced?t*.25:t,bp=store.set.reduced?0:g.react.beat;outer(c,g,mt,bp);c.save();c.beginPath();c.rect(0,0,S,S);c.clip();backdrop(c,g,mt,bp);
   if(tut&&tut.dots&&tut.i===0)for(const d of tut.dots){glow(c,d[0],d[1],60,'#ffe14d',.8);c.strokeStyle='#ffe14d';c.lineWidth=4;c.beginPath();c.arc(d[0],d[1],22+3*Math.sin(t*5),0,TAU);c.stroke()}
   g.draw(c);if(g.flash>0&&!store.set.reduced){c.fillStyle=rgba(g.pal.hz,.22*g.flash);c.fillRect(0,0,S,S)}c.restore();frame(c,g,t,bp);
 }

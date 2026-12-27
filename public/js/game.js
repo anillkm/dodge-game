@@ -7,7 +7,7 @@ import {WORLDS,DIFFS,UPGRADES,SETS,TAGS,baseStats} from './content.js';
 import {Boss,BOSS_IDS,bossInfo} from './bosses.js';
 import {makeRng} from './rng.js';
 import {TAU,rgba,glow,style} from './draw.js';
-import {find,drawSkin,aura} from './cosmetics.js';
+import {find,drawSkin,aura,skinCopy} from './cosmetics.js';
 const STEP=1/120,cl=(v,a,b)=>v<a?a:v>b?b:v,HN=720;
 const nop=()=>{};
 const NOQ={rain:1,spiral:1,sweep:1}; // these depend on exact spacing, so they ignore the beat grid
@@ -240,7 +240,7 @@ export class Game{
   // ---- drawing (arena units, 0..800) ----
   get cos(){return this.o.cos||{skin:'spark',trail:'line',burst:'shatter',color:'#ffe14d'}}
   draw(c){
-    const p=this.player,pal=this.pal,cos=this.cos,R=this.react,skin=x=>find('skin',cos.skin).d(x,cos.color,this.t,R);
+    const p=this.player,pal=this.pal,cos=this.cos,R=this.react,skin=x=>skinCopy(x,cos.skin,cos.color,this.t,R);
     if(this.inset>1){const i=this.inset;c.fillStyle=rgba(pal.hz,.16);c.beginPath();c.rect(-10,-10,S+20,S+20);c.rect(i,S-i,S-2*i,2*i-S);c.fill('evenodd');c.strokeStyle=pal.accent;c.lineWidth=4;c.strokeRect(i,i,S-2*i,S-2*i)}
     for(const e of this.ev)CH[e.id].draw&&CH[e.id].draw(c,this,e);if(this.perm.has('wind'))CH.wind.draw(c,this,{dir:Math.floor(this.t/6)*2.4});
     if(this.well){const w=this.well;for(let i=0;i<4;i++){c.strokeStyle=rgba(pal.accent,.16);c.lineWidth=2;const q=1-((this.t*.35+i/4)%1);c.beginPath();c.arc(w.x,w.y,20+210*q,0,TAU);c.stroke()}glow(c,w.x,w.y,70,pal.accent,.5)}

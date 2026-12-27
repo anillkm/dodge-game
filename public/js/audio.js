@@ -85,13 +85,13 @@ export class Engine{
     switch(n){
       case'graze':case'echo':{this.combo=t-this.comboT<2.4?Math.min(this.combo+1,15):0;this.comboT=t;const d=[0,1,2,4,5,7,8,9,11,12,14,15,16,18,19,21][this.combo],w=this.voice.graze||'tri';
         if(n==='echo'){T('tri',N(d+4,2),0,.22,.44,{send:.8,to:hz(N(d+7,2)),glide:.12});T('sq',N(d,3),.05,.2,.05,{lp:3000,send:.8})}
-        else{T(w,N(d,2),0,.09+.05*a,.3+.06*a,{send:a?.4:.1});if(a>0)T(w,N(d+4,2),.03,.12,.18,{send:.4});if(a>1){T('tri',N(d+7,3),.055,.28,.2,{send:.9});this.hiss(t,.07,.16,'highpass',7000)}}break}
+        else{const K=this.voice.skin;if(K){T(K[0],N(d+K[1],1),.015,.16+.06*a,.13,{lp:K[3],lpTo:K[3]*.5,send:.5});if(a>0)T(K[0],N(d+K[2],1),.06,.24,.1,{lp:K[3],send:.8})}T(w,N(d,2),0,.09+.05*a,.3+.06*a,{send:a?.4:.1});if(a>0)T(w,N(d+4,2),.03,.12,.18,{send:.4});if(a>1){T('tri',N(d+7,3),.055,.28,.2,{send:.9});this.hiss(t,.07,.16,'highpass',7000)}}break}
       case'phase':T('saw',N(0,1),0,.2,.2,{to:hz(N(0,3)),lp:2400,lpTo:9000});this.hiss(t,.16,.2,'highpass',3000);break;
-      case'dash':this.hiss(t,.19,.5,'bandpass',600,{to:5200,q:1.1});T('tri',0,0,.13,.34,{hz:300,to:80});break;
+      case'dash':this.hiss(t,.19,.5,'bandpass',600,{to:5200,q:1.1});T('tri',0,0,.13,.34,{hz:300,to:80});if(this.voice.skin){const K=this.voice.skin;T(K[0],N(K[1],1),0,.22,.15,{to:hz(N(K[2],2)),lp:K[3],send:.6});T('tri',N(K[2],2),.07,.2,.12,{send:.8})}break;
       case'ready':T('tri',N(7,3),0,.06,.09);break;
       case'nodash':T('sq',N(0,1),0,.07,.1,{lp:900});break;
       case'hit':B('boom',.75,1.5);B('snare',.6,.7);T('saw',0,0,.3,.28,{hz:240,to:48,lp:2400,q:3});this.hiss(t,.25,.4,'lowpass',3500,{to:200});break;
-      case'die':B('boom',1,.9);T('saw',N(7,1),0,1.1,.3,{to:hz(N(0,-1)),lp:3000,lpTo:200,q:3});this.hiss(t,1,.4,'lowpass',5000,{to:90});break;
+      case'die':{const D=this.voice.die,Q={deep:[['saw',-5],['saw',-12],['tri',-17]],choir:[['tri',14],['tri',18],['tri',21]],bright:[['saw',7],['tri',14],['tri',19]],bell:[['tri',12],['sq',19],['tri',24]],glass:[['tri',21],['tri',26],['tri',31]],glitch:[['sq',1],['sq',13],['sq',6]]}[D];if(Q)Q.forEach(([w,n],i)=>{for(let k=0;k<(D==='glitch'?4:2);k++)T(w,N(n,1),i*.09+k*(D==='glitch'?.07:.28),D==='deep'?.9:.7,.2/(k+1),{lp:D==='deep'?900:4200,lpTo:300,send:.9})})}B('boom',1,.9);T('saw',N(7,1),0,1.1,.3,{to:hz(N(0,-1)),lp:3000,lpTo:200,q:3});this.hiss(t,1,.4,'lowpass',5000,{to:90});break;
       case'shield':T('tri',N(4,3),0,.3,.26,{send:.9});T('tri',N(8,3),.02,.3,.18,{send:.9});break;
       case'laser':T('saw',0,0,.17,.17,{hz:1500,to:140,lp:5200,lpTo:900,q:2});B('hat',.3,.6);break;
       case'shoot':T('sq',0,0,.075,.12,{hz:720,to:240,lp:2600});break;
@@ -119,6 +119,7 @@ export class Engine{
       case'record':[4,7,9,11,14,11,14].forEach((d,i)=>T('tri',N(d,2),i*.08,.3,.26,{send:.7}));B('crash',.3,1.1);break;
       case'pick':T('tri',N(0,2),0,.12,.26,{send:.4});T('tri',N(4,2),.06,.14,.26,{send:.4});T('tri',N(7,2),.12,.3,.26,{send:.7});break;
       case'unlock':[0,4,7,11,14].forEach((d,i)=>T('tri',N(d,2),i*.08,.45,.22,{send:.9,out:U}));break;
+      case'equip':{const K=this.voice.skin;if(K)[0,K[1],K[2],K[2]+5].forEach((d,i)=>T(K[0],N(d,1),i*.07,.4,.2,{lp:K[3],lpTo:K[3]*.4,out:U,send:.9}))}break;
       case'buy':T('tri',N(7,2),0,.08,.4,{out:U});T('tri',N(11,2),.07,.3,.4,{out:U,send:.6});break;
       case'ui':T('tri',N(7,2),0,.04,.34,{out:U});break;case'back':T('tri',N(4,2),0,.05,.3,{out:U});break;case'denied':T('sq',N(1,1),0,.09,.12,{lp:900,out:U});T('sq',N(0,1),.1,.12,.12,{lp:900,out:U});break;
     }
