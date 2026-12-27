@@ -1,5 +1,5 @@
-@font-face{font-family:Display;src:url(../fonts/display.woff) format('woff');font-weight:800 900;font-style:italic;font-display:swap}
-@font-face{font-family:Text;src:url(../fonts/text.woff) format('woff');font-weight:400 800;font-display:swap}
+@font-face{font-family:Display;src:url(../fonts/display.woff?v=2) format('woff');font-weight:800 900;font-style:italic;font-display:swap}
+@font-face{font-family:Text;src:url(../fonts/text.woff?v=2) format('woff');font-weight:400 800;font-display:swap}
 :root{--ink:#120e33;--on:#120e33;--panel:#1d1750;--panel2:#2a2270;--line:#40369a;--text:#f3efff;--dim:#b3a9e0;--sun:#ffe14d;--echo:#a98bff;--hot:#ff5c7c;--ac:#5ce1ff;--cut:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
