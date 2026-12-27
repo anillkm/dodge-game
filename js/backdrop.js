@@ -2,10 +2,11 @@ import {S} from './hazards.js';
 import {TAU,rgba,glow} from './draw.js';
 // Each world has its own moving scene, kept darker than any hazard so danger always reads first.
 let lx=0,ly=0;
-export function backdrop(c,g,t){
-  const p=g.pal,id=g.world.id,m=(g.mult-1)/9;lx+=((g.player.x-400)*-.05-lx)*.08;ly+=((g.player.y-400)*-.05-ly)*.08;
+export function backdrop(c,g,t,beat=0){
+  const p=g.pal,th=p.theme;if(th&&th.scene){c.globalAlpha=1;c.fillStyle=p.bg;c.fillRect(0,0,S,S);const q=c.createRadialGradient(400,400,30,400,400,600);q.addColorStop(0,rgba(p.bg2,.75+.2*beat));q.addColorStop(1,rgba(p.bg2,.05));c.fillStyle=q;c.fillRect(0,0,S,S);c.save();th.scene(c,g,t,beat);c.restore();c.globalAlpha=1;return}
+  const id=g.world.id,m=(g.mult-1)/9;lx+=((g.player.x-400)*-.05-lx)*.08;ly+=((g.player.y-400)*-.05-ly)*.08;
   c.globalAlpha=1;c.fillStyle=p.bg;c.fillRect(0,0,S,S);
-  const gr=c.createRadialGradient(400+lx,400+ly,30,400+lx,400+ly,600);gr.addColorStop(0,rgba(p.bg2,.8+.2*m));gr.addColorStop(1,rgba(p.bg2,.08));c.fillStyle=gr;c.fillRect(0,0,S,S);
+  const gr=c.createRadialGradient(400+lx,400+ly,30,400+lx,400+ly,600);gr.addColorStop(0,rgba(p.bg2,Math.min(1,.72+.16*m+.22*beat)));gr.addColorStop(1,rgba(p.bg2,.08));c.fillStyle=gr;c.fillRect(0,0,S,S);
   // depth dust, moves against the player
   c.fillStyle=p.accent;for(let i=0;i<46;i++){const z=1+i%3,x=((i*173.7+lx*z*1.6)%S+S)%S,y=((i*287.1+ly*z*1.6+t*4*z)%S+S)%S;c.globalAlpha=.10+.09*z;c.fillRect(x,y,z,z)}
   c.save();c.translate(lx,ly);c.strokeStyle=p.accent;c.lineWidth=2;
@@ -29,8 +30,8 @@ export function backdrop(c,g,t){
   }
   c.restore();c.globalAlpha=1;
 }
-export function frame(c,g,t){
-  const p=g.pal,m=(g.mult-1)/9,b=g.boss?1:0,q=.6+.4*m,col=b?p.hz:p.accent;c.lineJoin='miter';
-  c.strokeStyle=rgba(col,.10+.14*m);c.lineWidth=14+14*m;c.strokeRect(-4,-4,S+8,S+8);c.strokeStyle=rgba(col,q);c.lineWidth=3+3*m;c.strokeRect(-1,-1,S+2,S+2);
-  c.strokeStyle='#fff';c.lineWidth=5;c.globalAlpha=.9;for(const[x,y]of[[0,0],[1,0],[0,1],[1,1]]){const X=x*S+(x?2:-2),Y=y*S+(y?2:-2),l=22+34*m;c.beginPath();c.moveTo(X+(x?-l:l),Y);c.lineTo(X,Y);c.lineTo(X,Y+(y?-l:l));c.stroke()}c.globalAlpha=1;
+export function frame(c,g,t,beat=0){
+  const p=g.pal,th=p.theme,m=(g.mult-1)/9,b=g.boss?1:0,q=.6+.4*m,col=b?p.hz:p.accent;c.lineJoin='miter';
+  c.strokeStyle=rgba(col,.10+.14*m);c.lineWidth=12+14*m+10*beat;c.strokeRect(-4,-4,S+8,S+8);c.strokeStyle=rgba(col,q);c.lineWidth=3+3*m;c.strokeRect(-1,-1,S+2,S+2);
+  c.strokeStyle=th&&th.light?th.ui.text:'#fff';c.lineWidth=5+2*beat;c.globalAlpha=.9;for(const[x,y]of[[0,0],[1,0],[0,1],[1,1]]){const X=x*S+(x?2:-2),Y=y*S+(y?2:-2),l=22+34*m;c.beginPath();c.moveTo(X+(x?-l:l),Y);c.lineTo(X,Y);c.lineTo(X,Y+(y?-l:l));c.stroke()}c.globalAlpha=1;
 }

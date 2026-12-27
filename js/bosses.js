@@ -1,6 +1,6 @@
 import {S,Laser,Marker,Shockwave,Wall,Spinner,Homing,Blast,Collapse,Tiles,Orbiter} from './hazards.js';
 import {P,LIGHT,aim,shoot,ring} from './patterns.js';
-import {glow,rgba,TAU} from './draw.js';
+import {glow,rgba,TAU,style} from './draw.js';
 const PI=Math.PI;
 // Each boss: three phases, each a list of attacks run in turn. b = boss entity (moves, has b.x/b.y).
 const B={
@@ -44,7 +44,7 @@ export class Boss{
     // body behaves like a hazard so it can hurt and be grazed
     this.near=Infinity;this.cool=0;this.rearm=1.2;this.kind='boss'}
   to(x,y){this.tx=x;this.ty=y}
-  dist(x,y,a=0){return this.t+a<2?Infinity:Math.hypot(x-this.x,y-this.y)-this.r}
+  dist(x,y,a=0){return this.t+a<2.4?Infinity:Math.hypot(x-this.x,y-this.y)-this.r}
   damage(n){if(this.t<2.4||this.stun>0)return;this.hp-=n;this.flash=1}
   update(dt,g){
     this.t+=dt;this.flash=Math.max(0,this.flash-dt*5);const q=1-Math.exp(-dt*3.2);this.x+=(this.tx-this.x)*q;this.y+=(this.ty-this.y)*q;
@@ -53,21 +53,23 @@ export class Boss{
     const ph=this.hp<=0?3:Math.min(2,Math.floor((1-this.hp/this.max)*3));
     if(ph>this.phase){this.phase=ph;this.co=null;this.i=0;g.clearHazards(true);g.sfx('bosshit');g.shake(16);g.hitStop(.12);
       if(ph===3){this.dead=true;return}this.stun=1.5;this.wait=.2;this.to(...this.d.home);g.banner(['','PHASE 2','FINAL PHASE'][ph],this.d.name,1.6);return}
-    if(this.wait>0){this.wait-=dt;return}
+    this.wait-=dt;if(this.wait>0)return;
     if(!this.co){const l=this.d.phases[this.phase];this.co=l[this.i++%l.length](g,this.rng,this.k,this)}
-    const n=this.co.next();if(n.done){this.co=null;this.wait=.55*g.warn}else this.wait=n.value;
+    const n=this.co.next();if(n.done){this.co=null;this.wait=g.qz(.55*g.warn)}else this.wait+=g.qz(n.value);
   }
   draw(c,g){
-    const col=g.pal.hz,t=this.t,R=this.r;c.save();c.translate(this.x,this.y);glow(c,0,0,R*3.4,col,.55+.35*this.flash);
-    c.lineJoin='round';c.lineWidth=4;c.strokeStyle=this.flash>.5?'#fff':col;c.fillStyle=g.pal.bg;
+    const col=g.pal.hz,t=this.t,R=this.r;
+    if(t<2.4){const p=t/2.4;c.strokeStyle=rgba(col,.35+.6*p);c.lineWidth=3;c.beginPath();c.arc(this.d.home[0],this.d.home[1],R+90*(1-p),0,TAU);c.stroke();c.fillStyle=rgba(col,.10+.16*p);c.beginPath();c.arc(this.d.home[0],this.d.home[1],R,0,TAU);c.fill()}
+    c.save();c.translate(this.x,this.y);glow(c,0,0,R*3.4,col,.55+.35*this.flash);
+    c.lineJoin='round';c.lineWidth=4;c.strokeStyle=this.flash>.5?style.core:col;c.fillStyle=g.pal.bg;
     const poly=(n,q,a)=>{c.beginPath();for(let i=0;i<n;i++)c.lineTo(Math.cos(a+i/n*TAU)*q,Math.sin(a+i/n*TAU)*q);c.closePath()};
-    if(this.id==='prism'){poly(3,R*1.35,-PI/2+Math.sin(t)*.2);c.fill();c.stroke();poly(3,R*.72,PI/2-t);c.strokeStyle='#fff';c.stroke()}
-    if(this.id==='forge'){poly(4,R*1.3,PI/4);c.fill();c.stroke();const s=10*Math.abs(Math.sin(t*2.4));c.strokeStyle='#fff';c.strokeRect(-R*.45,-R*.45+s*.4,R*.9,R*.9-s*.8);for(const x of[-1,1]){c.fillStyle=col;c.fillRect(x*R*1.25-6,-20+s,12,40)}}
+    if(this.id==='prism'){poly(3,R*1.35,-PI/2+Math.sin(t)*.2);c.fill();c.stroke();poly(3,R*.72,PI/2-t);c.strokeStyle=style.core;c.stroke()}
+    if(this.id==='forge'){poly(4,R*1.3,PI/4);c.fill();c.stroke();const s=10*Math.abs(Math.sin(t*2.4));c.strokeStyle=style.core;c.strokeRect(-R*.45,-R*.45+s*.4,R*.9,R*.9-s*.8);for(const x of[-1,1]){c.fillStyle=col;c.fillRect(x*R*1.25-6,-20+s,12,40)}}
     if(this.id==='warden'){for(let i=0;i<6;i++){c.save();c.rotate(i/6*TAU+t*.4);c.beginPath();c.moveTo(R*1.5,0);c.lineTo(R*.6,-10);c.lineTo(R*.6,10);c.closePath();c.fillStyle=col;c.fill();c.restore()}c.fillStyle=g.pal.bg;poly(6,R,t*.4);c.fill();c.stroke()}
     if(this.id==='abyss'){for(let i=0;i<4;i++){c.globalAlpha=1-i*.2;c.beginPath();c.ellipse(0,0,R*(1.35-i*.26),R*(1.35-i*.26)*(.8+.2*Math.sin(t*2+i)),t*.7+i,0,TAU);if(!i)c.fill();c.stroke()}c.globalAlpha=1}
     if(this.id==='mirror'){for(const s of[-1,1]){c.save();c.scale(s,1);c.beginPath();c.moveTo(4,-R*1.3);c.quadraticCurveTo(R*1.4,0,4,R*1.3);c.closePath();c.fill();c.stroke();c.restore()}}
-    const a=Math.atan2(g.player.y-this.y,g.player.x-this.x);c.fillStyle='#fff';c.beginPath();c.arc(Math.cos(a)*9,Math.sin(a)*9,10,0,TAU);c.fill();c.fillStyle=col;c.beginPath();c.arc(Math.cos(a)*13,Math.sin(a)*13,4.5,0,TAU);c.fill();
-    if(this.stun>0){c.strokeStyle=rgba('#ffffff',this.stun/1.5);c.lineWidth=3;c.beginPath();c.arc(0,0,R*1.5+80*(1.5-this.stun),0,TAU);c.stroke()}
+    const a=Math.atan2(g.player.y-this.y,g.player.x-this.x);c.fillStyle=style.core;c.beginPath();c.arc(Math.cos(a)*9,Math.sin(a)*9,10,0,TAU);c.fill();c.fillStyle=col;c.beginPath();c.arc(Math.cos(a)*13,Math.sin(a)*13,4.5,0,TAU);c.fill();
+    if(this.stun>0){c.strokeStyle=rgba(style.core,this.stun/1.5);c.lineWidth=3;c.beginPath();c.arc(0,0,R*1.5+80*(1.5-this.stun),0,TAU);c.stroke()}
     c.restore();
   }
 }

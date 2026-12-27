@@ -1,19 +1,25 @@
-import {API_BASE,HAS_SAME_ORIGIN_API} from './config.js';
+import {API_BASE} from './config.js';
 import {store,save} from './store.js';
-const base=API_BASE?API_BASE.replace(/\/$/,''):HAS_SAME_ORIGIN_API?'':null;let online=base!==null;
-const call=async(p,o)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),6000);try{const r=await fetch(base+p,{...o,signal:c.signal});const j=await r.json();if(!r.ok)throw Object.assign(new Error(j.error||'failed'),{status:r.status});return j}finally{clearTimeout(t)}};
-export const isOnline=()=>online;
-export async function startRun(mode,diff){if(!online||mode==='training')return null;try{return(await call('/api/start',{method:'POST',body:JSON.stringify({mode,diff})})).ticket}catch(e){if(!e.status)online=false;return null}}
-const key=(m,d,day)=>m==='daily'?`daily:${day}`:`${m}:${d}`;
+import {weekNo} from './period.js';
+const local=/^(localhost|127\.0\.0\.1)$/.test(location.hostname),base=local?'':API_BASE.replace(/\/$/,'');let online=local||!!API_BASE,retry=0;
+async function call(p,body){
+  if(!online&&Date.now()<retry)throw new Error('offline');const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
+  try{const r=await fetch(base+p,body?{method:'POST',body:JSON.stringify(body),signal:c.signal}:{signal:c.signal}),j=await r.json();online=true;if(!r.ok)throw Object.assign(new Error(j.error||'Something went wrong'),{status:r.status});return j}
+  catch(e){if(!e.status){online=false;retry=Date.now()+20000;throw new Error('Could not reach the server. Check your connection and try again.')}throw e}finally{clearTimeout(t)}
+}
+const FIX={daily:1,event:1},dOf=(m,d)=>FIX[m]?'standard':d,id=()=>store.acct?store.acct.id:'';
+export const homeInfo=()=>call('/api/home?id='+id());
+export async function setName(name){const r=await call('/api/name',{name,auth:store.acct||undefined});store.nick=r.name;if(r.auth)store.acct=r.auth;save();return r.name}
+export async function startRun(mode,diff){if(mode==='training')return null;try{return(await call('/api/start',{mode,diff:dOf(mode,diff)})).ticket}catch(e){return null}}
+const key=(m,d,day)=>m==='daily'?`daily:${day}`:m==='event'?'event:'+weekNo():`${m}:${d}`;
 export function saveLocal(run,mode,diff,day){
   const k=key(mode,diff,day),l=store.boards[k]=(store.boards[k]||[]);l.push({name:store.nick||'You',score:run.score,wave:run.wave,at:Date.now()});l.sort((a,b)=>b.score-a.score);l.length=Math.min(l.length,20);
-  const ds=Object.keys(store.boards).filter(k=>k.startsWith('daily:')).sort();while(ds.length>14)delete store.boards[ds.shift()];save();return l.findIndex(x=>x.score===run.score)+1;
+  const ds=Object.keys(store.boards).filter(k=>k.startsWith('daily:')).sort();while(ds.length>14)delete store.boards[ds.shift()];save();
 }
-export async function submit(run,mode,diff,day,ticket){
-  const local=saveLocal(run,mode,diff,day);if(!online||!ticket||!store.nick)return{local};
-  try{const r=await call('/api/submit',{method:'POST',body:JSON.stringify({ticket,name:store.nick,mode,diff,day,run:{score:run.score,time:run.time,waves:run.waves,wave:run.wave,grazes:run.grazes,echo:run.echo,phase:run.phase,events:run.events}})});return{local,rank:r.rank}}catch(e){return{local,error:e.message}}
+export async function submit(run,mode,diff,ticket){
+  if(!store.acct)return{why:'name'};if(!ticket)return{why:'offline'};
+  try{return await call('/api/submit',{ticket,auth:store.acct,title:store.title,mode,diff:dOf(mode,diff),run:{score:run.score,time:run.time,waves:run.waves,wave:run.wave,grazes:run.grazes,echo:run.echo,phase:run.phase,events:run.events,upgrades:run.upgrades,log:run.log}})}catch(e){return{why:e.message}}
 }
-export async function top(mode,diff,day){
-  if(online)try{const r=await call(`/api/top?mode=${mode}&diff=${diff}&day=${day}`);return{global:true,rows:r.rows}}catch(e){if(!e.status)online=false}
-  return{global:false,rows:store.boards[key(mode,diff,day)]||[]};
-}
+export async function top(mode,diff,period,day){try{const r=await call(`/api/top?mode=${mode}&diff=${dOf(mode,diff)}&period=${period}&id=${id()}`);return{global:true,...r}}catch(e){return{global:false,rows:store.boards[key(mode,diff,day)]||[]}}}
+export const sendMessage=message=>call('/api/message',{auth:store.acct,message});
+export const report=message=>call('/api/report',{message});

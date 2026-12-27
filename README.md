@@ -6,13 +6,22 @@ Dodge everything, including yourself. A free browser dodge game: https://anillkm
 
 Plain HTML, CSS and JavaScript with no build step. All graphics, music and sounds are generated in code.
 
-## Global leaderboard
+## How it is published
 
-GitHub Pages can only serve files, so on that address scores stay on each player's device. The Cloudflare version adds the worldwide board (Worker + D1, free plan):
+- The site itself: GitHub Pages, from the `main` branch.
+- The worldwide rankings and the champion message: a Cloudflare Worker with a D1 database (free plan). Every push to `main` deploys it through GitHub Actions, using the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/anillkm/dodge-game)
+## Removing a message or a player
 
-The Worker serves the whole game and creates its own tables on first use. To make the GitHub Pages copy use the same board, put the Worker address in `API_BASE` in `js/config.js`.
+Open **Actions**, choose **Moderate**, press **Run workflow** and pick what to do:
+
+- `show`: list today's message and its reports
+- `remove-message`: hide today's champion message
+- `restore-message`: show it again
+- `ban-player` / `unban-player`: hide a nickname and all its scores, or bring it back
+- `delete-player`: delete a nickname and all its scores for good
+
+The output appears in the public log of the run. A message also hides itself after five different people report it.
 
 ## Develop
 
@@ -25,6 +34,10 @@ The Worker serves the whole game and creates its own tables on first use. To mak
 | `js/hazards.js`, `js/patterns.js`, `js/bosses.js` | Everything that tries to hit you |
 | `js/content.js`, `js/cosmetics.js`, `js/store.js` | Worlds, upgrades, unlocks, missions, awards |
 | `js/ads.js` | Empty hook for adding ads later |
-| `worker/index.js` | Leaderboard API with score checks |
+| `js/challenges.js` | The 18 surprise challenges |
+| `js/themes.js` | Themes for the arena, menus and sounds |
+| `js/tracks.js`, `js/audio.js` | Music and sound effects |
+| `worker/index.js` | Rankings, nicknames and champion message, with score checks |
+| `tests/browser.py` | Drives the page with real keys, touches and clicks |
 
 Fonts: Montserrat and DM Sans, SIL Open Font License (see `fonts/`).

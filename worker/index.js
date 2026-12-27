@@ -1,56 +1,106 @@
-// Cloudflare Worker: serves the site and keeps the global leaderboard in D1.
-import {checkName} from '../js/names.js';
-const MODES={adventure:1,endless:1,rush:1,bossrush:1,daily:1},DIFF={calm:.6,standard:1,sharp:1.5,brutal:2.2,hairline:3.2};
-const H={'content-type':'application/json; charset=utf-8','cache-control':'no-store','access-control-allow-origin':'*','access-control-allow-headers':'content-type'};
+// Cloudflare Worker: serves the site and keeps the worldwide rankings and the champion message in D1.
+import {checkName,checkMessage,nameKey} from '../js/names.js';
+import {dayKey,weekKey} from '../js/period.js';
+import {TITLES} from '../js/titles.js';
+const MODES={adventure:1,endless:1,rush:1,bossrush:1,daily:1,event:1},DIFF={calm:.6,standard:1,sharp:1.5,brutal:2.2,hairline:3.2},FIXED={daily:'standard',event:'standard'};
+const CHAMP='endless:hairline',HIDE_AT=5;
+const H={'content-type':'application/json; charset=utf-8','cache-control':'no-store','access-control-allow-origin':'*','access-control-allow-headers':'content-type','x-content-type-options':'nosniff'};
 const out=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:H}),no=(e,s=400)=>out({error:e},s);
-const enc=new TextEncoder(),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const enc=new TextEncoder(),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''),sha=async s=>hex(await crypto.subtle.digest('SHA-256',enc.encode(s)));
 let secret=null;
 async function setup(db){
-  if(secret)return;
+  if(secret)return;const q=s=>db.prepare(s);
   await db.batch([
-    db.prepare('CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY,v TEXT NOT NULL)'),
-    db.prepare('CREATE TABLE IF NOT EXISTS scores(board TEXT NOT NULL,name TEXT NOT NULL,key TEXT NOT NULL,score INTEGER NOT NULL,wave INTEGER NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(board,key))'),
-    db.prepare('CREATE INDEX IF NOT EXISTS top ON scores(board,score DESC)'),
-    db.prepare('CREATE TABLE IF NOT EXISTS used(id TEXT PRIMARY KEY,at INTEGER NOT NULL)'),
-    db.prepare('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)').bind('secret',crypto.randomUUID()+crypto.randomUUID()),
+    q('CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY,v TEXT NOT NULL)'),
+    q('CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY,key TEXT NOT NULL UNIQUE,name TEXT NOT NULL,hash TEXT NOT NULL,at INTEGER NOT NULL,banned INTEGER NOT NULL DEFAULT 0)'),
+    q('CREATE TABLE IF NOT EXISTS best(board TEXT NOT NULL,period TEXT NOT NULL,pid TEXT NOT NULL,score INTEGER NOT NULL,wave INTEGER NOT NULL,title TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(board,period,pid)) WITHOUT ROWID'),
+    q('CREATE INDEX IF NOT EXISTS best_top ON best(board,period,score DESC,at)'),
+    q('CREATE TABLE IF NOT EXISTS used(id TEXT PRIMARY KEY,at INTEGER NOT NULL)'),
+    q('CREATE TABLE IF NOT EXISTS champ(day TEXT NOT NULL,pid TEXT NOT NULL,msg TEXT NOT NULL,edits INTEGER NOT NULL DEFAULT 1,hidden INTEGER NOT NULL DEFAULT 0,at INTEGER NOT NULL,PRIMARY KEY(day,pid))'),
+    q('CREATE TABLE IF NOT EXISTS reports(day TEXT NOT NULL,pid TEXT NOT NULL,who TEXT NOT NULL,PRIMARY KEY(day,pid,who))'),
+    q('CREATE TABLE IF NOT EXISTS rate(k TEXT PRIMARY KEY,n INTEGER NOT NULL,at INTEGER NOT NULL)'),
+    q('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)').bind('secret',crypto.randomUUID()+crypto.randomUUID()),
   ]);
-  secret=(await db.prepare('SELECT v FROM meta WHERE k=?').bind('secret').first()).v;
+  secret=(await q('SELECT v FROM meta WHERE k=?').bind('secret').first()).v;
 }
 async function sign(t){const k=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);return hex(await crypto.subtle.sign('HMAC',k,enc.encode(t)))}
 const same=(a,b)=>{if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0};
-const dayOf=t=>new Date(t).toISOString().slice(0,10);
-export const board=(m,d,day)=>m==='daily'?'daily:'+day:m+':'+d;
-// A run has to be possible: enough real time passed, and no more points than its own numbers allow.
+// Addresses are only ever stored as a salted hash that changes daily.
+const who=async(req,now)=>(await sha(secret+dayKey(now)+(req.headers.get('cf-connecting-ip')||'local'))).slice(0,24);
+async function limit(db,k,max,now){const r=await db.prepare('INSERT INTO rate(k,n,at) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1 RETURNING n').bind(k,now).first();return r.n<=max}
+async function auth(db,a){if(!a||typeof a.id!=='string'||typeof a.key!=='string'||a.key.length>80)return null;const p=await db.prepare('SELECT id,name,hash,banned FROM players WHERE id=?').bind(a.id).first();return p&&!p.banned&&same(p.hash,await sha(a.key))?p:null}
+
+// A run has to be possible: enough real time passed, and every wave earned no more than its own numbers allow.
 export function plausible(r,mode,diff,elapsed){
-  const f=['score','time','waves','wave','grazes','echo','phase','events'];if(!r||f.some(k=>!Number.isFinite(r[k])||r[k]<0))return'Bad run data';
+  const f=['score','time','waves','wave','grazes','echo','phase','events','upgrades'];if(!r||f.some(k=>!Number.isFinite(r[k])||r[k]<0))return'Bad run data';
   if(r.time>elapsed+4)return'Run is longer than the time since it started';
   if(r.grazes>r.time*9+20||r.phase>r.time*8+20||r.echo>r.grazes)return'Too many grazes for the time played';
-  if(r.waves>r.time/8+2||mode==='rush'&&(r.time>75||r.waves>1))return'Too many waves for the time played';
-  const mul=(mode==='daily'?1:DIFF[diff])*1.53*2;
-  const max=mul*10*(10*r.time+240*(r.grazes-r.echo)+840*r.echo+450*r.phase+600*r.events)+mul*(r.waves*(2500+60*(r.wave+1))*4)+500;
-  return r.score>max?'Score is too high for this run':null;
+  if(r.waves>r.time/8+2||mode==='rush'&&(r.time>80||r.waves>1)||mode==='bossrush'&&r.waves>5||mode==='adventure'&&r.wave>25)return'Too many waves for the time played';
+  if(r.upgrades>r.waves*.75+9||r.events>r.time/7+2)return'Bad run data';
+  const mul=FIXED[mode]?1:DIFF[diff],F=mul*4*Math.min(3.4,Math.pow(1.3,r.upgrades));
+  const cap=(t,g,e,p,ev,wv,w)=>F*10*(10*t+600*Math.max(0,g-e)+4500*e+900*p)+mul*3.4*ev*42000+mul*3.4*wv*(2500+60*(w+1))*8+1500;
+  if(r.score>cap(r.time,r.grazes,r.echo,r.phase,r.events,r.waves,r.wave))return'Score is too high for this run';
+  const l=r.log;if(!Array.isArray(l)||l.length<Math.min(r.waves,300)||l.length>400)return'Bad run data';
+  let q=[0,0,0];for(const x of l){if(!Array.isArray(x)||x.length!==3||x.some(v=>!Number.isFinite(v)))return'Bad run data';const dt=x[0]-q[0],ds=x[1]-q[1],dg=x[2]-q[2];if(dt<3||ds<0||dg<0||dg>dt*9+15)return'Waves do not add up';if(ds>cap(dt,dg,dg,dt*3,3,1,r.wave))return'Score is too high for this run';q=x}
+  if(l.length&&(q[0]>r.time+1||q[1]>r.score+1||q[2]>r.grazes))return'Waves do not add up';
+  return null;
+}
+const day0=now=>'d'+dayKey(now);
+async function champion(db,now){
+  const p=day0(now),t=await db.prepare('SELECT b.pid,b.score,b.title,p.name FROM best b JOIN players p ON p.id=b.pid WHERE b.board=? AND b.period=? AND p.banned=0 ORDER BY b.score DESC,b.at ASC LIMIT 1').bind(CHAMP,p).first();if(!t)return null;
+  const m=await db.prepare('SELECT msg,hidden FROM champ WHERE day=? AND pid=?').bind(dayKey(now),t.pid).first();return{...t,message:m&&!m.hidden?m.msg:null,removed:!!(m&&m.hidden)};
+}
+const pub=c=>c&&{name:c.name,score:c.score,title:c.title,message:c.message};
+async function rankOf(db,board,period,pid){
+  const me=await db.prepare('SELECT score,wave,title,at FROM best WHERE board=? AND period=? AND pid=?').bind(board,period,pid).first();if(!me)return null;
+  const n=await db.prepare('SELECT COUNT(*) AS n FROM best b JOIN players p ON p.id=b.pid WHERE b.board=? AND b.period=? AND p.banned=0 AND (b.score>? OR (b.score=? AND b.at<?))').bind(board,period,me.score,me.score,me.at).first();return{rank:n.n+1,...me};
 }
 async function api(req,env,url){
-  if(req.method==='OPTIONS')return new Response(null,{headers:H});const db=env.DB;if(!db)return no('No database',503);await setup(db);const now=Date.now();
-  if(url.pathname==='/api/top'){
-    const m=url.searchParams.get('mode'),d=url.searchParams.get('diff'),day=url.searchParams.get('day')||dayOf(now);if(!MODES[m]||!DIFF[d]||!/^\d{4}-\d\d-\d\d$/.test(day))return no('Unknown board');
-    const r=await db.prepare('SELECT name,score,wave FROM scores WHERE board=? ORDER BY score DESC,at ASC LIMIT 50').bind(board(m,d,day)).all();return out({rows:r.results});
+  if(req.method==='OPTIONS')return new Response(null,{headers:H});const db=env.DB;if(!db)return no('No database',503);await setup(db);const now=Date.now(),path=url.pathname,sp=url.searchParams;
+  if(req.method==='GET'){
+    if(path==='/api/home'){const c=await champion(db,now);return out({now,champion:pub(c),mine:!!(c&&sp.get('id')===c.pid)})}
+    if(path==='/api/top'){
+      const m=sp.get('mode'),d=FIXED[m]||sp.get('diff'),pr={day:day0(now),week:weekKey(now),all:'all'}[sp.get('period')||'day'];if(!MODES[m]||!DIFF[d]||!pr)return no('Unknown board');const b=m+':'+d;
+      const r=await db.prepare('SELECT p.name,b.score,b.wave,b.title,b.pid=? AS me FROM best b JOIN players p ON p.id=b.pid WHERE b.board=? AND b.period=? AND p.banned=0 ORDER BY b.score DESC,b.at ASC LIMIT 100').bind(sp.get('id')||'',b,pr).all();
+      let me=null,above=[];if(sp.get('id')){me=await rankOf(db,b,pr,sp.get('id'));if(me&&me.rank>100)above=(await db.prepare('SELECT p.name,b.score,b.wave,b.title FROM best b JOIN players p ON p.id=b.pid WHERE b.board=? AND b.period=? AND p.banned=0 ORDER BY b.score DESC,b.at ASC LIMIT 3 OFFSET ?').bind(b,pr,me.rank-4).all()).results}
+      return out({rows:r.results,me,above});
+    }
+    return no('Not found',404);
   }
   if(req.method!=='POST')return no('Not found',404);
-  const text=await req.text();if(text.length>2000)return no('Too large',413);let b;try{b=JSON.parse(text)}catch(e){return no('Bad JSON')}
-  if(!b||!MODES[b.mode]||!DIFF[b.diff])return no('Unknown mode');
-  if(url.pathname==='/api/start'){const t=[crypto.randomUUID(),now,b.mode,b.diff].join('.');return out({ticket:t+'.'+await sign(t)})}
-  if(url.pathname==='/api/submit'){
+  const text=await req.text();if(text.length>16000)return no('Too large',413);let b;try{b=JSON.parse(text)}catch(e){return no('Bad JSON')}if(!b||typeof b!=='object')return no('Bad JSON');
+  if(path==='/api/name'){
+    const nm=checkName(b.name);if(!nm.ok)return no(nm.why);const key=nameKey(nm.name);if(!await limit(db,'n'+await who(req,now),20,now))return no('Too many tries. Come back tomorrow.',429);
+    if(b.auth){const p=await auth(db,b.auth);if(!p)return no('This device no longer owns that nickname',403);
+      const r=await db.prepare('UPDATE OR IGNORE players SET name=?,key=? WHERE id=?').bind(nm.name,key,p.id).run();return r.meta.changes?out({name:nm.name}):no('That nickname is taken.',409)}
+    const id=crypto.randomUUID(),k=hex(crypto.getRandomValues(new Uint8Array(24)));const r=await db.prepare('INSERT OR IGNORE INTO players(id,key,name,hash,at) VALUES(?,?,?,?,?)').bind(id,key,nm.name,await sha(k),now).run();
+    return r.meta.changes?out({name:nm.name,auth:{id,key:k}}):no('That nickname is taken.',409);
+  }
+  if(path==='/api/start'){const d=FIXED[b.mode]||b.diff;if(!MODES[b.mode]||!DIFF[d])return no('Unknown mode');const t=[crypto.randomUUID(),now,b.mode,d].join('.');return out({ticket:t+'.'+await sign(t)})}
+  if(path==='/api/submit'){
     const p=String(b.ticket||'').split('.');if(p.length!==5||!same(await sign(p.slice(0,4).join('.')),p[4]))return no('Bad ticket',403);
-    const[id,ts,m,d]=p;if(m!==b.mode||d!==b.diff)return no('Ticket is for another mode',403);if(now-ts>6*36e5)return no('Ticket expired',403);
-    const nm=checkName(b.name);if(!nm.ok)return no(nm.why);const why=plausible(b.run,m,d,(now-ts)/1000);if(why)return no(why,422);
+    const[id,ts,m,d]=p;if(m!==b.mode||d!==(FIXED[m]||b.diff))return no('Ticket is for another mode',403);if(now-ts>6*36e5)return no('Ticket expired',403);
+    const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);const why=plausible(b.run,m,d,(now-ts)/1000);if(why)return no(why,422);
     const first=await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run();if(!first.meta.changes)return no('This run was already submitted',409);
-    const bd=board(m,d,dayOf(+ts)),s=Math.floor(b.run.score);
-    await db.batch([
-      db.prepare('INSERT INTO scores(board,name,key,score,wave,at) VALUES(?,?,?,?,?,?) ON CONFLICT(board,key) DO UPDATE SET score=excluded.score,wave=excluded.wave,name=excluded.name,at=excluded.at WHERE excluded.score>scores.score').bind(bd,nm.name,nm.name.toLowerCase(),s,Math.floor(b.run.wave),now),
-      db.prepare('DELETE FROM used WHERE at<?').bind(now-12*36e5)]);
-    const r=await db.prepare('SELECT COUNT(*) AS n FROM scores WHERE board=? AND score>?').bind(bd,s).first();return out({rank:r.n+1});
+    // Runs count for the day they started, with a short grace period around midnight.
+    const bd=m+':'+d,s=Math.floor(b.run.score),w=Math.floor(b.run.wave),ti=TITLES[b.title]?b.title:'',P=[day0(+ts),weekKey(+ts),'all'];
+    await db.batch([...P.map(q=>db.prepare('INSERT INTO best(board,period,pid,score,wave,title,at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(board,period,pid) DO UPDATE SET score=excluded.score,wave=excluded.wave,title=excluded.title,at=excluded.at WHERE excluded.score>best.score').bind(bd,q,pl.id,s,w,ti,now)),
+      db.prepare('DELETE FROM used WHERE at<?').bind(now-12*36e5),db.prepare('DELETE FROM rate WHERE at<?').bind(now-2*864e5)]);
+    if(crypto.getRandomValues(new Uint8Array(1))[0]<4)await db.batch([db.prepare("DELETE FROM best WHERE period LIKE 'd%' AND at<?").bind(now-10*864e5),db.prepare("DELETE FROM best WHERE period LIKE 'w%' AND at<?").bind(now-60*864e5),db.prepare('DELETE FROM reports WHERE day<?').bind(dayKey(now-10*864e5))]);
+    const r=[];for(const q of P)r.push(await rankOf(db,bd,q,pl.id));let champ=false;if(bd===CHAMP){const c=await champion(db,now);champ=!!c&&c.pid===pl.id}
+    return out({day:r[0]&&r[0].rank,week:r[1]&&r[1].rank,all:r[2]&&r[2].rank,champion:champ});
+  }
+  if(path==='/api/message'){
+    const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);const c=await champion(db,now);if(!c||c.pid!==pl.id)return no('Someone has beaten your score. Take the top spot back to write.',403);
+    if(c.removed)return no('Your message for today was removed.',403);const m=checkMessage(b.message);if(!m.ok)return no(m.why);
+    const r=await db.prepare('INSERT INTO champ(day,pid,msg,at) VALUES(?,?,?,?) ON CONFLICT(day,pid) DO UPDATE SET msg=excluded.msg,at=excluded.at,edits=edits+1 WHERE edits<5 AND hidden=0').bind(dayKey(now),pl.id,m.message,now).run();
+    if(!r.meta.changes)return no('You have changed your message 5 times today. That is the limit.',429);await db.prepare('DELETE FROM reports WHERE day=? AND pid=?').bind(dayKey(now),pl.id).run();return out({message:m.message});
+  }
+  if(path==='/api/report'){
+    const c=await champion(db,now);if(!c||!c.message||c.message!==b.message)return out({ok:true});
+    await db.prepare('INSERT OR IGNORE INTO reports(day,pid,who) VALUES(?,?,?)').bind(dayKey(now),c.pid,await who(req,now)).run();
+    const n=await db.prepare('SELECT COUNT(*) AS n FROM reports WHERE day=? AND pid=?').bind(dayKey(now),c.pid).first();if(n.n>=HIDE_AT)await db.prepare('UPDATE champ SET hidden=1 WHERE day=? AND pid=?').bind(dayKey(now),c.pid).run();return out({ok:true});
   }
   return no('Not found',404);
 }
-export default{async fetch(req,env){const url=new URL(req.url);if(url.pathname.startsWith('/api/')){try{return await api(req,env,url)}catch(e){console.error(e);return no('Server error',500)}}return env.ASSETS.fetch(req)}};
+export default{async fetch(req,env){const url=new URL(req.url);if(url.pathname.startsWith('/api/')){try{return await api(req,env,url)}catch(e){console.error(e&&e.message);return no('Server error',500)}}return env.ASSETS.fetch(req)}};

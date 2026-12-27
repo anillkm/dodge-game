@@ -28,4 +28,5 @@ jobs:
           sed -i "s/00000000-0000-0000-0000-000000000000/$ID/" wrangler.jsonc
       - name: Deploy
         run: |
+          node tests/api.mjs
           "$RUNNER_TEMP/wr/node_modules/.bin/wrangler" deploy

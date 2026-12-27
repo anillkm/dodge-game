@@ -1,6 +1,6 @@
 // Every hazard answers one question: how far is (x,y) from the lethal part, `a` seconds from now?
 // dist() <= 0 means inside. Infinity means it cannot hurt at that moment. The game, the menu bot and the tests all use it.
-import {TAU,rgba,glow,bulletSprite,neonLine,neonRect} from './draw.js';
+import {TAU,rgba,glow,bulletSprite,neonLine,neonRect,style} from './draw.js';
 export const S=800;
 const hyp=Math.hypot,ease=t=>t*t*(3-2*t),cl=(v,a,b)=>v<a?a:v>b?b:v;
 export function rectDist(x,y,rx,ry,rw,rh){
@@ -51,12 +51,12 @@ export class Bullet extends Hazard{
     const s=bulletSprite(g.pal.hz,this.r,this.shape),R=s.R;
     if(this.shape==='dot')c.drawImage(s,this.x-R,this.y-R,R*2,R*2);
     else{c.save();c.translate(this.x,this.y);c.rotate(Math.atan2(this.vy,this.vx));c.drawImage(s,-R,-R,R*2,R*2);c.restore()}
-    if(this.split&&this.split.at-this.t<.6){c.strokeStyle='#fff';c.lineWidth=1.5;c.beginPath();c.arc(this.x,this.y,this.r+4+30*(this.split.at-this.t),0,TAU);c.stroke()}
+    if(this.split&&this.split.at-this.t<.6){c.strokeStyle=style.core;c.lineWidth=1.5;c.beginPath();c.arc(this.x,this.y,this.r+4+30*(this.split.at-this.t),0,TAU);c.stroke()}
   }
 }
 // Harmless marker that shows where something is about to fire from, and which way.
 export class Marker extends Hazard{
-  constructor(o){super('marker');Object.assign(this,{warn:1,r:26,dirs:null,follow:false},o)}
+  constructor(o){super('marker');Object.assign(this,{warn:1,r:26,dirs:null,quiet:false,follow:false},o)}
   update(dt,g){this.t+=dt;if(this.follow)this.dirs=[Math.atan2(g.player.y-this.y,g.player.x-this.x)];if(this.t>this.warn+(this.hold||0))this.dead=true}
   draw(c,g){
     const p=Math.min(1,this.t/this.warn),col=g.pal.hz;glow(c,this.x,this.y,this.r*(1+p*1.6),col,.25+.5*p);
@@ -86,7 +86,7 @@ export class Shockwave extends Hazard{
     }else{
       const R=Math.max(1,this.R());c.lineCap='round';
       for(const[s,e]of this.arcs()){c.beginPath();c.arc(this.x,this.y,R,s,e);
-        c.strokeStyle=col;c.globalAlpha=ga*.14;c.lineWidth=this.th*2.6;c.stroke();c.globalAlpha=ga*.95;c.lineWidth=this.th;c.stroke();c.strokeStyle='#fff';c.lineWidth=this.th*.36;c.stroke()}
+        c.strokeStyle=col;c.globalAlpha=ga*.14;c.lineWidth=this.th*2.6;c.stroke();c.globalAlpha=ga*.95;c.lineWidth=this.th;c.stroke();c.strokeStyle=style.core;c.lineWidth=this.th*.36;c.stroke()}
       c.globalAlpha=ga;
     }
   }
@@ -132,8 +132,8 @@ export class Spinner extends Hazard{
     if(this.t<this.warn){c.strokeStyle=rgba(col,.2+.6*p);c.lineWidth=2;for(let i=0;i<this.arms;i++){const a=this.ang+i*TAU/this.arms;c.beginPath();c.moveTo(this.x,this.y);c.lineTo(this.x+Math.cos(a)*this.len*p,this.y+Math.sin(a)*this.len*p);c.stroke();
         c.beginPath();c.arc(this.x,this.y,90+i*0,a,a+.55*Math.sign(this.om)*p,this.om<0);c.stroke()}}
     else for(let i=0;i<this.arms;i++){const a=this.ang+i*TAU/this.arms;neonLine(c,this.x,this.y,this.x+Math.cos(a)*L,this.y+Math.sin(a)*L,this.w,col)}
-    glow(c,this.x,this.y,this.hub*2.6,col,p);c.fillStyle=g.pal.bg;c.strokeStyle='#fff';c.lineWidth=3;c.beginPath();c.arc(this.x,this.y,this.hub*p,0,TAU);c.fill();c.stroke();
-    if(this.flip!=null){const f=this.warn+this.flip-this.t;if(f>0&&f<.8){c.strokeStyle='#fff';c.lineWidth=3;c.globalAlpha=1-f/.8;c.beginPath();c.arc(this.x,this.y,this.hub+30*f,0,TAU);c.stroke();c.globalAlpha=1}}
+    glow(c,this.x,this.y,this.hub*2.6,col,p);c.fillStyle=g.pal.bg;c.strokeStyle=style.core;c.lineWidth=3;c.beginPath();c.arc(this.x,this.y,this.hub*p,0,TAU);c.fill();c.stroke();
+    if(this.flip!=null){const f=this.warn+this.flip-this.t;if(f>0&&f<.8){c.strokeStyle=style.core;c.lineWidth=3;c.globalAlpha=1-f/.8;c.beginPath();c.arc(this.x,this.y,this.hub+30*f,0,TAU);c.stroke();c.globalAlpha=1}}
   }
 }
 export class Homing extends Hazard{
@@ -151,7 +151,7 @@ export class Homing extends Hazard{
     const col=g.pal.hz;if(this.t<this.warn){const p=this.t/this.warn;glow(c,this.x,this.y,60*p+20,col,.8);c.strokeStyle=rgba(col,.5);c.lineWidth=2;c.beginPath();c.moveTo(this.x,this.y);c.lineTo(this.x+Math.cos(this.ang)*130*p,this.y+Math.sin(this.ang)*130*p);c.stroke();return}
     const n=this.tr.length;for(let i=0;i<n-2;i+=4){c.globalAlpha=i/n*.5;c.fillStyle=col;c.beginPath();c.arc(this.tr[i],this.tr[i+1],2+5*i/n,0,TAU);c.fill()}c.globalAlpha=1;
     const end=this.warn+this.life-this.t,bl=end<1&&Math.sin(end*40)>0;
-    glow(c,this.x,this.y,38,col,.9);c.save();c.translate(this.x,this.y);c.rotate(this.ang);c.fillStyle=bl?col:'#fff';c.strokeStyle=col;c.lineWidth=3;
+    glow(c,this.x,this.y,38,col,.9);c.save();c.translate(this.x,this.y);c.rotate(this.ang);c.fillStyle=bl?col:style.core;c.strokeStyle=col;c.lineWidth=3;
     c.beginPath();c.moveTo(16,0);c.lineTo(-10,10);c.lineTo(-5,0);c.lineTo(-10,-10);c.closePath();c.fill();c.stroke();c.restore();
   }
 }
@@ -166,7 +166,7 @@ export class Blast extends Hazard{
   draw(c,g){
     const col=g.pal.hz,p=this.t/this.warn;
     if(p<1){c.fillStyle=rgba(col,.14);c.beginPath();c.arc(this.x,this.y,this.r,0,TAU);c.fill();c.fillStyle=rgba(col,.12+.26*p);c.beginPath();c.arc(this.x,this.y,this.r*p,0,TAU);c.fill();c.strokeStyle=rgba(col,.55+.4*p);c.lineWidth=2.5;c.beginPath();c.arc(this.x,this.y,this.r,0,TAU);c.stroke()}
-    else{const e=this.t-this.warn,f=e<this.active?1:Math.max(0,1-(e-this.active)/.25);glow(c,this.x,this.y,this.r*1.9,col,f);c.fillStyle=rgba('#ffffff',.85*f);c.beginPath();c.arc(this.x,this.y,this.r*(e<this.active?1:f),0,TAU);c.fill();c.strokeStyle=rgba(col,f);c.lineWidth=8;c.stroke()}
+    else{const e=this.t-this.warn,f=e<this.active?1:Math.max(0,1-(e-this.active)/.25);glow(c,this.x,this.y,this.r*1.9,col,f);c.fillStyle=rgba(style.core,.85*f);c.beginPath();c.arc(this.x,this.y,this.r*(e<this.active?1:f),0,TAU);c.fill();c.strokeStyle=rgba(col,f);c.lineWidth=8;c.stroke()}
   }
 }
 export class Collapse extends Hazard{
@@ -180,7 +180,7 @@ export class Collapse extends Hazard{
     if(this.t<this.warn+this.shrink){const p=Math.min(1,this.t/this.warn);c.strokeStyle=rgba(g.pal.safe,.35+.4*Math.abs(Math.sin(this.t*6)));c.lineWidth=3;c.beginPath();c.arc(this.x,this.y,this.r1,0,TAU);c.stroke();c.fillStyle=rgba(g.pal.safe,.09*p);c.fill()}
     if(this.t<this.warn){c.strokeStyle=rgba(col,.3+.5*this.t/this.warn);c.lineWidth=10;c.strokeRect(5,5,S-10,S-10);return}
     const R=this.rad();c.beginPath();c.rect(-60,-60,S+120,S+120);c.arc(this.x,this.y,R,0,TAU,true);c.fillStyle=rgba(col,.24);c.fill();
-    c.beginPath();c.arc(this.x,this.y,R+4,0,TAU);c.strokeStyle=rgba(col,.3);c.lineWidth=22;c.stroke();c.strokeStyle=col;c.lineWidth=8;c.stroke();c.strokeStyle='#fff';c.lineWidth=3;c.stroke();
+    c.beginPath();c.arc(this.x,this.y,R+4,0,TAU);c.strokeStyle=rgba(col,.3);c.lineWidth=22;c.stroke();c.strokeStyle=col;c.lineWidth=8;c.stroke();c.strokeStyle=style.core;c.lineWidth=3;c.stroke();
   }
 }
 export class Tiles extends Hazard{
@@ -191,7 +191,7 @@ export class Tiles extends Hazard{
     const q=S/this.n,col=g.pal.hz,p=this.t/this.warn,e=this.t-this.warn,f=e<this.active?1:Math.max(0,1-(e-this.active)/.2);
     for(const k of this.on){const x=k%this.n*q+3,y=Math.floor(k/this.n)*q+3,z=q-6;
       if(p<1){c.fillStyle=rgba(col,.1+.2*p);c.fillRect(x,y,z,z);c.strokeStyle=rgba(col,.4+.5*p);c.lineWidth=2;c.strokeRect(x+1,y+1,z-2,z-2);const i=z/2*(1-p);c.strokeRect(x+i,y+i,z-2*i,z-2*i)}
-      else{c.fillStyle=rgba(col,.75*f);c.fillRect(x,y,z,z);c.fillStyle=rgba('#ffffff',.7*f);c.fillRect(x+10,y+10,z-20,z-20)}}
+      else{c.fillStyle=rgba(col,.75*f);c.fillRect(x,y,z,z);c.fillStyle=rgba(style.core,.7*f);c.fillRect(x+10,y+10,z-20,z-20)}}
   }
 }
 export class Comet extends Hazard{
@@ -207,7 +207,7 @@ export class Comet extends Hazard{
     const col=g.pal.hz,p=Math.min(1,this.t/this.warn);
     if(p<1){const a=Math.atan2(this.vy,this.vx);c.strokeStyle=rgba(col,.3+.6*p);c.lineWidth=3;c.beginPath();c.arc(this.x,this.y,this.r*(2-p),0,TAU);c.stroke();c.beginPath();c.moveTo(this.x+Math.cos(a)*this.r,this.y+Math.sin(a)*this.r);c.lineTo(this.x+Math.cos(a)*(this.r+140*p),this.y+Math.sin(a)*(this.r+140*p));c.stroke();return}
     for(let i=0,n=this.tr.length;i<n-1;i+=6){c.globalAlpha=i/n*.28;c.fillStyle=col;c.beginPath();c.arc(this.tr[i],this.tr[i+1],this.r*(.4+.6*i/n),0,TAU);c.fill()}c.globalAlpha=1;
-    glow(c,this.x,this.y,this.r*2.3,col,.9);c.fillStyle=col;c.beginPath();c.arc(this.x,this.y,this.r,0,TAU);c.fill();c.fillStyle='#fff';c.beginPath();c.arc(this.x,this.y,this.r*.68,0,TAU);c.fill();
+    glow(c,this.x,this.y,this.r*2.3,col,.9);c.fillStyle=col;c.beginPath();c.arc(this.x,this.y,this.r,0,TAU);c.fill();c.fillStyle=style.core;c.beginPath();c.arc(this.x,this.y,this.r*.68,0,TAU);c.fill();
     c.fillStyle=col;c.beginPath();c.arc(this.x+this.r*.2,this.y-this.r*.12,this.r*.22,0,TAU);c.fill();
   }
 }

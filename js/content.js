@@ -1,10 +1,10 @@
 // Worlds, difficulties, modes, events and upgrades.
 export const WORLDS=[
- {id:'driftline',name:'Driftline',tag:'Clean air, clean lines',rule:'Every Perfect graze recharges your dash.',bg:'#0f1236',bg2:'#26318f',accent:'#5ce1ff',hz:'#ff3d6e',safe:'#7dffb2',sig:['lanes','fan'],bpm:122,root:45,prog:[0,5,3,-2],boss:'prism'},
- {id:'cinder',name:'Cinder Works',tag:'The floor is running hot',rule:'Stand still too long and the floor erupts under you.',bg:'#220d1c',bg2:'#7a2a22',accent:'#ffb04d',hz:'#ff4b3a',safe:'#ffe27a',sig:['meteors','blasts'],bpm:128,root:43,prog:[0,-2,-4,1],boss:'forge'},
- {id:'glasswater',name:'Glasswater',tag:'Pretty. Slippery.',rule:'The surface is ice. You keep sliding after you let go.',bg:'#0a1d33',bg2:'#166a85',accent:'#a5f3ff',hz:'#ff5b8d',safe:'#c9ffef',sig:['shards','shock'],ice:true,bpm:116,root:48,prog:[0,7,5,3],boss:'warden'},
- {id:'undertow',name:'Undertow',tag:'Everything falls inward',rule:'A wandering well pulls you in. Fight it or ride it.',bg:'#190d38',bg2:'#4f2299',accent:'#d09bff',hz:'#ff477e',safe:'#8dffd0',sig:['orbits','spiral'],well:true,bpm:132,root:41,prog:[0,3,-2,5],boss:'abyss'},
- {id:'hall',name:'Hall of Echoes',tag:'You are not alone in here',rule:'Two Echoes follow you, and they rarely sleep.',bg:'#1c0c2c',bg2:'#751f66',accent:'#ff8ae2',hz:'#ff3f55',safe:'#b9ff8a',sig:['mirror','sweep'],twin:true,bpm:138,root:40,prog:[0,1,5,-2],boss:'mirror'},
+ {id:'driftline',name:'Driftline',tag:'Clean air, clean lines',rule:'Every Perfect graze recharges your dash.',bg:'#0f1236',bg2:'#26318f',accent:'#5ce1ff',hz:'#ff3d6e',safe:'#7dffb2',sig:['lanes','fan'],boss:'prism'},
+ {id:'cinder',name:'Cinder Works',tag:'The floor is running hot',rule:'Stand still too long and the floor erupts under you.',bg:'#220d1c',bg2:'#7a2a22',accent:'#ffb04d',hz:'#ff4b3a',safe:'#ffe27a',sig:['meteors','blasts'],boss:'forge'},
+ {id:'glasswater',name:'Glasswater',tag:'Pretty. Slippery.',rule:'The surface is ice. You keep sliding after you let go.',bg:'#0a1d33',bg2:'#166a85',accent:'#a5f3ff',hz:'#ff5b8d',safe:'#c9ffef',sig:['shards','shock'],ice:true,boss:'warden'},
+ {id:'undertow',name:'Undertow',tag:'Everything falls inward',rule:'A wandering well pulls you in. Fight it or ride it.',bg:'#190d38',bg2:'#4f2299',accent:'#d09bff',hz:'#ff477e',safe:'#8dffd0',sig:['orbits','spiral'],well:true,boss:'abyss'},
+ {id:'hall',name:'Hall of Echoes',tag:'You are not alone in here',rule:'Two Echoes follow you, and they rarely sleep.',bg:'#1c0c2c',bg2:'#751f66',accent:'#ff8ae2',hz:'#ff3f55',safe:'#b9ff8a',sig:['mirror','sweep'],twin:true,boss:'mirror'},
 ];
 export const DIFFS=[
  {id:'calm',name:'Calm',blurb:'Long warnings, 5 hearts',warn:1.3,spd:.82,dens:-.5,lead:0,hp:5,mul:.6},
@@ -19,18 +19,12 @@ export const MODES=[
  {id:'rush',name:'60-Second Rush',blurb:'One minute. Biggest score wins.'},
  {id:'bossrush',name:'Boss Rush',blurb:'All five bosses, back to back.'},
  {id:'daily',name:'Daily Challenge',blurb:'Same seed for everyone, new every day.'},
+ {id:'event',name:'Weekly Event',blurb:'One twist, one week, one reward.'},
  {id:'training',name:'Training',blurb:'Pick a hazard. Practice without dying.'},
 ];
-export const EVENTS={
- blackout:{name:'Blackout',hint:'Only the glow around you stays on',dur:9},
- zerog:{name:'Zero Gravity',hint:'You drift. Steer early',dur:9},
- storm:{name:'Bullet Storm',hint:'Slow rain from every side',dur:8},
- slowmo:{name:'Slow Motion',hint:'Hazards crawl, points double',dur:7},
- swarm:{name:'Echo Swarm',hint:'Three of your pasts at once',dur:8},
-};
-export const TAGS={dash:'Blur',edge:'Knife Dancer',echo:'Duet',guard:'Phoenix',flux:'Tempo'};
+export const TAGS={dash:'Blur',edge:'Knife Dancer',echo:'Duet',guard:'Phoenix',flux:'Tempo',beat:'Metronome',risk:'High Roller'};
 export const SETS={
- dash:'Every second dash costs nothing.',edge:'Perfect grazes score double.',echo:'Your Echo wipes out every hazard it touches.',guard:'Once per run, come back with one heart.',flux:'After a hit, time slows for two seconds.'};
+ dash:'Every second dash costs nothing.',edge:'Perfect grazes score double.',echo:'Your Echo wipes out every hazard it touches.',guard:'Once per run, come back with one heart.',flux:'After a hit, time slows for two seconds.',beat:'Every 16th beat clears the bullets around you.',risk:'Challenges pay triple.'};
 // u(s) mutates run stats. max = how many times it can be taken.
 export const UPGRADES=[
  {id:'fuse',tag:'dash',name:'Quick Fuse',desc:'Dash recharges 18% faster',max:3,u:s=>s.dashCd*=.82},
@@ -59,5 +53,29 @@ export const UPGRADES=[
  {id:'bloom',tag:'flux',name:'Slow Bloom',desc:'Hazards move 5% slower',max:3,u:s=>s.haz*=.95},
  {id:'over',tag:'flux',name:'Overtime',desc:'All points +15%',max:3,u:s=>s.score*=1.15},
  {id:'finish',tag:'flux',name:'Big Finish',desc:'Wave clear bonus doubled',max:2,u:s=>s.finish*=2},
+ {id:'chain',tag:'edge',name:'Hot Streak',desc:'Three Perfects in a row refill every dash',max:1,u:s=>s.chain=1},
+ {id:'twin',tag:'echo',name:'Twinsong',desc:'One more Echo, and Echo grazes pay double',max:1,u:s=>{s.twin=1;s.echoMul*=2}},
+ {id:'mend',tag:'guard',name:'Silver Lining',desc:'Surviving a challenge heals one heart',max:1,u:s=>s.mend=1},
+ {id:'onbeat',tag:'beat',name:'In the Pocket',desc:'Grazes on the beat pay 50% more',max:3,u:s=>s.onbeat+=.5},
+ {id:'kickb',tag:'beat',name:'Downbeat Dash',desc:'Dashing on the beat refunds half the recharge',max:2,u:s=>s.kickb+=.5},
+ {id:'cres',tag:'beat',name:'Crescendo',desc:'Your multiplier holds 2 s longer',max:2,u:s=>s.idle+=2},
+ {id:'back',tag:'beat',name:'Backbeat',desc:'32 beats without a hit: multiplier +1',max:2,u:s=>s.back=s.back?16:32},
+ {id:'bassl',tag:'beat',name:'Bass Boost',desc:'Clearing pulses reach 30% further',max:2,u:s=>s.pulse*=1.3},
+ {id:'greed',tag:'risk',name:'Greed',desc:'All points +30%, hazards 6% faster',max:3,u:s=>{s.score*=1.3;s.haz*=1.06}},
+ {id:'glass',tag:'risk',name:'Glass Heart',desc:'Multiplier grows 50% faster, one heart less',max:1,ok:g=>g.s.maxHp>1,u:(s,g)=>{s.gain*=1.5;s.maxHp--;g.hp=Math.min(g.hp,s.maxHp)}},
+ {id:'dare',tag:'risk',name:'Dare Me',desc:'Challenge bonuses +75%',max:2,u:s=>s.dare+=.75},
+ {id:'edgew',tag:'risk',name:'Last Breath',desc:'Points double while you have one heart',max:1,ok:g=>g.s.maxHp>1,u:s=>s.edgew=1},
+ {id:'dd',tag:'risk',name:'Double Down',desc:'Waves without a hit pay a double clear bonus',max:2,u:s=>s.dd++},
 ];
-export const baseStats=hp=>({maxHp:hp,speed:330,hit:7,dashCd:1.7,dashLen:1,dashClear:0,charges:1,phaseMul:1,graze:34,perfect:9,gain:1,slip:0,static:0,echoMul:1,echoDelay:2.6,echoDur:1,kindred:0,resonance:0,patch:0,inv:1.5,loss:.5,bubble:0,breath:0,haz:1,score:1,finish:1});
+export const baseStats=hp=>({maxHp:hp,speed:330,hit:7,dashCd:1.7,dashLen:1,dashClear:0,charges:1,phaseMul:1,graze:34,perfect:9,gain:1,slip:0,static:0,echoMul:1,echoDelay:2.6,echoDur:1,kindred:0,resonance:0,patch:0,inv:1.5,loss:.5,bubble:0,breath:0,haz:1,score:1,finish:1,chain:0,twin:0,mend:0,onbeat:0,kickb:0,idle:5,back:0,pulse:1,dare:0,edgew:0,dd:0});
+// Weekly events rotate, so every reward comes back.
+export const WEEKLY=[
+ {id:'overdrive',name:'Overdrive Week',rule:'Everything moves faster, music included.',mods:['overdrive'],goal:15000,reward:['skin','racer']},
+ {id:'mirror',name:'Mirror Week',rule:'Your controls are flipped all run long.',mods:['mirror'],goal:9000,reward:['trail','reflect']},
+ {id:'giant',name:'Big Week',rule:'Every bullet, missile and comet is huge.',mods:['giant'],goal:12000,reward:['skin','titan']},
+ {id:'drift',name:'Zero-G Week',rule:'You drift. Nothing stops when you do.',mods:['zerog'],goal:12000,reward:['trail','orbiters']},
+ {id:'dark',name:'Lights Out Week',rule:'Only the glow around you stays on.',mods:['dark'],goal:12000,reward:['skin','lantern']},
+ {id:'swarm',name:'Reunion Week',rule:'Three Echoes, all the time.',mods:['swarm'],goal:14000,reward:['burst','crowd']},
+ {id:'wind',name:'Storm Week',rule:'A strong wind keeps changing direction.',mods:['wind'],goal:12000,reward:['trail','gust']},
+ {id:'still',name:'Stopwatch Week',rule:'Time moves when you move.',mods:['still'],goal:12000,reward:['burst','clock']},
+];
