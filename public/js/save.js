@@ -15,6 +15,7 @@ export function clean(j,def){
   o.world=Math.floor(N(j.world,4));o.tut=!!j.tut;o.title=id(j.title);o.fav=map(j.fav);o.fits=[0,1,2,3].map(i=>Array.isArray(j.fits)&&j.fits[i]?eqOf(j.fits[i],d.eq):null);
   const s=O(j.season);o.season={n:Number.isFinite(s.n)?s.n:-1,xp:N(s.xp)};o.chap=map(j.chap);o.mast=map(j.mast);const q=O(j.rest);o.rest={day:/^\d{4}-\d\d-\d\d$/.test(q.day)?q.day:'',n:q.n===undefined?3:N(q.n,9)};
   o.ev=map(j.ev);o.lg=map(j.lg);o.reported=S(j.reported,80);if(j.asked!==undefined)o.asked=N(j.asked);o.mode=id(j.mode,d.mode);o.diff=id(j.diff,d.diff);o.ghost=['world','mine','off'].includes(j.ghost)?j.ghost:d.ghost;
+  o.goal=typeof j.goal==='string'&&/^(skin|trail|burst|theme|color):[\w-]{1,40}$/.test(j.goal)?j.goal:'';const gf=O(j.gift);o.gift={day:/^\d{4}-\d\d-\d\d$/.test(gf.day)?gf.day:'',n:Math.floor(N(gf.n,1e6))};
   const c=O(j.set);for(const k in d.set)if(k==='keys')for(const n in d.set.keys){const v=O(c.keys)[n];if(typeof v==='string'&&/^[A-Za-z0-9]{1,24}$/.test(v))o.set.keys[n]=v}else if(typeof c[k]===typeof d.set[k]&&(typeof c[k]!=='number'||Number.isFinite(c[k])))o.set[k]=typeof c[k]==='string'?S(c[k],12):c[k];
   o.lid=id(j.lid)||newId();o.lids=[...new Set([o.lid,...(Array.isArray(j.lids)?j.lids:[]).filter(x=>id(x))])].slice(0,60);o.moved=(Array.isArray(j.moved)?j.moved:[]).filter(x=>id(x)).slice(0,60);o.mt=N(j.mt,1e14);o.v=1;return o;
 }
@@ -38,6 +39,7 @@ export function merge(a,b,price,base=null){
   for(const k of['daily','weekly']){const x=a.missions[k],y=b.missions[k];o.missions[k]=!x?y:!y?x:x.key!==y.key?(x.key>y.key?x:y):{key:x.key,prog:maps(x.prog,y.prog,B.missions[k]&&B.missions[k].key===x.key?B.missions[k].prog:{}),done:{...x.done,...y.done}};if(!o.missions[k])delete o.missions[k]}
   o.season=a.season.n!==b.season.n?(a.season.n>b.season.n?a.season:b.season):{n:a.season.n,xp:add(a.season.xp,b.season.xp,B.season.n===a.season.n?B.season.xp:0)};
   o.rest=a.rest.day===b.rest.day?{day:a.rest.day,n:Math.min(a.rest.n,b.rest.n)}:a.rest.day>b.rest.day?a.rest:b.rest;
+  o.gift=a.gift.day===b.gift.day?{day:a.gift.day,n:Math.max(a.gift.n,b.gift.n)}:a.gift.day>b.gift.day?a.gift:b.gift;o.goal=newer.goal||'';
   o.world=Math.max(a.world,b.world);o.tut=a.tut||b.tut;o.fits=[0,1,2,3].map(i=>newer.fits[i]||a.fits[i]||b.fits[i]);
   // Coins follow from what was earned and what was bought, so nothing is paid twice or lost.
   const gift=s=>Math.max(0,s.coins+cost(s,price)-earned(s));o.coins=Math.max(0,Math.round((o.stats.coinsTotal||0)-cost(o,price)+Math.max(gift(a),gift(b))));

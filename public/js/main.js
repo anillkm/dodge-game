@@ -3,7 +3,7 @@ import {Bullet,Wall,S} from './hazards.js';
 import {WORLDS,DIFFS,UPGRADES} from './content.js';
 import {CH} from './challenges.js';
 import {themeOf} from './themes.js';
-import {setStyle} from './draw.js';
+import {setStyle,style} from './draw.js';
 import {botInput} from './bot.js';
 import {input,poll,pollMenu,on,setView,setPlaying,setPlayer,clearInput} from './input.js';
 import {backdrop,frame,outer} from './backdrop.js';
@@ -21,9 +21,10 @@ import {sync,signedIn} from './cloud.js';
 const {$}=UI,cv=$('#cv'),c=cv.getContext('2d',{alpha:false});
 let g=null,phase='menu',W=0,H=0,dpr=1,q=1,view={x:0,y:0,k:1},last=0,ticket=null,opts=null,tut=null,slow=0,frames=0,beat=false,hudc={};
 {const v=store.set;setVolume({music:v.music,sfx:v.sfx,ui:v.ui,mute:v.mute})}refresh();setLang(store.set.lang);
-function theme(){const t=themeOf(store.eq.theme);setStyle(t);setVoice({...t.voice,...(find('skin',store.eq.skin).snd?{skin:find('skin',store.eq.skin).snd}:{}),die:find('burst',store.eq.burst).die||find('skin',store.eq.skin).die});UI.applyThemeUI();if(g){g.o.cos=cos();g.setWorld(g.wi)}}
+let trial=null;const eqp=()=>({...store.eq,...trial}); // trial: something from the shop, worn for one practice run
+function theme(){const e=eqp(),t=themeOf(e.theme);style.calm=store.set.reduced;setStyle(t);setVoice({...t.voice,...(find('skin',e.skin).snd?{skin:find('skin',e.skin).snd}:{}),die:find('burst',e.burst).die||find('skin',e.skin).die});UI.applyThemeUI();if(g){g.o.cos=cos();g.setWorld(g.wi)}}
 function layout(){document.documentElement.classList.toggle('lefty',store.set.lefty)}
-const cos=()=>({skin:store.eq.skin,trail:store.eq.trail,burst:store.eq.burst,color:find('color',store.eq.color).hex,theme:store.eq.theme,aura:auraId()});
+const cos=()=>{const e=eqp();return{skin:e.skin,trail:e.trail,burst:e.burst,color:find('color',e.color).hex,theme:e.theme,aura:auraId(e)}};
 // ---------- sizing: the arena is drawn wherever the visible .slot sits ----------
 function size(){dpr=Math.min(window.devicePixelRatio||1,2)*q;W=innerWidth;H=innerHeight;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);place()}
 function place(){const s=phase==='menu'?$('#slot-home'):$('#slot-play');if(!s)return;const r=s.getBoundingClientRect();if(r.width<10)return;view={x:r.left,y:r.top,k:r.width/S};setView(view);
@@ -32,8 +33,8 @@ addEventListener('resize',()=>{size()});
 // ---------- flow ----------
 function attract(i=Math.floor(Math.random()*5)){
   g=new Game({mode:'adventure',world:i,diff:DIFFS[1],cos:cos(),settings:store.set,hooks:{upgrade:(l,x)=>x.choose(0),over:()=>setTimeout(()=>phase==='menu'&&attract(),0)}});g.s.maxHp=g.hp=9;g.plan=[];setTrack('menu');setMix({intensity:.35,duck:1,rate:1,low:false});document.documentElement.style.setProperty('--ac',g.pal.accent)}
-const go={theme,layout,placed:()=>place(),home(){phase='menu';tut=null;clearInput();$('#hud').hidden=$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');document.body.classList.remove('playing');setTrack('menu');setMix({intensity:.35,duck:1,rate:1,low:false});UI.home(go);if(!g||!g.menu||g.state==='over')attract();g.menu=true;place()},
- preview:i=>{attract(i);g.menu=true},play(){if(!store.tut&&store.mode!=='training')go.tutorial(true);else begin()},restart(){begin(opts)},resume(){if(phase!=='pause')return;UI.hide();phase='play';clearInput();setMix({duck:1});last=performance.now()},tutorial:t=>startTut(t),duel(d){const o={mode:d.mode,diff:d.diff,world:d.world,seed:d.seed,mods:d.mods,duel:d};store.tut?begin(o):startTut(o)},rematch(o){begin({...o,duel:null,rematch:true})}};
+const go={theme,layout,placed:()=>place(),home(){if(trial){trial=null;g=null;theme()}phase='menu';tut=null;clearInput();$('#hud').hidden=$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');document.body.classList.remove('playing');setTrack('menu');setMix({intensity:.35,duck:1,rate:1,low:false});UI.home(go);if(!g||!g.menu||g.state==='over')attract();g.menu=true;place()},
+ preview:i=>{attract(i);g.menu=true},play(){if(!store.tut&&store.mode!=='training')go.tutorial(true);else begin()},restart(){const o=opts;begin(o);if(trial)g.mult=2.4},resume(){if(phase!=='pause')return;UI.hide();phase='play';clearInput();setMix({duck:1});last=performance.now()},tutorial:t=>startTut(t),duel(d){const o={mode:d.mode,diff:d.diff,world:d.world,seed:d.seed,mods:d.mods,duel:d};store.tut?begin(o):startTut(o)},tryOn(k,id){trial={[k]:id};theme();begin({mode:'training',diff:'calm',drill:'mixed',world:0,trial:true});g.mult=2.4;hooks.banner(find(k,id).name,'Graze to see every form',2.2)},rematch(o){begin({...o,duel:null,rematch:true})}};
 function begin(o){
   initAudio();const mode=o?o.mode:store.mode,diff=o?o.diff:store.diff,day=today();const duel=o&&o.duel||null,rematch=!!(o&&o.rematch);
   opts={mode,diff,world:o?o.world:mode==='adventure'?UI.selection.world:0,drill:o?o.drill:UI.selection.drill,day,duel,rematch,seed:duel?o.seed:mode==='daily'?hash('echoskim'+day):crypto.getRandomValues(new Uint32Array(1))[0],mods:duel?o.mods:mode==='event'?event().mods:[]};

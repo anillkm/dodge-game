@@ -2,6 +2,7 @@
 export const TITLES={
  paper:'Folded Edge',arcade:'High Score Kid',blueprint:'The Architect',sakura:'Petal Storm',abyssal:'Deep Diver',solar:'Sunchaser',toxic:'Half-Life',candy:'Sugar Rush',haunt:'Poltergeist',aurora:'Northern Light',
  koi:'Moonlit',clockwork:'Keeper of Hours',horizon:'Beyond the Horizon',leviathan:'Friend of the Deep',dream:'Lucid Dreamer',
+ rebirth:'Undying',voidreign:'Voidborn',genesis:'The First',
  ch1:'Newcomer',ch2:'Skimmer',ch3:'Close Shaver',ch4:'Boss Breaker',ch5:'Echo Walker',ch6:'Living Legend',
  m_adventure:'World Traveller',m_endless:'The Unending',m_rush:'Minute Master',m_bossrush:'Giant Slayer',m_daily:'Daily Regular',m_event:'Guest Star',
  lg:'Echo Leaguer',s1:'Season One',s2:'In Season',hair:'By a Hair',col:'Collector',

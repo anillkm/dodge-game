@@ -1,6 +1,6 @@
 // Local server: static files plus the real Worker code over an in-memory database.
 import http from 'node:http';import fs from 'node:fs';import path from 'node:path';import w from '../worker/index.js';import {fakeD1} from './d1.mjs';import {GOOGLE_CLIENT_ID} from '../public/js/config.js';
-const root=path.resolve(import.meta.dirname,'..','public'),T={html:'text/html',js:'text/javascript',css:'text/css',svg:'image/svg+xml',png:'image/png',woff:'font/woff',webmanifest:'application/manifest+json',txt:'text/plain',xml:'text/xml'};
+const root=path.resolve(process.env.ROOT||path.resolve(import.meta.dirname,'..','public')),T={html:'text/html',js:'text/javascript',css:'text/css',svg:'image/svg+xml',png:'image/png',woff:'font/woff',webmanifest:'application/manifest+json',txt:'text/plain',xml:'text/xml'};
 // Test accounts: with TEST_GOOGLE=1, /test/token signs in as any test number without Google.
 const kp=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']),u8=s=>Buffer.from(s).toString('base64url');
 const mint=async(sub,nonce)=>{const t=Math.floor(Date.now()/1e3),m=u8('{"alg":"RS256","kid":"t"}')+'.'+u8(JSON.stringify({iss:'https://accounts.google.com',aud:GOOGLE_CLIENT_ID,sub,nonce,iat:t,exp:t+3600}));return m+'.'+Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',kp.privateKey,Buffer.from(m))).toString('base64url')};

@@ -1,6 +1,7 @@
 import {TAU,glow,rgba,style} from './draw.js';
 import {THEMES} from './themes.js';
 import * as P from './premium.js';
+import * as X from './eternal.js';
 const REST={graze:0,dash:0,mult:0,beat:0},INK='#160f2b';
 const poly=(c,n,r,a=0)=>{c.beginPath();for(let i=0;i<n;i++)c.lineTo(Math.cos(a+i/n*TAU)*r,Math.sin(a+i/n*TAU)*r);c.closePath()};
 const dot=(c,r)=>{c.beginPath();c.arc(0,0,r,0,TAU)};
@@ -124,22 +125,24 @@ export const COLORS=[
  {id:'coral',name:'Coral',hex:'#ff8f7a',how:['coins',100]},{id:'peach',name:'Peach',hex:'#ffc9a0',how:['coins',100]},{id:'teal',name:'Teal',hex:'#2fe0d0',how:['coins',120]},{id:'orchid',name:'Orchid',hex:'#e58bff',how:['coins',120]},{id:'leaf',name:'Leaf',hex:'#8ef06a',how:['level',14]},
  {id:'cobalt',name:'Cobalt',hex:'#5f7dff',how:['coins',160]},{id:'honey',name:'Honey',hex:'#ffb52e',how:['level',18]},{id:'pearl',name:'Pearl',hex:'#ffe9f4',how:['coins',200]},{id:'neon',name:'Neon',hex:'#39ff9c',how:['season',0]},{id:'plasma',name:'Plasma',hex:'#ff6bff',how:['season',1]},
 ];
-SKINS.push(...P.SKINS);TRAILS.push(...P.TRAILS);BURSTS.push(...P.BURSTS);
+SKINS.push(...P.SKINS,...X.SKINS);TRAILS.push(...P.TRAILS,...X.TRAILS);BURSTS.push(...P.BURSTS,...X.BURSTS);
 // Collections: own all four parts for the title, wear them together for the aura.
-export const COLLECTIONS=[['paper','Paper Cut','origami','scraps','crumple'],['arcade','Coin-Op','pixel','bits','gameover'],['blueprint','Blueprint','compass','dashed','exploded'],['sakura','Petal Night','petal','petals','bloom'],['abyssal','Deep End','jelly','bubbles','splash'],['solar','Solar Court','sunny','rays','flare'],['toxic','Lab Accident','flask','spill','meltdown'],['candy','Sugar Rush','lolly','sprinkles','pinata'],['haunt','Closing Time','lanternjack','wisps','spooked'],['aurora','North Lights','polaris','curtain','skyfall'],...P.SETS].map(([id,name,skin,trail,burst])=>({id,name,parts:{skin,trail,burst,theme:id}}));
+export const COLLECTIONS=[['paper','Paper Cut','origami','scraps','crumple'],['arcade','Coin-Op','pixel','bits','gameover'],['blueprint','Blueprint','compass','dashed','exploded'],['sakura','Petal Night','petal','petals','bloom'],['abyssal','Deep End','jelly','bubbles','splash'],['solar','Solar Court','sunny','rays','flare'],['toxic','Lab Accident','flask','spill','meltdown'],['candy','Sugar Rush','lolly','sprinkles','pinata'],['haunt','Closing Time','lanternjack','wisps','spooked'],['aurora','North Lights','polaris','curtain','skyfall'],...P.SETS,...X.SETS].map(([id,name,skin,trail,burst])=>({id,name,parts:{skin,trail,burst,theme:id}}));
 export const COSMETICS={skin:SKINS,trail:TRAILS,burst:BURSTS,color:COLORS,theme:THEMES};
-for(const k in COSMETICS)for(const c of COSMETICS[k])c.rar??=({free:0,event:3,season:2,mastery:3,ach:2}[c.how[0]]??(c.how[0]==='coins'?(c.how[1]>=7000?5:c.how[1]>=2000?4:c.how[1]>=450?3:c.how[1]>=250?2:c.how[1]>=130?1:0):c.how[1]>=13?3:c.how[1]>=7?2:c.how[1]>=4?1:0));
-export const RARITY=['Common','Uncommon','Rare','Epic','Legendary','Mythic'];
+for(const k in COSMETICS)for(const c of COSMETICS[k])c.rar??=({free:0,event:3,season:2,mastery:3,ach:2}[c.how[0]]??(c.how[0]==='coins'?(c.how[1]>=25000?6:c.how[1]>=7000?5:c.how[1]>=2000?4:c.how[1]>=450?3:c.how[1]>=250?2:c.how[1]>=130?1:0):c.how[1]>=13?3:c.how[1]>=7?2:c.how[1]>=4?1:0));
+export const RARITY=['Common','Uncommon','Rare','Epic','Legendary','Mythic','Eternal'];
 export const find=(k,id)=>COSMETICS[k].find(x=>x.id===id)||COSMETICS[k][0];
 // Faded copies of detailed skins go through a small buffer so the fade applies to the whole figure.
 let buf=null;
 function ghosted(c,f,x,y){buf??=Object.assign(document.createElement('canvas'),{width:280,height:280});const g=buf.getContext('2d');g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.clearRect(0,0,280,280);g.setTransform(2,0,0,2,140,140);f(g);c.drawImage(buf,x-70,y-70,140,140)}
 export const skinCopy=(c,id,col,t,R=REST)=>{const s=find('skin',id);s.rar>3?ghosted(c,g=>s.d(g,col,t,R),0,0):s.d(c,col,t,R)};
 export function drawSkin(c,id,x,y,color,t,ang=0,scale=1,R=REST){
-  const s=find('skin',id);R=R||REST;if(s.rar>3&&c.globalAlpha<.99)return ghosted(c,g=>drawSkin(g,id,0,0,color,t,ang,scale,R),x,y);c.save();c.translate(x,y);c.scale(scale,scale);glow(c,0,0,38+14*R.mult,color,.8);if(style.light){c.fillStyle='rgba(43,20,60,.82)';dot(c,20);c.fill()}if(s.rar>3)P.regalia(c,s,color,t,R);if(s.dir)c.rotate(ang);s.d(c,color,t,R);c.restore();
+  const s=find('skin',id);R=R||REST;if(s.m){c.save();c.translate(x,y);c.scale(scale,scale);if(!R.under){if(s.dir)c.rotate(ang);X.mantle(c,s,color,t,R)}else glow(c,0,0,34,color,.6);if(style.light){c.fillStyle='rgba(43,20,60,.82)';dot(c,20);c.fill()}if(s.dir&&R.under)c.rotate(ang);s.d(c,color,t,R);c.restore();return}if(s.rar>3&&c.globalAlpha<.99)return ghosted(c,g=>drawSkin(g,id,0,0,color,t,ang,scale,R),x,y);c.save();c.translate(x,y);c.scale(scale,scale);glow(c,0,0,38+14*R.mult,color,.8);if(style.light){c.fillStyle='rgba(43,20,60,.82)';dot(c,20);c.fill()}if(s.rar>3)P.regalia(c,s,color,t,R);if(s.dir)c.rotate(ang);s.d(c,color,t,R);c.restore();
 }
+// The great shape of an Eternal skin, drawn by the game underneath every hazard.
+export function skinMantle(c,id,x,y,color,t,ang,R){const s=find('skin',id);if(!s.m)return;c.save();c.translate(x,y);if(s.dir)c.rotate(ang);X.mantle(c,s,color,t,R);c.restore()}
 // Animated ring for a complete, fully worn collection. Purely decorative.
 export function aura(c,x,y,id,col,t,R=REST){
-  const a={paper:['#fff',5],arcade:['#7dff6a',8],blueprint:['#cfe6ff',4],sakura:['#ff9fc6',5],abyssal:['#6dffd2',7],solar:['#ffc23d',9],toxic:['#c6ff3d',6],candy:['#ff4f93',6],haunt:['#ff9a3d',3],aurora:['#7dffcb',7],...P.AURAS}[id];if(!a)return;
+  const a={paper:['#fff',5],arcade:['#7dff6a',8],blueprint:['#cfe6ff',4],sakura:['#ff9fc6',5],abyssal:['#6dffd2',7],solar:['#ffc23d',9],toxic:['#c6ff3d',6],candy:['#ff4f93',6],haunt:['#ff9a3d',3],aurora:['#7dffcb',7],...P.AURAS,...X.AURAS}[id];if(!a)return;
   c.save();c.translate(x,y);const r=27+4*R.beat+3*R.mult;c.rotate(t*(.9+2*R.dash));c.strokeStyle=c.fillStyle=a[0];c.lineWidth=2;c.globalAlpha=.55;for(let i=0;i<a[1];i++){c.beginPath();c.arc(0,0,r,i/a[1]*TAU,(i+.45)/a[1]*TAU);c.stroke()}c.globalAlpha=.95;c.rotate(-t*2.2);for(let i=0;i<3;i++){c.save();c.rotate(i/3*TAU);c.translate(r,0);c.rotate(t*3);poly(c,a[1]>6?4:a[1]<5?3:5,3.4+1.6*R.graze);c.fill();c.restore()}c.restore();
 }

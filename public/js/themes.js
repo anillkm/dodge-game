@@ -2,6 +2,7 @@
 import {TAU,rgba} from './draw.js';
 import {S} from './hazards.js';
 import {THEMES as PREMIUM} from './premium-themes.js';
+import {THEMES as ETERNAL} from './eternal.js';
 const CB={hz:'#ff8a1f',safe:'#4db8ff'},CBL={hz:'#b34700',safe:'#0063b8'}; // colour-blind safe pairs, dark and light
 const U=(ink,panel,panel2,line,text,dim,sun,echo,on)=>({ink,panel,panel2,line,text,dim,sun,echo,on:on||ink});
 const R=(i,k)=>{const x=Math.sin(i*127.1+k*311.7)*43758.5453;return x-Math.floor(x)}; // stable scatter
@@ -30,7 +31,7 @@ export const THEMES=[
  {id:'aurora',name:'North Lights',how:['level',16],rar:3,ui:U('#081a33','#0f2a4f','#173d6f','#3a78b8','#e8f8ff','#a3c4de','#7dffcb','#c49bff'),bg:'#071a35',bg2:'#1a4a78',ac:['#7dffcb','#ffd59a','#9ae4ff','#c49bff','#ff9fd0'],hz:'#ff4070',safe:'#e8ff8a',voice:{lead:'saw',graze:'tri',bright:1.2},
   scene(c,g,t,b){c.fillStyle='#fff';for(let i=0;i<50;i++){c.globalAlpha=.2+.4*Math.abs(Math.sin(t*.7+i));c.fillRect(R(i,1)*S,R(i,2)*520,2,2)}for(let k=0;k<4;k++){const col=['#7dffcb','#5ac8ff','#c49bff','#7dffcb'][k];const gr=c.createLinearGradient(0,60+k*40,0,430+k*40);gr.addColorStop(0,rgba(col,0));gr.addColorStop(.6,rgba(col,.24+.10*b));gr.addColorStop(1,rgba(col,0));c.globalAlpha=1;c.fillStyle=gr;c.beginPath();const y=x=>180+k*52+Math.sin(x*.007+t*.35+k*1.7)*60+Math.sin(x*.016-t*.5+k)*18;c.moveTo(0,y(0)-130);for(let x=0;x<=S;x+=32)c.lineTo(x,y(x)-130);for(let x=S;x>=0;x-=32)c.lineTo(x,y(x)+130);c.closePath();c.fill()}for(let k=0;k<2;k++){c.fillStyle=k?'#040f1f':'#0d2c4d';c.globalAlpha=.85;c.beginPath();c.moveTo(0,S);for(let i=0;i<=8;i++)c.lineTo(i*100,(k?700:640)-(i%2?R(i,3+k)*120+30:0));c.lineTo(S,S);c.closePath();c.fill()}}},
 ];
-THEMES.push(...PREMIUM);
+THEMES.push(...PREMIUM,...ETERNAL);
 export const themeOf=id=>THEMES.find(t=>t.id===id)||THEMES[0];
 export function applyTheme(id,w,cb){
   const t=themeOf(id),i={driftline:0,cinder:1,glasswater:2,undertow:3,hall:4}[w.id],q=cb?(t.light?CBL:CB):null;

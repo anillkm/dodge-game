@@ -65,7 +65,7 @@ export function howText(c){const[h,v]=c.how;if(h==='level')return`Reach level ${
 let shopKey='',shopNow=null;
 export function shop(){
   const k=today()+week();if(k===shopKey)return shopNow;const forSale=(kind,lo,hi)=>COSMETICS[kind].filter(c=>c.how[0]==='coins'&&c.rar>=lo&&c.rar<=hi).map(c=>({kind,c}));
-  const w=makeRng(hash('shopweek'+week())),d=makeRng(hash('shopday'+today())),kinds=['skin','theme','trail','burst'],weekly=[w.pick(kinds.flatMap(k=>forSale(k,5,5))),w.pick(kinds.flatMap(k=>forSale(k,4,4)))],no=new Set(weekly.map(x=>x.kind+x.c.id));
+  const w=makeRng(hash('shopweek'+week())),d=makeRng(hash('shopday'+today())),kinds=['skin','theme','trail','burst'],weekly=[w.pick(kinds.flatMap(k=>forSale(k,5,6))),w.pick(kinds.flatMap(k=>forSale(k,4,4)))],no=new Set(weekly.map(x=>x.kind+x.c.id));
   const daily=kinds.map((k,i)=>d.pick(forSale(k,0,4).filter(x=>!no.has(x.kind+x.c.id))));shopKey=k;return shopNow={weekly,daily};
 }
 export const featured=(kind,c)=>{const s=shop();return[...s.weekly,...s.daily].some(x=>x.kind===kind&&x.c.id===c.id)};
@@ -95,6 +95,12 @@ const POOL=[[['skin','kite'],['trail','notes'],['skin','vinyl'],['color','neon']
 export function season(){const n=seasonNo();if(store.season.n!==n)store.season={n,xp:0};const t=Math.min(TIERS,Math.floor(store.season.xp/TIER_XP));return{n,xp:store.season.xp,tier:t,into:t>=TIERS?TIER_XP:store.season.xp%TIER_XP}}
 export const tierReward=(t,n=seasonNo())=>t%5===0?{item:POOL[n%2][t/5-1]}:{coins:30+t*3};
 function seasonGain(x){const a=season().tier;store.season.xp+=x;const b=season().tier,got=[];for(let t=a+1;t<=b;t++){const r=tierReward(t);if(r.item){if(give(...r.item))got.push(find(...r.item).name);else pay(150)}else pay(r.coins)}store.stats.seasonTier=Math.max(store.stats.seasonTier||0,b);return{a,b,got}}
+// ---------- daily gift: finish one run a day. A missed day only waits, it never resets ----------
+export const GIFTS=[40,50,60,80,100,130,250];
+export const giftOpen=()=>store.gift.day!==today();
+function gift(){if(!giftOpen()||store.gift.day>today())return null;const i=store.gift.n%7;store.gift={day:today(),n:store.gift.n+1};pay(GIFTS[i]);return{day:i+1,pay:GIFTS[i]}}
+// ---------- saving up for one item ----------
+export function goal(){const[k,id]=store.goal.split(':'),c=id&&COSMETICS[k]&&COSMETICS[k].find(x=>x.id===id);if(!c||unlocked(k,c)||c.how[0]!=='coins')return null;const p=price(k,c);return{kind:k,c,p,f:Math.min(1,store.coins/p)}}
 // ---------- weekly league: everyone who played gets a reward ----------
 export const LEAGUES=['Bronze','Silver','Gold','Diamond','Echo'],LEAGUE_PAY=[100,160,240,340,460];
 export const leaguePay=l=>LEAGUE_PAY[l.tier]+(l.rank===1?150:l.rank<=3?80:0)+(l.next>l.tier?60:0);
@@ -125,6 +131,6 @@ export function record(run,mode,diff,day,duel=false){
   if(mode==='event'&&!duel){add('eventRuns',1);const e=event();store.ev['b'+e.w]=Math.max(e.best,run.score);if(!e.won&&run.score>=e.goal){store.ev['d'+e.w]=1;add('eventWins',1);evWin=find(...e.reward).name;if(!give(...e.reward)){pay(300);evWin='300 coins'}}}
   if(mode==='daily'&&!duel&&st.lastDaily!==day){st.lastDaily=day;add('dailies',1)}
   missions();for(const m of['daily','weekly']){const p=store.missions[m].prog;for(const s of['grazes','perfect','echo','phase','waves','clean','bosses','challenges','upgrades','score','time'])p[s]=(p[s]||0)+run[s];p.runs=(p.runs||0)+1}
-  let L1=levelOf(store.xp);for(let l=L0.level+1;l<=L1.level;l++){store.coins+=20+l*5;add('coinsTotal',20+l*5)}
-  const ach=refresh(),story=runChapters();ach.push(...refresh());const fresh=all().filter(x=>unlocked(x.kind,x.c)&&!before.has(x.kind+x.c.id));save();return{xp,coins,pb,old,L0,L1,ach,fresh,dbl,sea,story,evWin,m0,m1};
+  const gf=mode==='training'?null:gift();let L1=levelOf(store.xp);for(let l=L0.level+1;l<=L1.level;l++){store.coins+=20+l*5;add('coinsTotal',20+l*5)}
+  const ach=refresh(),story=runChapters();ach.push(...refresh());const fresh=all().filter(x=>unlocked(x.kind,x.c)&&!before.has(x.kind+x.c.id));save();return{xp,coins,pb,old,L0,L1,ach,fresh,dbl,sea,story,evWin,m0,m1,gift:gf};
 }
