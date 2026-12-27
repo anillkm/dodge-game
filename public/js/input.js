@@ -24,7 +24,7 @@ addEventListener('keydown',e=>{
   if(!held.has(code))held.set(code,now()); // auto-repeat also lands here, which restores a key lost to a focus change
   if(e.repeat)return;
   if(live){input.source='keys';if(tid===null)input.target=null;if(code===k.dash||code===alt.dash)press()}
-  if(code===k.pause||code==='KeyP'&&live)handlers.pause&&handlers.pause();if(code===k.restart)handlers.restart&&handlers.restart();if(code==='KeyM')handlers.mute&&handlers.mute();handlers.key&&handlers.key(e,code);
+  if(code===k.pause||code==='KeyP'&&live&&!Object.values(k).includes(code))handlers.pause&&handlers.pause();if(code===k.restart)handlers.restart&&handlers.restart();if(code==='KeyM'&&!Object.values(k).includes(code))handlers.mute&&handlers.mute();handlers.key&&handlers.key(e,code);
 });
 addEventListener('keyup',e=>{held.delete(codeOf(e));if(e.key==='Meta'||e.key==='Control'||e.key==='Alt')held.clear()});
 const lost=()=>{held.clear();release();rmb=false;handlers.blur&&handlers.blur()};addEventListener('blur',lost);

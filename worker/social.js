@@ -36,7 +36,7 @@ export async function get(path,sp,{db,now,out,no,sha}){
   return null;
 }
 export async function post(path,b,{db,now,out,no,sha,auth,limit,me,ticket,plausible,take,champPid}){
-  if(path==='/api/stat'){
+  if(path==='/api/stat'||path==='/api/end'){
     const M=['adventure','endless','rush','bossrush','daily','event'],D=['calm','standard','sharp','brutal','hairline'],W=['driftline','cinder','glasswater','undertow','hall'];
     if(!M.includes(b.mode)||!D.includes(b.diff)||!W.includes(b.world)||!Number.isInteger(b.wave)||b.wave<1||!CAUSE.test(b.cause||'')||!(b.secs>=0&&b.secs<14400))return no('Bad request');if(!await limit('s'+me,300))return out({ok:true});
     await db.prepare('INSERT INTO ends(week,mode,diff,world,wave,cause,n,secs) VALUES(?,?,?,?,?,?,1,?) ON CONFLICT DO UPDATE SET n=n+1,secs=secs+excluded.secs').bind(weekNo(now),b.mode,b.diff,b.world,Math.min(60,b.wave),b.cause,Math.round(b.secs)).run();return out({ok:true});

@@ -4,7 +4,8 @@ import {dayKey,weekKey} from '../public/js/period.js';
 import {account,tables as T1,userOf,wipe} from './account.js';
 import * as social from './social.js';
 import {TITLES} from '../public/js/titles.js';
-const MODES={adventure:1,endless:1,rush:1,bossrush:1,daily:1,event:1},DIFF={calm:.6,standard:1,sharp:1.5,brutal:2.2,hairline:3.2},FIXED={daily:'standard',event:'standard'};
+const N0=o=>Object.assign(Object.create(null),o); // no inherited names, so odd input is simply unknown
+const MODES=N0({adventure:1,endless:1,rush:1,bossrush:1,daily:1,event:1}),DIFF=N0({calm:.6,standard:1,sharp:1.5,brutal:2.2,hairline:3.2}),FIXED=N0({daily:'standard',event:'standard'});
 const CHAMP='endless:hairline',HIDE_AT=5;
 const H={'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
 const out=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:H}),no=(e,s=400)=>out({error:e},s);
@@ -42,7 +43,7 @@ async function auth(db,a){if(a&&typeof a.s==='string'){const u=await userOf(db,a
 // A run has to be possible: enough real time passed, and every wave earned no more than its own numbers allow.
 export function plausible(r,mode,diff,elapsed){
   const f=['score','time','waves','wave','grazes','echo','phase','events','upgrades'];if(!r||f.some(k=>!Number.isFinite(r[k])||r[k]<0))return'Bad run data';
-  if(r.time>elapsed+4)return'Run is longer than the time since it started';
+  if(r.time>elapsed+10)return'Run is longer than the time since it started';
   if(r.grazes>r.time*9+20||r.phase>r.time*8+20||r.echo>r.grazes)return'Too many grazes for the time played';
   if(r.waves>r.time/8+2||mode==='rush'&&(r.time>80||r.waves>1)||mode==='bossrush'&&r.waves>5||mode==='adventure'&&r.wave>25)return'Too many waves for the time played';
   if(r.upgrades>r.waves*.75+9||r.events>r.time/7+2)return'Bad run data';
@@ -71,7 +72,7 @@ async function api(req,env,url){
   if(req.method==='GET'){
     if(path==='/api/home'){const c=await champion(db,now);return out({now,champion:pub(c),mine:!!(c&&sp.get('id')===c.pid)})}
     if(path==='/api/top'){
-      const m=sp.get('mode'),d=FIXED[m]||sp.get('diff'),pr={day:day0(now),week:weekKey(now),all:'all'}[sp.get('period')||'day'];if(!MODES[m]||!DIFF[d]||!pr)return no('Unknown board');const b=m+':'+d;
+      const m=sp.get('mode'),d=FIXED[m]||sp.get('diff'),pr={__proto__:null,day:day0(now),week:weekKey(now),all:'all'}[sp.get('period')||'day'];if(!MODES[m]||!DIFF[d]||!pr)return no('Unknown board');const b=m+':'+d;
       const r=await db.prepare('SELECT p.name,b.score,b.wave,b.title,b.pid=? AS me FROM best b JOIN players p ON p.id=b.pid WHERE b.board=? AND b.period=? AND p.banned=0 ORDER BY b.score DESC,b.at ASC LIMIT 100').bind(sp.get('id')||'',b,pr).all();
       let me=null,above=[];if(sp.get('id')){me=await rankOf(db,b,pr,sp.get('id'));if(me&&me.rank>100)above=(await db.prepare('SELECT p.name,b.score,b.wave,b.title FROM best b JOIN players p ON p.id=b.pid WHERE b.board=? AND b.period=? AND p.banned=0 ORDER BY b.score DESC,b.at ASC LIMIT 3 OFFSET ?').bind(b,pr,me.rank-4).all()).results}
       return out({rows:r.results,me,above});
@@ -101,7 +102,7 @@ async function api(req,env,url){
     const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);if(!await limit(db,'r'+pl.id+dayKey(now),600,now))return no('Too many tries. Come back tomorrow.',429);const why=plausible(b.run,m,d,(now-ts)/1000);if(why)return no(why,422);
     const first=await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run();if(!first.meta.changes)return no('This run was already submitted',409);
     // Runs count for the day they started, with a short grace period around midnight.
-    const bd=m+':'+d,s=Math.floor(b.run.score),w=Math.floor(b.run.wave),ti=TITLES[b.title]?b.title:'',P=[day0(+ts),weekKey(+ts),'all'];
+    const bd=m+':'+d,s=Math.floor(b.run.score),w=Math.floor(b.run.wave),ti=typeof b.title==='string'&&Object.hasOwn(TITLES,b.title)?b.title:'',P=[day0(+ts),weekKey(+ts),'all'];
     await db.batch([...P.map(q=>db.prepare('INSERT INTO best(board,period,pid,score,wave,title,at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(board,period,pid) DO UPDATE SET score=excluded.score,wave=excluded.wave,title=excluded.title,at=excluded.at WHERE excluded.score>best.score').bind(bd,q,pl.id,s,w,ti,now)),
       db.prepare('DELETE FROM used WHERE at<?').bind(now-12*36e5),db.prepare('DELETE FROM rate WHERE at<?').bind(now-2*864e5)]);
     if(crypto.getRandomValues(new Uint8Array(1))[0]<4)await db.batch([db.prepare("DELETE FROM best WHERE period LIKE 'd%' AND at<?").bind(now-10*864e5),db.prepare("DELETE FROM best WHERE period LIKE 'w%' AND at<?").bind(now-60*864e5),db.prepare('DELETE FROM reports WHERE day<?').bind(dayKey(now-10*864e5))]);

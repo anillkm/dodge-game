@@ -233,7 +233,7 @@ export class Game{
     if(this.boss)return;const quiet=this.ev.some(e=>CH[e.id].ban==='*');
     if(!run('main')){this.gap-=dt;const go=this.gap<=0&&(this.onBeat||this.gap<-.7);if(go&&!quiet&&!(this.inc&&this.inc.t<.8)&&this.waveT<this.waveDur-2.5){
       const r=makeRng((this.seed^0x9e3779b9)+this.wave*131+this.pc++*7);let nm;
-      if(this.mode==='training'){const l=DRILLS[this.drill];if(!l.length)return;nm=r.pick(l)}
+      if(this.mode==='training'){const l=DRILLS[this.drill]||DRILLS.lasers;if(!l.length)return;nm=r.pick(l)}
       else{const free=n=>!this.recent.includes(n)&&!this.banned(n)&&!(this.inc&&CH[this.inc.ids[0]].ban&&(CH[this.inc.ids[0]].ban==='*'||CH[this.inc.ids[0]].ban.includes(n)));let pool=Object.keys(MAIN).filter(n=>MAIN[n]<=this.k+.01&&free(n));for(const q of this.world.sig)if(free(q))pool.push(q,q,q);if(!pool.length)pool=['fan','crossfire'];nm=r.pick(pool);this.recent.push(nm);if(this.recent.length>3)this.recent.shift()}
       this.last=nm;this.main={g:P[nm](this,r,this.k),w:0,nq:NOQ[nm]};this.gap=cl(1.15-this.k*.1,.35,1.4)*this.warn;
     }}
