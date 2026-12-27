@@ -15,9 +15,11 @@ import {initAudio,setTrack,setMix,setVoice,cue,beatNow,setVolume,sfx,suspendAudi
 import {startRun,submit,saveLocal,setName} from './leaderboard.js';
 import {adBreak} from './ads.js';
 import * as UI from './ui.js';
+import {T,fmt,setLang} from './lang.js';
+import {sync,signedIn} from './account.js';
 const {$}=UI,cv=$('#cv'),c=cv.getContext('2d',{alpha:false});
 let g=null,phase='menu',W=0,H=0,dpr=1,q=1,view={x:0,y:0,k:1},last=0,ticket=null,opts=null,tut=null,slow=0,frames=0,beat=false,hudc={};
-{const v=store.set;setVolume({music:v.music,sfx:v.sfx,ui:v.ui,mute:v.mute})}refresh();
+{const v=store.set;setVolume({music:v.music,sfx:v.sfx,ui:v.ui,mute:v.mute})}refresh();setLang(store.set.lang);
 function theme(){const t=themeOf(store.eq.theme);setStyle(t);setVoice(t.voice);UI.applyThemeUI();if(g){g.o.cos=cos();g.setWorld(g.wi)}}
 function layout(){document.documentElement.classList.toggle('lefty',store.set.lefty)}
 const cos=()=>({skin:store.eq.skin,trail:store.eq.trail,burst:store.eq.burst,color:find('color',store.eq.color).hex,theme:store.eq.theme,aura:auraId()});
@@ -63,9 +65,9 @@ function next(){tut.i++;const s=TS[tut.i];if(!s){const th=tut.then;store.tut=tru
 // ---------- HUD ----------
 const set=(k,v,f)=>{if(hudc[k]!==v){hudc[k]=v;f(v)}};
 function hud(){
-  const tr=g.mode==='training';set('sc',tr?(tut?'Tutorial':'Practice'):Math.floor(g.score).toLocaleString('en'),v=>$('#h-score').textContent=v);
+  const tr=g.mode==='training';set('sc',tr?(tut?'Tutorial':'Practice'):fmt(g.score),v=>$('#h-score').textContent=v);
   const pbk=bestKey(opts.mode,opts.diff,opts.day),pb=store.best[pbk]||0;
-  set('pb',tr||!pb?-1:Math.min(100,Math.floor(g.score/pb*200)/2),v=>{const e=$('#h-best');e.hidden=v<0;e.style.setProperty('--p',v+'%');e.lastElementChild.textContent=v>=100?'New best':'Best '+pb.toLocaleString('en')});
+  set('pb',tr||!pb?-1:Math.min(100,Math.floor(g.score/pb*200)/2),v=>{const e=$('#h-best');e.hidden=v<0;e.style.setProperty('--p',v+'%');e.lastElementChild.textContent=v>=100?'New best':'Best '+fmt(pb)});
   if(pb&&!beat&&g.score>pb&&!tr){beat=true;hooks.banner('New best','Everything from here is extra',1.6);sfx('record')}
   set('mu',g.mult.toFixed(1),v=>$('#h-mult b').textContent='x'+v);
   set('wv',tr?'t':g.mode==='rush'?'r'+Math.max(0,Math.ceil(60-g.waveT)):'w'+g.wave,v=>$('#h-wave').innerHTML=tr?'':g.mode==='rush'?v.slice(1)+' s<small>remaining</small>':`${g.mode==='bossrush'?'Boss':'Wave'} ${g.wave}<small>${g.world.name}</small>`);
@@ -104,6 +106,6 @@ on('mute',()=>{const v=store.set;v.mute=!v.mute;save();setVolume({mute:v.mute});
 on('key',(e,code)=>{if(UI.screen()==='upgrade')UI.upgrade.key(code);if((code==='Enter'||code==='Space')&&(document.activeElement===document.body||!document.activeElement)){if(UI.screen()==='home')go.play();else if(UI.screen()==='results'&&code==='Enter')go.restart()}});
 $('#b-pause').onclick=pause;UI.setGo(go);document.addEventListener('visibilitychange',()=>{suspendAudio(document.hidden);if(document.hidden)pause();last=performance.now()});
 if(matchMedia('(pointer:coarse)').matches)document.documentElement.classList.add('touch');
-theme();layout();size();go.home();if(store.nick&&!store.acct)setName(store.nick).catch(()=>{});document.fonts&&document.fonts.ready.then(()=>place());last=performance.now();requestAnimationFrame(loop);
+theme();layout();size();go.home();if(signedIn())sync();else if(store.nick&&!store.acct)setName(store.nick).catch(()=>{});document.fonts&&document.fonts.ready.then(()=>place());last=performance.now();requestAnimationFrame(loop);
 try{if(sessionStorage.getItem('moved')){sessionStorage.removeItem('moved');UI.toast('Welcome to the new address. Your progress came with you.')}}catch(e){}
 if(location.hostname==='localhost'&&/[?&]test\b/.test(location.search))window.__t={get g(){return g},get phase(){return phase},get view(){return view},go,UI,store,begin,bot:()=>botInput(g),input};

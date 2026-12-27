@@ -1,10 +1,11 @@
 // Cloudflare Worker: serves the site and keeps the worldwide rankings and the champion message in D1.
 import {checkName,checkMessage,nameKey} from '../public/js/names.js';
 import {dayKey,weekKey} from '../public/js/period.js';
+import {account,tables as T1,userOf,wipe} from './account.js';
 import {TITLES} from '../public/js/titles.js';
 const MODES={adventure:1,endless:1,rush:1,bossrush:1,daily:1,event:1},DIFF={calm:.6,standard:1,sharp:1.5,brutal:2.2,hairline:3.2},FIXED={daily:'standard',event:'standard'};
 const CHAMP='endless:hairline',HIDE_AT=5;
-const H={'content-type':'application/json; charset=utf-8','cache-control':'no-store','access-control-allow-origin':'*','access-control-allow-headers':'content-type','x-content-type-options':'nosniff'};
+const H={'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
 const out=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:H}),no=(e,s=400)=>out({error:e},s);
 const enc=new TextEncoder(),hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''),sha=async s=>hex(await crypto.subtle.digest('SHA-256',enc.encode(s)));
 let secret=null;
@@ -19,6 +20,13 @@ async function setup(db){
     q('CREATE TABLE IF NOT EXISTS champ(day TEXT NOT NULL,pid TEXT NOT NULL,msg TEXT NOT NULL,edits INTEGER NOT NULL DEFAULT 1,hidden INTEGER NOT NULL DEFAULT 0,at INTEGER NOT NULL,PRIMARY KEY(day,pid))'),
     q('CREATE TABLE IF NOT EXISTS reports(day TEXT NOT NULL,pid TEXT NOT NULL,who TEXT NOT NULL,PRIMARY KEY(day,pid,who))'),
     q('CREATE TABLE IF NOT EXISTS rate(k TEXT PRIMARY KEY,n INTEGER NOT NULL,at INTEGER NOT NULL)'),
+    q('CREATE TABLE IF NOT EXISTS lg(week INTEGER NOT NULL,pid TEXT NOT NULL,tier INTEGER NOT NULL,grp INTEGER NOT NULL,pts INTEGER NOT NULL DEFAULT 0,runs TEXT NOT NULL DEFAULT \'[]\',at INTEGER NOT NULL,PRIMARY KEY(week,pid)) WITHOUT ROWID'),
+    q('CREATE INDEX IF NOT EXISTS lg_grp ON lg(week,tier,grp,pts DESC)'),
+    q('CREATE TABLE IF NOT EXISTS ghosts(day TEXT PRIMARY KEY,pid TEXT NOT NULL,score INTEGER NOT NULL,path TEXT NOT NULL,at INTEGER NOT NULL)'),
+    q('CREATE TABLE IF NOT EXISTS duels(id TEXT PRIMARY KEY,seed INTEGER NOT NULL,mode TEXT NOT NULL,diff TEXT NOT NULL,world INTEGER NOT NULL,mods TEXT NOT NULL,pid TEXT NOT NULL,at INTEGER NOT NULL)'),
+    q('CREATE TABLE IF NOT EXISTS duel_runs(duel TEXT NOT NULL,pid TEXT NOT NULL,name TEXT NOT NULL,score INTEGER NOT NULL,wave INTEGER NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(duel,pid))'),
+    q('CREATE TABLE IF NOT EXISTS ends(week INTEGER NOT NULL,mode TEXT NOT NULL,diff TEXT NOT NULL,world TEXT NOT NULL,wave INTEGER NOT NULL,cause TEXT NOT NULL,n INTEGER NOT NULL,secs INTEGER NOT NULL,PRIMARY KEY(week,mode,diff,world,wave,cause)) WITHOUT ROWID'),
+    ...T1.map(t=>q(t)),
     q('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)').bind('secret',crypto.randomUUID()+crypto.randomUUID()),
   ]);
   secret=(await q('SELECT v FROM meta WHERE k=?').bind('secret').first()).v;
@@ -28,7 +36,7 @@ const same=(a,b)=>{if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.l
 // Addresses are only ever stored as a salted hash that changes daily.
 const who=async(req,now)=>(await sha(secret+dayKey(now)+(req.headers.get('cf-connecting-ip')||'local'))).slice(0,24);
 async function limit(db,k,max,now){const r=await db.prepare('INSERT INTO rate(k,n,at) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1 RETURNING n').bind(k,now).first();return r.n<=max}
-async function auth(db,a){if(!a||typeof a.id!=='string'||typeof a.key!=='string'||a.key.length>80)return null;const p=await db.prepare('SELECT id,name,hash,banned FROM players WHERE id=?').bind(a.id).first();return p&&!p.banned&&same(p.hash,await sha(a.key))?p:null}
+async function auth(db,a){if(a&&typeof a.s==='string'){const u=await userOf(db,a,Date.now());if(!u||!u.pid)return null;const p=await db.prepare('SELECT id,name,hash,banned FROM players WHERE id=?').bind(u.pid).first();return p&&!p.banned?p:null}if(!a||typeof a.id!=='string'||typeof a.key!=='string'||a.key.length>80)return null;const p=await db.prepare('SELECT id,name,hash,banned FROM players WHERE id=?').bind(a.id).first();return p&&!p.banned&&same(p.hash,await sha(a.key))?p:null}
 
 // A run has to be possible: enough real time passed, and every wave earned no more than its own numbers allow.
 export function plausible(r,mode,diff,elapsed){
@@ -68,13 +76,20 @@ async function api(req,env,url){
     return no('Not found',404);
   }
   if(req.method!=='POST')return no('Not found',404);
-  const text=await req.text();if(text.length>16000)return no('Too large',413);let b;try{b=JSON.parse(text)}catch(e){return no('Bad JSON')}if(!b||typeof b!=='object')return no('Bad JSON');
+  const text=await req.text();if(text.length>(path==='/api/account/save'?4e5:16000))return no('Too large',413);let b;try{b=JSON.parse(text)}catch(e){return no('Bad JSON')}if(!b||typeof b!=='object')return no('Bad JSON');
+  if(path==='/api/nonce'||path==='/api/google'||path.startsWith('/api/account/')){
+    if(path==='/api/google'&&!await limit(db,'g'+await who(req,now),40,now))return no('Too many tries. Come back tomorrow.',429);
+    return account(path,b,{db,env,now,no,out,auth:a=>auth(db,a),sign,same,take:async id=>(await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run()).meta.changes});
+  }
+  if(path==='/api/forget'){const p=b.auth&&b.auth.key?await auth(db,b.auth):null;if(!p)return no('This device no longer owns that nickname',403);await db.batch([db.prepare('UPDATE users SET pid=NULL WHERE pid=?').bind(p.id),...wipe(db,p.id)]);return out({ok:true})}
   if(path==='/api/name'){
     const nm=checkName(b.name);if(!nm.ok)return no(nm.why);const key=nameKey(nm.name);if(!await limit(db,'n'+await who(req,now),20,now))return no('Too many tries. Come back tomorrow.',429);
-    if(b.auth){const p=await auth(db,b.auth);if(!p)return no('This device no longer owns that nickname',403);
-      const r=await db.prepare('UPDATE OR IGNORE players SET name=?,key=? WHERE id=?').bind(nm.name,key,p.id).run();return r.meta.changes?out({name:nm.name}):no('That nickname is taken.',409)}
+    const u=b.auth&&b.auth.s?await userOf(db,b.auth,now):null;if(b.auth&&b.auth.s&&!u)return no('Please sign in again.',401);
+    if(b.auth&&!(u&&!u.pid)){const p=await auth(db,b.auth);if(!p)return no('This device no longer owns that nickname',403);
+      const r=await db.prepare('UPDATE OR IGNORE players SET name=?,key=? WHERE id=?').bind(nm.name,key,p.id).run();return r.meta.changes?out({name:nm.name,id:p.id}):no('That nickname is taken.',409)}
     const id=crypto.randomUUID(),k=hex(crypto.getRandomValues(new Uint8Array(24)));const r=await db.prepare('INSERT OR IGNORE INTO players(id,key,name,hash,at) VALUES(?,?,?,?,?)').bind(id,key,nm.name,await sha(k),now).run();
-    return r.meta.changes?out({name:nm.name,auth:{id,key:k}}):no('That nickname is taken.',409);
+    if(r.meta.changes&&u)await db.prepare('UPDATE users SET pid=? WHERE uid=?').bind(id,u.uid).run();
+    return r.meta.changes?out({name:nm.name,auth:u?{id,s:b.auth.s}:{id,key:k}}):no('That nickname is taken.',409);
   }
   if(path==='/api/start'){const d=FIXED[b.mode]||b.diff;if(!MODES[b.mode]||!DIFF[d])return no('Unknown mode');const t=[crypto.randomUUID(),now,b.mode,d].join('.');return out({ticket:t+'.'+await sign(t)})}
   if(path==='/api/submit'){

@@ -150,6 +150,7 @@ input[type=text]{font:inherit;font-size:18px;color:var(--text);background:var(--
 body:has(#ui .over) :is(#b-dash,#pad,#joy){visibility:hidden}
 .light :is(#banner,#tip) :is(b,span){text-shadow:0 0 8px var(--ink),0 0 3px var(--ink)}
 .sheet h3+.cset{max-width:440px}
+input::placeholder{color:var(--dim)}.gsi{min-height:44px;margin:16px 0 0;color-scheme:light}.lnk{text-decoration:underline;padding:8px 0}
 /* ---------- phones held upright, and other narrow windows ---------- */
 @media (max-width:1100px) and (orientation:portrait),(max-width:700px){
   #hud{grid-template-columns:1fr auto;grid-template-rows:auto auto 1fr;gap:8px 12px;padding:calc(10px + env(safe-area-inset-top)) 8px 8px;align-items:start}
@@ -188,3 +189,5 @@ body:has(#ui .over) :is(#b-dash,#pad,#joy){visibility:hidden}
 /* text pages */
 .page{overflow:auto;user-select:text;-webkit-user-select:text}
 .page main{max-width:70ch;margin:0 auto;padding:40px 22px 80px}.page h1{font-size:clamp(36px,8vw,60px);margin:26px 0 18px}.page h2{font-size:26px;margin:36px 0 10px}.page p,.page li{margin:0 0 12px;color:#dcd5fb}.page ul{padding-left:20px}.page .brand{font:900 italic 24px Display;color:var(--sun);text-decoration:none}.page .btn{display:inline-block;text-decoration:none;margin-top:20px}.page dt{font-weight:700;margin-top:14px}.page dd{margin:2px 0 0;color:#dcd5fb}
+
+.page .other{float:right;margin:4px 0}

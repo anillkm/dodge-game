@@ -4,7 +4,7 @@ const call=async(p,b,ip='1')=>{const r=await w.fetch(new Request('http://x'+p,b?
 const RUN={score:20000,time:200,waves:4,wave:5,grazes:70,echo:8,phase:4,events:1,upgrades:2,log:[[40,2000,10],[80,5000,25],[120,9000,40],[170,16000,60]]},M={mode:'endless',diff:'hairline'};
 const reg=async(name,ip)=>(await call('/api/name',{name},ip))[1].auth,neo=await reg('Neo'),tri=await reg('Trinity');assert.ok(neo.key&&tri.id);
 assert.equal((await call('/api/name',{name:'n_3_o'},'9'))[0],409,'lookalike');assert.equal((await call('/api/name',{name:'NEO'},'9'))[0],409);assert.equal((await call('/api/name',{name:'Neo'},'9'))[0],409);
-assert.equal((await call('/api/name',{name:'Trinity',auth:neo}))[0],409);assert.equal((await call('/api/name',{name:'Neo2',auth:{...neo,key:'x'}}))[0],403);assert.deepEqual((await call('/api/name',{name:'Neo One',auth:neo}))[1],{name:'Neo One'});
+assert.equal((await call('/api/name',{name:'Trinity',auth:neo}))[0],409);assert.equal((await call('/api/name',{name:'Neo2',auth:{...neo,key:'x'}}))[0],403);assert.deepEqual((await call('/api/name',{name:'Neo One',auth:neo}))[1],{name:'Neo One',id:neo.id});
 const tk=async(m=M)=>(await call('/api/start',m))[1].ticket;
 const t=await tk();assert.equal((await call('/api/submit',{...M,ticket:t,auth:neo,run:RUN}))[0],422,'too soon');
 const go=async(auth,o={},m=M)=>{const k=await tk(m);shift+=210e3;return call('/api/submit',{...m,ticket:k,auth,title:'paper',run:{...RUN,...o}})};

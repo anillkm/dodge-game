@@ -6,6 +6,8 @@ import {themeOf} from './themes.js';
 import {backdrop} from './backdrop.js';
 import {TITLES} from './titles.js';
 import {SITE} from './config.js';
+import {T,fmt,setLang,lang} from './lang.js';
+import * as A from './account.js';
 import {top,homeInfo,setName,sendMessage,report} from './leaderboard.js';
 import {checkName,checkMessage,MSG_MAX} from './names.js';
 import {setVolume,sfx,initAudio} from './audio.js';
@@ -13,7 +15,7 @@ import {captureKey} from './input.js';
 import {weekEnds,seasonEnds,seasonNo} from './period.js';
 import {TAU,style} from './draw.js';
 export const $=s=>document.querySelector(s);
-const ui=$('#ui'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),fmt=n=>Math.floor(n||0).toLocaleString('en');
+const ui=$('#ui'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 export const TAGCOL={dash:'#5ce1ff',edge:'#ffe14d',echo:'#a98bff',guard:'#7dffb2',flux:'#ff9a6b',beat:'#ff8ae2',risk:'#ff5c7c'};
 const ico={locker:'<path d="M12 3l9 9-9 9-9-9z"/>',season:'<path d="M4 20V9l8-5 8 5v11M9 20v-6h6v6"/>',missions:'<path d="M5 12l5 5L20 6"/>',ranks:'<path d="M5 21V11M12 21V4M19 21v-7"/>',profile:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/>',settings:'<path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 4v6M8 14v6"/>'};
 let act={},cur=null,sel={world:0,drill:'lasers'},anim=[],G=null;
@@ -31,7 +33,7 @@ async function loadChamp(force){if(!force&&Date.now()-champ.at<25000)return;try{
 function paintChamp(){
   const b=$('#champ');if(!b)return;const d=champ.data;if(d===undefined){b.innerHTML='<p class="dimtxt">Loading today\'s top score</p>';return}if(!d){b.innerHTML='<p class="dimtxt">Today\'s top score shows up here when you are online.</p>';return}
   const c=d.champion;if(!c){b.innerHTML='<p><b>Today\'s top score</b> is still open. Play Endless on Hairline and be the first to leave a message here.</p>';return}
-  b.innerHTML=`<p class="sel"><b>Today's top score (${esc(c.name)}):</b> ${c.message?`<q>${esc(c.message)}</q>`:d.mine?'You hold it. Leave everyone a message.':'no message yet.'}</p><div class="crow"><span class="num">${fmt(c.score)} points</span>${d.mine?`<button data-a="write">${c.message?'Change message':'Write a message'}</button>`:c.message?`<button data-a="report" ${store.reported===c.message?'disabled':''}>${store.reported===c.message?'Reported':'Report'}</button>`:''}</div>`;
+  b.innerHTML=`<p class="sel"><b>Today's top score (<span data-raw>${esc(c.name)}</span>):</b> ${c.message?`<q data-raw>${esc(c.message)}</q>`:d.mine?'You hold it. Leave everyone a message.':'no message yet.'}</p><div class="crow"><span class="num">${fmt(c.score)} points</span>${d.mine?`<button data-a="write">${c.message?'Change message':'Write a message'}</button>`:c.message?`<button data-a="report" ${store.reported===c.message?'disabled':''}>${store.reported===c.message?'Reported':'Report'}</button>`:''}</div>`;
 }
 const champActs=back=>({write:()=>writeMessage(back),report:async()=>{const m=champ.data.champion.message;store.reported=m;save();paintChamp();try{await report(m);toast('Reported. Thank you.')}catch(e){store.reported='';toast(e.message)}}});
 export function writeMessage(done){
@@ -67,7 +69,8 @@ export function home(go){
 const sheet=(name,title,body,on,go)=>{const same=cur===name,sc=same?ui.querySelector('.sheet').scrollTop:0;show(name,`<section class="sheet" aria-label="${title}"><div><header><h2>${title}</h2><button class="btn" data-a="back">Back</button></header>${body}</div></section>`,{back:()=>go.home(),...on});if(same)ui.querySelector('.sheet').scrollTop=sc};
 const tabs=(k,l,on)=>`<div class="tabs" role="group">${l.map(([id,n])=>`<button class="chip" data-a="${k}:${id}" aria-pressed="${id===on}">${n}</button>`).join('')}</div>`;
 export function back(go){if(cur&&!['home','upgrade','results','pause','form'].includes(cur)){act.back?act.back():go.home();return true}return false}
-function open(k,go){({locker,season:seasonUI,missions:missionsUI,ranks,profile,settings})[k](go)}
+A.state.changed=()=>{G&&G.theme();if(cur==='home')G.home();else if(cur==='profile')profile(G,'account')};
+export function open(k,go){({locker,season:seasonUI,missions:missionsUI,ranks,profile,settings})[k](go)}
 // ---------- locker ----------
 const KN1={skin:'Skins',color:'Colors',trail:'Trails',burst:'Exits',theme:'Themes'};
 let look=null;const eqNow=()=>({...store.eq});
@@ -130,7 +133,7 @@ const dur=s=>s>=3600?`${Math.floor(s/3600)}h ${Math.floor(s%3600/60)}m`:s>=60?`$
 function profile(go,tab='me'){
   const s=store.stats,c=(n,v)=>`<div><b class="num">${v}</b><span>${n}</span></div>`,g=s.grazes||0,L=levelOf(store.xp),T=titles();let b='',on={};
   if(tab==='me'){
-    b=`<div class="view"><canvas id="pv" width="720" height="320"></canvas><div><h3 class="sel">${store.nick?esc(store.nick):'No nickname yet'}</h3><p>${store.title&&T.includes(store.title)?TITLES[store.title]:'No title'}, level ${L.level}</p><div class="row"><button class="btn sun" data-a="nick">${store.nick?'Change nickname':'Choose a nickname'}</button></div></div></div>
+    b=`<div class="view"><canvas id="pv" width="720" height="320"></canvas><div><h3 class="sel" ${store.nick?'data-raw':''}>${store.nick?esc(store.nick):'No nickname yet'}</h3><p>${store.title&&T.includes(store.title)?TITLES[store.title]:'No title'}, level ${L.level}</p><div class="row"><button class="btn sun" data-a="nick">${store.nick?'Change nickname':'Choose a nickname'}</button></div></div></div>
     <h3>Mastery</h3><ul class="list two">${MODES.filter(m=>m.id!=='training').map(m=>{const q=mastery(m.id);return`<li class="li"><div><b>${m.name}</b><p>${q.level>=MAST_MAX?'Mastered':`Level ${q.level} of ${MAST_MAX}`}</p></div><span class="num">${q.level>=MAST_MAX?TITLES['m_'+m.id]:q.into+' / '+q.need}</span>${bar(q.into/q.need)}</li>`}).join('')}</ul>
     <h3>Titles</h3><p class="dimtxt">Your title shows next to your name on the rankings.</p><div class="row" style="margin-top:10px"><button class="chip" data-a="title:" aria-pressed="${!store.title}">None</button>${T.map(t=>`<button class="chip" data-a="title:${t}" aria-pressed="${store.title===t}">${TITLES[t]}</button>`).join('')}</div>${T.length?'':'<p class="hint">Finish a story chapter or a collection to earn your first one.</p>'}`;
     on={nick:()=>askName(()=>profile(go)),title:t=>{store.title=t||'';save();profile(go)}};
@@ -138,24 +141,36 @@ function profile(go,tab='me'){
    <h3>How close you cut it</h3><table><tr><th>Graze</th><th>Count</th><th>Share</th></tr>${['perfect','great','close'].map(k=>`<tr><td>${k[0].toUpperCase()+k.slice(1)}</td><td class="num">${fmt(s[k])}</td><td class="num">${g?Math.round((s[k]||0)/g*100):0}%</td></tr>`).join('')}</table>
    <h3>Best scores</h3><div class="scrollx"><table><tr><th>Mode</th>${DIFFS.map(d=>`<th>${d.name}</th>`).join('')}</tr>${MODES.filter(m=>!['daily','training','event'].includes(m.id)).map(m=>`<tr><td>${m.name}</td>${DIFFS.map(d=>`<td class="num">${store.best[m.id+':'+d.id]?fmt(store.best[m.id+':'+d.id]):'-'}</td>`).join('')}</tr>`).join('')}</table></div>`:`<p>Finish a run and your numbers show up here.</p>`;
   else if(tab==='awards'){const n=ACH.filter(a=>store.ach[a.id]).length;b=`<p class="hint" style="margin:0 0 6px">${n} of ${ACH.length} earned. Each one pays 30 coins.</p><ul class="list two">${ACH.slice().sort((a,b)=>(store.ach[b.id]?1:0)-(store.ach[a.id]?1:0)).map(a=>{const d=store.ach[a.id],h=achHave(a);return`<li class="li ${d?'done':''}"><div><b>${a.name}</b><p>${a.desc}</p></div><span class="num">${d?'Earned':a.goal>1?a.stat==='time'?dur(h)+' / '+dur(a.goal):fmt(h)+' / '+fmt(a.goal):''}</span>${d?'':bar(h/a.goal)}</li>`}).join('')}</ul>`}
-  else{b=`<h3>Move to another device</h3><p>Your progress and nickname live in this browser. Copy the backup code and paste it on the other device. Keep it private: whoever has it can use your nickname.</p><div class="row" style="margin:14px 0 30px"><button class="btn sun" data-a="copy">Copy backup code</button></div><h3>Restore a backup</h3><p>This replaces the progress on this device.</p><input type="text" id="bk" autocomplete="off" aria-label="Backup code" style="margin:12px 0"><div class="row"><button class="btn" data-a="restore">Restore</button></div>`;
-    on={copy:async()=>{try{await navigator.clipboard.writeText(exportCode());toast('Copied')}catch(e){const f=$('#bk');f.value=exportCode();f.select();toast('Copy the text in the box')}},restore:()=>{if(importCode($('#bk').value)){toast('Restored');setTimeout(()=>location.reload(),600)}else{sfx('denied');toast('That code is not valid')}}}}
-  sheet('profile','Profile',tabs('tab',[['me','You'],['records','Records'],['awards','Awards'],['backup','Backup']],tab)+b,{tab:t=>{cur='';profile(go,t)},...on},go);const p=$('#pv');if(p)anim=[{c:p.getContext('2d'),w:720,h:320,scene:eqNow(),i:0}];
+  else{
+    const inn=A.signedIn();
+    b=(inn?`<h3>Signed in with Google</h3><p>Your progress saves by itself and follows you to every device you sign in on.</p><p class="hint" role="status">${A.state.error?esc(A.state.error):A.state.at?'Everything is saved.':'Saving your progress'}</p><div class="row" style="margin:14px 0 30px"><button class="btn sun" data-a="sync">Save now</button><button class="btn" data-a="out">Sign out</button></div>`
+     :`<h3>Play on every device</h3><p>Sign in and your progress and nickname are saved to your account. It is optional. We keep Google's account number, your nickname and your game progress. We never keep your email, real name or photo.</p><div id="gsi" class="gsi"><span class="hint">Loading the Google button</span></div><p class="hint" id="ge" role="alert"></p>`)
+     +`<h3>Backup code</h3><p>Another way to move your progress. Keep the code private: whoever has it can use your nickname.</p><div class="row" style="margin:14px 0"><button class="btn" data-a="copy">Copy backup code</button></div><input type="text" id="bk" autocomplete="off" aria-label="Backup code" placeholder="Paste a backup code" style="margin:0 0 12px"><div class="row"><button class="btn" data-a="restore">Restore</button><span class="hint">This replaces the progress on this device.</span></div>
+     <h3>Your data</h3><div class="row"><button class="btn" data-a="data">Download my data</button><button class="btn" data-a="del">${inn?'Delete my account':'Delete my nickname and progress'}</button></div><p class="hint">Deleting removes your nickname, scores, messages and progress from our server and this device for good.</p>`;
+    const err=e=>{sfx('denied');toast(e.message)};
+    on={copy:async()=>{try{await navigator.clipboard.writeText(exportCode());toast('Copied')}catch(e){const f=$('#bk');f.value=exportCode();f.select();toast('Copy the text in the box')}},restore:()=>{if(importCode($('#bk').value)){toast('Restored');setTimeout(()=>location.reload(),600)}else{sfx('denied');toast('That code is not valid')}},
+     sync:async()=>{await A.sync();if(A.state.error)err({message:A.state.error});else toast('Everything is saved.');if(cur==='profile')profile(go,'account')},out:async()=>{try{await A.signOut();toast('Signed out. Your progress is safe in your account.');go.home()}catch(e){err(e)}},
+     data:()=>A.download().catch(err),del:async()=>{const b=ui.querySelector('[data-a=del]');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to delete everything';return}b.disabled=true;try{await A.remove();toast('Deleted');go.home()}catch(e){b.disabled=false;err(e)}}}}
+  sheet('profile','Profile',tabs('tab',[['me','You'],['records','Records'],['awards','Awards'],['account','Account']],tab)+b,{tab:t=>{cur='';profile(go,t)},...on},go);
+  const gb=$('#gsi');if(gb)A.button(gb,c=>c?nickClash(go,c):(toast('Signed in. Your progress is saved to your account.'),profile(go,'account')),m=>{const e=$('#ge');if(gb.isConnected){gb.textContent='';if(e)e.textContent=m}});const p=$('#pv');if(p)anim=[{c:p.getContext('2d'),w:720,h:320,scene:eqNow(),i:0}];
+}
+function nickClash(go,c){ // this device and the account both own a nickname
+  show('form',`<div class="over"><div class="card"><h2>Two nicknames</h2><p style="margin:12px 0 18px">Your account already has a nickname, and so does this device. Pick the one to keep. The scores of both stay with it, and the other name becomes free.</p><div class="row"><button class="btn sun" data-a="k:account"><span data-raw>${esc(c.account)}</span></button><button class="btn sun" data-a="k:device"><span data-raw>${esc(c.device)}</span></button></div></div></div>`,{k:async w=>{try{await A.choose(w)}catch(e){toast(e.message)}profile(go,'account')}});
 }
 // ---------- rankings ----------
 let rk={period:'day'};
 async function ranks(go,mode=store.mode==='training'?'endless':store.mode,diff=store.diff,period=rk.period){
   rk.period=period;const fix=mode==='daily'||mode==='event',tk=rk.t={};
   sheet('ranks','Ranks',tabs('m',MODES.filter(m=>m.id!=='training').map(m=>[m.id,m.name]),mode)+(fix?'':tabs('d',DIFFS.map(d=>[d.id,d.name]),diff))+tabs('p',[['day','Today'],['week','This week'],['all','All time']],period)+`<div id="rk"><p class="hint">Loading scores</p></div>
-   <div class="row" style="margin-top:20px;align-items:center"><span style="flex:1">Nickname: <b>${store.nick?esc(store.nick):'not set'}</b></span><button class="btn ${store.acct?'':'sun'}" data-a="nick">${store.nick?'Change':'Choose one to enter'}</button></div>`,
+   <div class="row" style="margin-top:20px;align-items:center"><span style="flex:1">Nickname: <b ${store.nick?'data-raw':''}>${store.nick?esc(store.nick):'not set'}</b></span><button class="btn ${store.acct?'':'sun'}" data-a="nick">${store.nick?'Change':'Choose one to enter'}</button></div>`,
    {m:x=>ranks(go,x,diff,period),d:x=>ranks(go,mode,x,period),p:x=>ranks(go,mode,diff,x),nick:()=>askName(()=>ranks(go,mode,diff,period))},go);
   const box=$('#rk'),r=await top(mode,diff,period,today());if(!box.isConnected||rk.t!==tk)return;
-  const row=(x,i,me)=>`<tr class="${me?'you':''}"><td class="num">${i}</td><td class="nm">${esc(x.name)}${TITLES[x.title]?`<small>${TITLES[x.title]}</small>`:''}</td><td class="num">${x.wave|0}</td><td class="num">${fmt(x.score)}</td></tr>`;
+  const row=(x,i,me)=>`<tr class="${me?'you':''}"><td class="num">${i}</td><td class="nm"><span data-raw>${esc(x.name)}</span>${TITLES[x.title]?`<small>${TITLES[x.title]}</small>`:''}</td><td class="num">${x.wave|0}</td><td class="num">${fmt(x.score)}</td></tr>`;
   const mine=r.global&&r.me&&r.me.rank>100?`<tr class="gapr"><td colspan="4">Your place</td></tr>${r.above.map((x,i)=>row(x,r.me.rank-r.above.length+i)).join('')}${row({name:store.nick,...r.me},fmt(r.me.rank),1)}`:'';
   box.innerHTML=`<p class="hint" style="margin:0 0 6px">${r.global?r.me?`You are number ${fmt(r.me.rank)} in the world.`:store.acct?'You have no score on this board yet.':'Choose a nickname to put your scores on this board.':'Offline. These are your best runs on this device.'}</p>`+(r.rows.length?`<table><tr><th>Place</th><th>Player</th><th>Wave</th><th>Score</th></tr>${r.rows.map((x,i)=>row(x,i+1,r.global?x.me:x.name===store.nick)).join('')}${mine}</table>`:`<p>No scores here yet. Play a run and take first place.</p>`);
 }
 export function askName(done,why=''){
-  show('form',`<div class="over"><form class="card" id="nf"><h2>Pick a nickname</h2><p style="margin:12px 0">It is yours alone and appears next to your scores worldwide. Don't use your real name.</p><input type="text" id="nm" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" aria-label="Nickname" value="${esc(store.nick)}"><p class="hint" id="ne" role="alert">${esc(why)}</p><div class="row" style="margin-top:8px"><button class="btn sun" type="submit">Save nickname</button><button class="btn" type="button" data-a="skip">Not now</button></div></form></div>`,{skip:()=>{store.asked=(store.stats.runs||0)+4;save();done(false)}});
+  show('form',`<div class="over"><form class="card" id="nf"><h2>Pick a nickname</h2><p style="margin:12px 0">It is yours alone and appears next to your scores worldwide. Don't use your real name.</p><input type="text" id="nm" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" aria-label="Nickname" value="${esc(store.nick)}"><p class="hint" id="ne" role="alert">${esc(why)}</p><div class="row" style="margin-top:8px"><button class="btn sun" type="submit">Save nickname</button><button class="btn" type="button" data-a="skip">Not now</button></div>${A.signedIn()?'':'<p class="hint"><button type="button" class="lnk" data-a="gin">Already have one? Sign in with Google</button></p>'}</form></div>`,{gin:()=>profile(G,'account'),skip:()=>{store.asked=(store.stats.runs||0)+4;save();done(false)}});
   const f=$('#nm');f.focus();$('#nf').onsubmit=async e=>{e.preventDefault();const r=checkName(f.value);if(!r.ok){$('#ne').textContent=r.why;return}const b=$('#nf [type=submit]');b.disabled=true;try{await setName(r.name);sfx('unlock');done(true)}catch(x){if($('#ne'))$('#ne').textContent=x.message;b.disabled=false}};
 }
 // ---------- settings ----------
@@ -166,7 +181,7 @@ function settings(go,backTo){
    <h3>Touch</h3><div class="set"><span>Steering<small>${s.drag?'The dot copies your finger movement':'Put a thumb anywhere and push. Hold to keep moving'}</small></span><div class="row two2"><button class="chip" data-a="steer:0" aria-pressed="${!s.drag}">Joystick</button><button class="chip" data-a="steer:1" aria-pressed="${s.drag}">Drag</button></div></div>
    ${s.drag?r('sens','Drag sensitivity','How far the dot moves for each finger movement',.8,2.4,.1):r('joy','Joystick size','',40,100,2)+r('jsens','Joystick sensitivity','Higher reaches full speed sooner',.6,2,.1)+r('dead','Dead zone','How far to push before the dot moves',.04,.35,.01)}${c('lefty','Left-handed layout','Puts the dash button on the left')}${c('haptics','Vibration','On phones that support it')}
    <h3>Mouse and gamepad</h3>${c('mouse','Mouse control','The dot follows your cursor. Left button dashes, right button focuses')}<p class="hint">Gamepads work as soon as you press a button: stick or D-pad to move, A to dash, left trigger to focus, Start to pause.</p>
-   <h3>Keyboard</h3><div class="keys">${Object.keys(KN).map(k=>`<button data-a="key:${k}"><span>${KN[k]}</span><kbd>${kl(s.keys[k])}</kbd></button>`).join('')}</div><p class="hint">Arrow keys and X always work too.</p>
+   <h3>Keyboard</h3><div class="keys">${Object.keys(KN).map(k=>`<button data-a="key:${k}"><span>${KN[k]}</span><kbd>${esc(kl(s.keys[k]))}</kbd></button>`).join('')}</div><p class="hint">Arrow keys and X always work too.</p>
    <h3>Picture</h3>${r('shake','Screen shake','All the way left turns it off',0,1,.1)}${c('reduced','Reduced motion','Fewer particles, no trails, flashes or beat pulses')}${c('colorblind','Colorblind mode','Orange hazards and blue safe areas in every world')}
    <h3>Progress</h3><div class="row"><button class="btn" data-a="tut">Replay tutorial</button><button class="btn" data-a="wipe">Erase all progress</button></div>`,
    {back:backTo||(()=>go.home()),tut:()=>go.tutorial(),steer:v=>{s.drag=v==='1';save();settings(go,backTo)},wipe:()=>{const b=ui.querySelector('[data-a=wipe]');if(b.dataset.sure){reset();G.theme();toast('Progress erased. Your nickname is still yours.');go.home()}else{b.dataset.sure=1;b.textContent='Tap again to erase everything'}},

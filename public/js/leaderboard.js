@@ -2,14 +2,15 @@ import {API_BASE} from './config.js';
 import {store,save} from './store.js';
 import {weekNo} from './period.js';
 const base=API_BASE;let online=true,retry=0;
-async function call(p,body){
+export async function call(p,body){
   if(!online&&Date.now()<retry)throw new Error('offline');const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);
   try{const r=await fetch(base+p,body?{method:'POST',body:JSON.stringify(body),signal:c.signal}:{signal:c.signal}),j=await r.json();online=true;if(!r.ok)throw Object.assign(new Error(j.error||'Something went wrong'),{status:r.status});return j}
   catch(e){if(!e.status){online=false;retry=Date.now()+20000;throw new Error('Could not reach the server. Check your connection and try again.')}throw e}finally{clearTimeout(t)}
 }
 const FIX={daily:1,event:1},dOf=(m,d)=>FIX[m]?'standard':d,id=()=>store.acct?store.acct.id:'';
 export const homeInfo=()=>call('/api/home?id='+id());
-export async function setName(name){let r;try{r=await call('/api/name',{name,auth:store.acct||undefined})}catch(e){if(e.status!==403||!store.acct)throw e;store.acct=null;r=await call('/api/name',{name})}store.nick=r.name;if(r.auth)store.acct=r.auth;save();return r.name}
+const session=()=>{try{const g=JSON.parse(localStorage.getItem('echoskim.google'));return g&&g.s?{s:g.s}:null}catch(e){return null}};
+export async function setName(name){let r;try{r=await call('/api/name',{name,auth:store.acct||session()||undefined})}catch(e){if(e.status!==403||!store.acct||store.acct.s)throw e;store.acct=null;r=await call('/api/name',{name})}store.nick=r.name;if(r.auth)store.acct=r.auth;save();return r.name}
 export async function startRun(mode,diff){if(mode==='training')return null;try{return(await call('/api/start',{mode,diff:dOf(mode,diff)})).ticket}catch(e){return null}}
 const key=(m,d,day)=>m==='daily'?`daily:${day}`:m==='event'?'event:'+weekNo():`${m}:${d}`;
 export function saveLocal(run,mode,diff,day){
