@@ -1,1 +1,30 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found | ECHOSKIM</title><link rel="stylesheet" href="/dodge-game/css/style.css"></head><body class="page"><main><h1>Nothing here to dodge</h1><p>This page does not exist.</p><a class="btn sun" href="/dodge-game/">Play ECHOSKIM</a></main></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ECHOSKIM has moved</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://echoskim.pages.dev/">
+<noscript><meta http-equiv="refresh" content="0;url=https://echoskim.pages.dev/"></noscript>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#120e33;color:#f3efff;font:500 18px/1.5 system-ui,sans-serif;text-align:center;padding:24px;box-sizing:border-box}a{color:#ffe14d}</style>
+</head>
+<body><p>ECHOSKIM lives at a new address now.<br><a id="a" href="https://echoskim.pages.dev/">Continue to echoskim.pages.dev</a></p>
+<script>
+// Sends players to the new address together with the progress saved in this browser.
+(async function(){
+  var to='https://echoskim.pages.dev/',page=location.pathname.split('/').pop();
+  if(page==='how-to-play.html'||page==='privacy.html')return location.replace(to+page);
+  try{
+    var K='echoskim.v1',j=JSON.parse(localStorage.getItem(K));
+    if(j&&j.v===1){
+      if(!j.lid){j.lid=Array.from(crypto.getRandomValues(new Uint8Array(12)),function(x){return x.toString(16).padStart(2,'0')}).join('');localStorage.setItem(K,JSON.stringify(j))}
+      var bytes=new TextEncoder().encode(JSON.stringify(j)),kind='r';
+      if(window.CompressionStream)try{bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());kind='d'}catch(e){}
+      var s='';for(var i=0;i<bytes.length;i++)s+=String.fromCharCode(bytes[i]);
+      to+='#move='+kind+'.'+btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    }
+  }catch(e){}
+  document.getElementById('a').href=to;location.replace(to);
+})();
+</script></body></html>
