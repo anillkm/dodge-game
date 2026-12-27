@@ -86,6 +86,7 @@ function loop(now){
   else if(phase==='menu'&&UI.screen()==='home'||phase==='results'){if(phase==='menu')g.update(dt,botInput(g));else g.fx(dt)}
   if(phase!=='menu'||UI.screen()==='home')render(now/1000);UI.tickUI(now/1000);
   // drop resolution when a device cannot keep up
+  if(frames%20===0&&(phase==='play'||phase==='menu'))place();
   frames++;if(phase==='play'&&raw<.2){slow+=raw>.021?1:0}if(frames>=120){if(phase==='play'&&slow>55&&q>.62){q=Math.max(.6,q-.2);size()}frames=slow=0}
 }
 // ---------- wiring ----------
@@ -93,7 +94,7 @@ setPlaying(()=>phase==='play'&&!!g&&g.state!=='upgrade'&&g.state!=='over');setPl
 on('pause',()=>{if(phase==='play'&&g.state!=='upgrade')pause();else if(phase==='pause')UI.screen()==='pause'?go.resume():UI.pause(g,go);else UI.back(go)});
 on('restart',()=>{if(phase==='results'&&UI.screen()==='results'||phase==='play'&&!tut&&g.state!=='upgrade')go.restart()});
 on('blur',()=>{if(phase==='play'&&g.state==='play')pause()});
-on('key',e=>{initAudio();if(UI.screen()==='upgrade')UI.upgrade.key(e);if((e.code==='Enter'||e.code==='Space')&&(document.activeElement===document.body||!document.activeElement)){if(UI.screen()==='home')go.play();else if(UI.screen()==='results')go.restart()}});
+on('key',e=>{initAudio();if(UI.screen()==='upgrade')UI.upgrade.key(e);if((e.code==='Enter'||e.code==='Space')&&(document.activeElement===document.body||!document.activeElement)){if(UI.screen()==='home')go.play();else if(UI.screen()==='results'&&e.code==='Enter')go.restart()}});
 $('#b-pause').onclick=pause;document.addEventListener('visibilitychange',()=>{suspendAudio(document.hidden);if(document.hidden)pause();last=performance.now()});
 if(matchMedia('(pointer:coarse)').matches)document.documentElement.classList.add('touch');
 size();go.home();document.fonts&&document.fonts.ready.then(()=>place());last=performance.now();requestAnimationFrame(loop);
