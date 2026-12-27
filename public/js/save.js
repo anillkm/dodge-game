@@ -14,7 +14,7 @@ export function clean(j,def){
   for(const k of['daily','weekly']){const m=O(O(j.missions)[k]);if(id(m.key))o.missions[k]={key:m.key,prog:map(m.prog),done:map(m.done)}}
   o.world=Math.floor(N(j.world,4));o.tut=!!j.tut;o.title=id(j.title);o.fav=map(j.fav);o.fits=[0,1,2,3].map(i=>Array.isArray(j.fits)&&j.fits[i]?eqOf(j.fits[i],d.eq):null);
   const s=O(j.season);o.season={n:Number.isFinite(s.n)?s.n:-1,xp:N(s.xp)};o.chap=map(j.chap);o.mast=map(j.mast);const q=O(j.rest);o.rest={day:/^\d{4}-\d\d-\d\d$/.test(q.day)?q.day:'',n:q.n===undefined?3:N(q.n,9)};
-  o.ev=map(j.ev);o.lg=map(j.lg);o.reported=S(j.reported,80);if(j.asked!==undefined)o.asked=N(j.asked);o.mode=id(j.mode,d.mode);o.diff=id(j.diff,d.diff);o.ghost=id(j.ghost,d.ghost);
+  o.ev=map(j.ev);o.lg=map(j.lg);o.reported=S(j.reported,80);if(j.asked!==undefined)o.asked=N(j.asked);o.mode=id(j.mode,d.mode);o.diff=id(j.diff,d.diff);o.ghost=['world','mine','off'].includes(j.ghost)?j.ghost:d.ghost;
   const c=O(j.set);for(const k in d.set)if(k==='keys')for(const n in d.set.keys){const v=O(c.keys)[n];if(typeof v==='string'&&/^[A-Za-z0-9]{1,24}$/.test(v))o.set.keys[n]=v}else if(typeof c[k]===typeof d.set[k]&&(typeof c[k]!=='number'||Number.isFinite(c[k])))o.set[k]=typeof c[k]==='string'?S(c[k],12):c[k];
   o.lid=id(j.lid)||newId();o.lids=[...new Set([o.lid,...(Array.isArray(j.lids)?j.lids:[]).filter(x=>id(x))])].slice(0,60);o.moved=(Array.isArray(j.moved)?j.moved:[]).filter(x=>id(x)).slice(0,60);o.mt=N(j.mt,1e14);o.v=1;return o;
 }

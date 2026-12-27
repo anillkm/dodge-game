@@ -1,5 +1,5 @@
 name: Retire the old address
-on: { workflow_dispatch: {} }
+on: { workflow_dispatch: { inputs: { step: { type: choice, options: [clean-tests, delete-worker], required: true } } } }
 permissions: { contents: read }
 jobs:
   retire:
@@ -11,4 +11,10 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm install --prefix "$RUNNER_TEMP/wr" wrangler@4 --no-audit --no-fund
-      - run: cd "$RUNNER_TEMP" && ./wr/node_modules/.bin/wrangler delete --name echoskim --force > out.txt 2>&1 && echo done || { grep -o "code. [0-9]*" out.txt; exit 1; }
+      - if: inputs.step == 'delete-worker'
+        run: cd "$RUNNER_TEMP" && ./wr/node_modules/.bin/wrangler delete --name echoskim --force > out.txt 2>&1 && echo done || { grep -o "code. [0-9]*" out.txt; exit 1; }
+      - if: inputs.step == 'clean-tests'
+        run: |
+          cd "$RUNNER_TEMP"; q() { ./wr/node_modules/.bin/wrangler d1 execute echoskim-scores --remote --yes --json --command "$1"; }
+          q "DELETE FROM duel_runs WHERE duel='KTW8D2QZvY'; DELETE FROM duels WHERE id='KTW8D2QZvY'; DELETE FROM ends WHERE world='driftline' AND wave=1 AND secs<=n*9 AND ((mode='endless' AND diff='hairline') OR mode='daily')" > /dev/null
+          q "SELECT (SELECT COUNT(*) FROM players WHERE name LIKE 'SkimTest%') AS test_players,(SELECT COUNT(*) FROM players) AS players,(SELECT COUNT(*) FROM best) AS scores,(SELECT COUNT(*) FROM champ) AS messages,(SELECT COUNT(*) FROM duels) AS duels,(SELECT COUNT(*) FROM ends) AS counters,(SELECT COUNT(*) FROM users) AS accounts,(SELECT COUNT(*) FROM ghosts) AS ghosts,(SELECT COUNT(*) FROM lg) AS league" | grep -A12 results
