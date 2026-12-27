@@ -1,6 +1,7 @@
 // Runs before the game: brings progress over from the old address, once per old save.
 import {KEY,DEF,priceOf} from './defaults.js';
 import {clean,merge,isFresh} from './save.js';
+if(/\.github\.io$/.test(location.hostname)){location.replace('https://echoskim.pages.dev/');await new Promise(()=>{})}
 const m=location.hash.match(/^#move=([dr])\.([\w-]+)$/);
 if(m){
   history.replaceState(null,'',location.pathname+location.search);
