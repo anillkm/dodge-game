@@ -16,7 +16,7 @@ import {startRun,submit,saveLocal,setName} from './leaderboard.js';
 import * as X from './social.js';
 import {adBreak} from './ads.js';
 import * as UI from './ui.js';
-import {T,fmt,setLang} from './lang.js';
+import {T,fmt,fmtNow,setLang} from './lang.js';
 import {sync,signedIn} from './account.js';
 const {$}=UI,cv=$('#cv'),c=cv.getContext('2d',{alpha:false});
 let g=null,phase='menu',W=0,H=0,dpr=1,q=1,view={x:0,y:0,k:1},last=0,ticket=null,opts=null,tut=null,slow=0,frames=0,beat=false,hudc={};
@@ -67,14 +67,14 @@ function next(){tut.i++;const s=TS[tut.i];if(!s){const th=tut.then;store.tut=tru
 // ---------- HUD ----------
 const set=(k,v,f)=>{if(hudc[k]!==v){hudc[k]=v;f(v)}};
 function hud(){
-  const tr=g.mode==='training';set('sc',tr?(tut?'Tutorial':'Practice'):fmt(g.score),v=>$('#h-score').textContent=v);
+  const tr=g.mode==='training';set('sc',tr?T(tut?'Tutorial':'Practice'):fmtNow(g.score),v=>$('#h-score').textContent=v);
   const du=opts.duel,pbk=bestKey(opts.mode,opts.diff,opts.day),pb=du?du.target:store.best[pbk]||0;
   set('pb',tr||!pb?-1:Math.min(100,Math.floor(g.score/pb*200)/2),v=>{const e=$('#h-best');e.hidden=v<0;e.style.setProperty('--p',v+'%');e.lastElementChild.textContent=du?(v>=100?'Ahead':'Score to beat: '+fmt(pb)):v>=100?'New best':'Best '+fmt(pb)});
   if(pb&&!beat&&g.score>pb&&!tr){beat=true;du?hooks.banner('You are ahead','Now make it count',1.6):hooks.banner('New best','Everything from here is extra',1.6);sfx('record')}
   set('mu',g.mult.toFixed(1),v=>$('#h-mult b').textContent='x'+v);
   set('wv',tr?'t':g.mode==='rush'?'r'+Math.max(0,Math.ceil(60-g.waveT)):'w'+g.wave,v=>$('#h-wave').innerHTML=tr?'':g.mode==='rush'?v.slice(1)+' s<small>remaining</small>':`${g.mode==='bossrush'?'Boss':'Wave'} ${g.wave}<small>${g.world.name}</small>`);
   set('hp',tr||g.mode==='rush'?'':g.hp+'/'+g.s.maxHp,v=>{const e=$('#h-hp');e.setAttribute('aria-label',v?v+' hearts':'');e.innerHTML=v?Array.from({length:g.s.maxHp},(_,i)=>`<i class="${i<g.hp?'':'off'}"></i>`).join(''):''});
-  set('up',g.run.upgrades,()=>$('#h-ups').innerHTML=UPGRADES.filter(u=>g.up[u.id]).map(u=>`<span style="--t:${UI.TAGCOL[u.tag]}">${u.name}${g.up[u.id]>1?' '+g.up[u.id]:''}</span>`).join(''));
+  set('up',g.run.upgrades,()=>$('#h-ups').innerHTML=UPGRADES.filter(u=>g.up[u.id]).map(u=>`<span style="--t:${UI.TAGCOL[u.tag]}"><em>${u.name}</em>${g.up[u.id]>1?' '+g.up[u.id]:''}</span>`).join(''));
   set('pd',g.run.dashes>1||g.t>14,v=>$('#pad').classList.toggle('off',v));const d=g.dashes>0&&!g.has('nodash');set('da',d?100:Math.round(g.dashCd/g.s.dashCd*50)*2,v=>{const e=$('#b-dash');e.classList.toggle('on',d);e.style.setProperty('--c',v+'%')});set('dn',g.s.charges>1?g.dashes:0,v=>$('#b-dash span').textContent=v?'Dash '+v:'Dash');
   const b=g.boss;set('bo',b?b.d.name:'',v=>{const e=$('#boss');e.hidden=!v;if(v)e.firstElementChild.textContent=v});if(b)set('bh',Math.max(0,Math.round(b.hp/b.max*200)/2),v=>$('#boss i').style.width=v+'%');
   const E=$('#event');set('ek',g.inc?'inc':g.ev.map(e=>e.id).join(),v=>{E.hidden=!v||v==='inc';if(!E.hidden)E.innerHTML=g.ev.map(e=>`<div><b>${CH[e.id].name}</b> <span class="num"></span><i></i></div>`).join('')});
