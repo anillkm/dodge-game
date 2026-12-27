@@ -3,7 +3,7 @@
 import fs from 'node:fs';import path from 'node:path';import{execFileSync}from'node:child_process';import{createHash}from'node:crypto';
 const[out,esb]=process.argv.slice(2),src='public';fs.rmSync(out,{recursive:true,force:true});fs.cpSync(src,out,{recursive:true});
 const h=createHash('sha256');for(const d of['js','css'])for(const f of fs.readdirSync(path.join(src,d)).sort())h.update(fs.readFileSync(path.join(src,d,f)));const id=h.digest('hex').slice(0,10),dir=path.join(out,'a',id);fs.mkdirSync(dir,{recursive:true});
-for(const[i,o]of[['boot','game'],['numbers','numbers'],['start','start']])execFileSync(esb,[`${src}/js/${i}.js`,'--bundle','--format=iife','--target=safari14,chrome87,firefox85','--minify',`--outfile=${dir}/${o}.js`,'--log-level=warning'],{stdio:'inherit'});
+for(const[i,o]of[['boot','game'],['numbers','numbers'],['start','start']])execFileSync(esb,[`${src}/js/${i}.js`,'--bundle','--format=iife','--target=safari14,chrome87,firefox85','--supported:destructuring=true','--minify',`--outfile=${dir}/${o}.js`,'--log-level=warning'],{stdio:'inherit'});
 execFileSync(esb,[`${src}/css/style.css`,'--target=safari14,chrome87','--minify',`--outfile=${dir}/style.css`,'--bundle','--external:/fonts/*','--log-level=error'],{stdio:'inherit'});
 fs.rmSync(path.join(out,'js'),{recursive:true});fs.rmSync(path.join(out,'css'),{recursive:true});
 const pages=['index','404','how-to-play','privacy','numbers','tr/how-to-play','tr/privacy'];
