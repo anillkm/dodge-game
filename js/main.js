@@ -105,4 +105,4 @@ on('key',(e,code)=>{if(UI.screen()==='upgrade')UI.upgrade.key(code);if((code==='
 $('#b-pause').onclick=pause;UI.setGo(go);document.addEventListener('visibilitychange',()=>{suspendAudio(document.hidden);if(document.hidden)pause();last=performance.now()});
 if(matchMedia('(pointer:coarse)').matches)document.documentElement.classList.add('touch');
 theme();layout();size();go.home();if(store.nick&&!store.acct)setName(store.nick).catch(()=>{});document.fonts&&document.fonts.ready.then(()=>place());last=performance.now();requestAnimationFrame(loop);
-if(/[?&]test\b/.test(location.search))window.__t={get g(){return g},get phase(){return phase},get view(){return view},go,UI,store,begin,bot:()=>botInput(g),input};
+if(location.hostname==='localhost'&&/[?&]test\b/.test(location.search))window.__t={get g(){return g},get phase(){return phase},get view(){return view},go,UI,store,begin,bot:()=>botInput(g),input};

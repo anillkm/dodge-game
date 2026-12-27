@@ -1,6 +1,7 @@
 """Drives the real page with real keys, touches and clicks. Usage: PORT=8080 node tests/serve.mjs & python3 tests/browser.py [shots folder]"""
-import asyncio,sys,os
+import asyncio,sys,time
 from playwright.async_api import async_playwright
+NICK='T'+str(int(time.time()))[-8:]
 URL='http://localhost:8080/index.html?test';OUT=sys.argv[1] if len(sys.argv)>1 else None;bad=[]
 def ok(name,cond,info=''):
     print(('ok   ' if cond else 'FAIL ')+name,info if not cond else '');cond or bad.append(name)
@@ -31,7 +32,7 @@ async def main():
         # ---- every challenge starts, draws and ends ----
         ids=await p.evaluate("import('/js/challenges.js').then(m=>m.CH_IDS)");ok('at least 15 challenges',len(ids)>=15,len(ids))
         for i in ids:
-            await begin(p);await p.evaluate(f"()=>{{const g=__t.g;g.wave=6;g.plan=[];g.hp=g.s.maxHp=9;g.inc={{ids:['{i}'],t:.05}};window.__n=setInterval(()=>{{if(__t.phase==='play')for(let k=0;k<2;k++)__t.g.update(1/60,__t.bot())}},8)}}");await p.wait_for_timeout(1300);await shot(p,'ch_'+i);has=await p.evaluate(f"__t.g.has('{i}')")
+            await begin(p);await p.evaluate(f"()=>{{const g=__t.g;g.wave=6;g.plan=[];g.hp=g.s.maxHp=9;g.inc={{ids:['{i}'],t:.05}};window.__n=setInterval(()=>{{if(__t.phase==='play')for(let k=0;k<2;k++)__t.g.update(1/60,__t.bot())}},8)}}");await p.wait_for_timeout(450 if i=='zone' else 1300);await shot(p,'ch_'+i);has=await p.evaluate(f"__t.g.has('{i}')")
             for _ in range(60):
                 await p.wait_for_timeout(100)
                 if not await p.evaluate(f"__t.g.has('{i}')"):break
@@ -46,10 +47,10 @@ async def main():
         for th in['paper','arcade','blueprint','sakura','abyssal','solar','toxic','candy','haunt','aurora']:
             await p.evaluate(f"()=>{{const s=__t.store;s.eq={{...s.eq,theme:'{th}'}};__t.go.theme()}}");await begin(p,'bossrush');await p.evaluate("()=>{const g=__t.g;g.hp=g.s.maxHp=9;g.mult=5;for(let i=0;i<430;i++)g.update(1/60,__t.bot())}");await p.wait_for_timeout(200);await shot(p,'t_'+th)
         # ---- nickname, ranking, champion ----
-        await p.evaluate("()=>{const s=__t.store;s.eq={...s.eq,theme:'worlds'};__t.go.theme();__t.go.home()}");await p.click('[data-a="open:profile"]');await p.click('[data-a=nick]');await p.fill('#nm','sh1t');await p.keyboard.press('Enter');ok('bad nickname refused','different' in await p.inner_text('#ne'));await p.fill('#nm','Tester');await p.keyboard.press('Enter');await p.wait_for_timeout(500);ok('nickname saved',await p.evaluate("!!__t.store.acct&&__t.store.nick")=='Tester')
-        await begin(p,'endless','hairline');await p.wait_for_timeout(4300);await p.evaluate("()=>{const g=__t.g;g.score=900;g.finish(false)}");await p.wait_for_timeout(1200);t=await p.inner_text('#rk2');ok('world rank after a run','1st today' in t,t);await shot(p,'d_results');await p.click('#rk2 [data-a=write]');await p.fill('#nm','see www.evil.com');await p.keyboard.press('Enter');ok('link refused','not allowed' in await p.inner_text('#ne'));await p.fill('#nm','Hello from the top. Come and get me!');await p.keyboard.press('Enter');await p.wait_for_timeout(700);t=await p.inner_text('#champ');ok('champion message on the menu',"Today's top score (Tester): Hello from the top. Come and get me!" in t.replace('\n',' '),t);await shot(p,'d_champ')
+        await p.evaluate("()=>{const s=__t.store;s.eq={...s.eq,theme:'worlds'};__t.go.theme();__t.go.home()}");await p.click('[data-a="open:profile"]');await p.click('[data-a=nick]');await p.fill('#nm','sh1t');await p.keyboard.press('Enter');ok('bad nickname refused','different' in await p.inner_text('#ne'));await p.fill('#nm',NICK);await p.keyboard.press('Enter');await p.wait_for_timeout(500);ok('nickname saved',await p.evaluate("!!__t.store.acct&&__t.store.nick")==NICK)
+        await begin(p,'endless','hairline');await p.wait_for_timeout(4300);await p.evaluate("()=>{const g=__t.g;g.score=900;g.finish(false)}");await p.wait_for_timeout(1200);t=await p.inner_text('#rk2');ok('world rank after a run','1st today' in t,t);await shot(p,'d_results');await p.click('#rk2 [data-a=write]');await p.fill('#nm','see www.evil.com');await p.keyboard.press('Enter');ok('link refused','not allowed' in await p.inner_text('#ne'));await p.fill('#nm','Hello from the top. Come and get me!');await p.keyboard.press('Enter');await p.wait_for_timeout(700);t=await p.inner_text('#champ');ok('champion message on the menu',"Today's top score ("+NICK+"): Hello from the top. Come and get me!" in t.replace('\n',' '),t);await shot(p,'d_champ')
         o=await page(b,390,780,True);await o.wait_for_timeout(500);ok('another player sees it','Hello from the top' in await o.inner_text('#champ'));await shot(o,'m_champ');await o.click('[data-a=report]');await o.wait_for_timeout(300);ok('report works','Reported' in await o.inner_text('#champ'))
-        await p.click('[data-a="open:ranks"]');await p.click('[data-a="m:endless"]');await p.click('[data-a="d:hairline"]');await p.wait_for_timeout(500);ok('ranking lists the player','Tester' in await p.inner_text('#rk'));await shot(p,'d_ranks2')
+        await p.click('[data-a="open:ranks"]');await p.click('[data-a="m:endless"]');await p.click('[data-a="d:hairline"]');await p.wait_for_timeout(500);ok('ranking lists the player',NICK in await p.inner_text('#rk'));await shot(p,'d_ranks2')
         # ---- finish a run in each mode through the real flow ----
         for m in['adventure','rush','bossrush','daily','event','training']:
             await begin(p,m);await p.wait_for_timeout(300);await p.evaluate("()=>{const g=__t.g;g.hp=1;g.s.maxHp=1;g.phoenix=false;g.inv=0;g.dashT=0;if(g.mode==='rush'||g.mode==='training')g.finish(true);else g.hit({kind:'bullet'})}");await p.wait_for_timeout(1900);ok('results after '+m,await p.evaluate('__t.UI.screen()')=='results')
