@@ -16,7 +16,7 @@ function flood(g,secs,edge){ // 4-neighbour spread every C/speed seconds
   }return{t:secs,min};
 }
 const mk=(d,seed,mode='training')=>{const g=new Game({mode,diff:DIFFS[d],seed,headless:true});return g};
-{const g=mk(1,1);g.tut='noecho';g.add(new Wall({side:0,warn:.2,v:200,gaps:[]}));if(flood(g,8).min)throw Error('control: a wall without a gap should be unescapable')}
+{const g=mk(1,1);g.tut='noecho';g.hazards.push(new Wall({side:0,warn:.2,v:200,gaps:[]}));if(flood(g,8).min)throw Error('control: a wall without a gap should be unescapable')}
 const res={};const part=process.argv[2]||'all';
 if(part==='all'||part==='patterns'){for(const[tab,o]of[['main',P],['light',LIGHT]])for(const n in o)for(const d of[1,2,3,4]){let f=0,T=3,ks=[0,3,6];for(const k of ks)for(let s=0;s<2;s++){const g=mk(d,s*31+7);g.tut='noecho';let c=o[n](g,makeRng(s*97+13),k),w=0;const u=g.update.bind(g);g.update=(dt,i)=>{w-=dt;let z=0;while(c&&w<=0&&z++<9){const q=c.next();if(q.done)c=null;else w+=q.value}u(dt,i)};const r=flood(g,12);if(!r.min)f++}
   (res[n]??=[])[d]=f+'/'+T*2;if(f)bad++}
