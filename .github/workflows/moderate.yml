@@ -6,7 +6,7 @@ on:
         description: What to do
         type: choice
         required: true
-        options: [health, show, remove-message, restore-message, ban-player, unban-player, delete-player]
+        options: [health, balance, show, remove-message, restore-message, ban-player, unban-player, delete-player]
       player:
         description: Nickname, only for ban, unban and delete
         required: false
