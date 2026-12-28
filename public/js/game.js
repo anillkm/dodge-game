@@ -7,9 +7,9 @@ import {P,LIGHT,HARD,MAIN,DRILLS} from './patterns.js';
 import {TUNE,WORLDS,DIFFS,UPGRADES,SETS,TAGS,baseStats} from './content.js';
 import {Boss,BOSS_IDS,bossInfo} from './bosses.js';
 import {makeRng} from './rng.js';
-import {TAU,rgba,glow,style} from './draw.js';
+import {edge,guarded,TAU,rgba,glow,style} from './draw.js';
 import {T} from './lang.js';
-import {find,drawSkin,aura,skinCopy,skinMantle} from './cosmetics.js';
+import {find,drawSkin,aura,skinCopy,skinMantle,drawTrail,drawBurst} from './cosmetics.js';
 const STEP=1/120,cl=(v,a,b)=>v<a?a:v>b?b:v,HN=960;
 const nop=()=>{};
 const NOQ={rain:1,spiral:1,sweep:1}; // these depend on exact spacing, so they ignore the beat grid
@@ -58,7 +58,7 @@ export class Game{
   sfx(n,a){if(!this.head&&this.hooks.sfx)this.hooks.sfx(n,a)}
   shake(n){this.shk=Math.max(this.shk,n)}
   hitStop(t){this.stop=Math.max(this.stop,t)}
-  burst(x,y,col,n,v=170){if(this.head||this.set.reduced)return;n=Math.min(n,260-this.parts.length);for(let i=0;i<n;i++){const a=Math.random()*TAU,q=v*(.3+Math.random());this.parts.push({x,y,vx:Math.cos(a)*q,vy:Math.sin(a)*q,t:0,l:.35+Math.random()*.4,c:col,r:1.5+Math.random()*2.5})}}
+  burst(x,y,col,n,v=170){if(this.head||!style.fx)return;n=Math.min(style.fx>1?n:Math.ceil(n*.4),260-this.parts.length);for(let i=0;i<n;i++){const a=Math.random()*TAU,q=v*(.3+Math.random());this.parts.push({x,y,vx:Math.cos(a)*q,vy:Math.sin(a)*q,t:0,l:.35+Math.random()*.4,c:col,r:1.5+Math.random()*2.5})}}
   pop(text,x,y,c,s=15){if(this.head)return;if(this.pops.length>9)this.pops.shift();this.pops.push({text,x,y,c,s,t:0})}
   banner(a,b,t=1.7){this.hooks.banner&&this.hooks.banner(a,b,t)}
   past(d){const i=this.hi-1-Math.min(HN-2,Math.round(d/STEP));const k=((i%HN)+HN)%HN;return[this.hist[k*2],this.hist[k*2+1]]}
@@ -259,29 +259,34 @@ export class Game{
   }
   draw(c){
     this.drawGhost(c);const p=this.player,pal=this.pal,cos=this.cos,R={...this.react,under:true,enter:style.calm?0:Math.max(0,1-this.t/1.5)},skin=x=>skinCopy(x,cos.skin,cos.color,this.t,R);
-    if(this.state!=='over'&&!this.o.headless)skinMantle(c,cos.skin,p.x,p.y,cos.color,this.t,Math.atan2(p.fy,p.fx),R);
     if(this.inset>1){const i=this.inset;c.fillStyle=rgba(pal.hz,.16);c.beginPath();c.rect(-10,-10,S+20,S+20);c.rect(i,S-i,S-2*i,2*i-S);c.fill('evenodd');c.strokeStyle=pal.accent;c.lineWidth=4;c.strokeRect(i,i,S-2*i,S-2*i)}
     for(const e of this.ev)CH[e.id].draw&&CH[e.id].draw(c,this,e);if(this.perm.has('wind'))CH.wind.draw(c,this,{dir:Math.floor(this.t/6)*2.4});
     if(this.well){const w=this.well;for(let i=0;i<4;i++){c.strokeStyle=rgba(pal.accent,.16);c.lineWidth=2;const q=1-((this.t*.35+i/4)%1);c.beginPath();c.arc(w.x,w.y,20+210*q,0,TAU);c.stroke()}glow(c,w.x,w.y,70,pal.accent,.5)}
+    // Everything the player wears goes under every hazard and warning, in colours that cannot pass for danger.
+    const alive=this.state!=='dying'&&this.state!=='over',ang=Math.atan2(p.fy,p.fx),body=()=>{
+      if(this.inv>0&&this.t%.16<.08&&this.dashT<=0)c.globalAlpha=.35;drawSkin(c,cos.skin,p.x,p.y,cos.color,this.t,ang,(this.dashT>0?.8:1)*(this.has('big')?1.5:1)*(1+.07*R.beat+.12*R.graze),R);c.globalAlpha=1};
+    guarded(c,pal.hz,()=>{
+      if(this.state!=='over'&&!this.o.headless)skinMantle(c,cos.skin,p.x,p.y,cos.color,this.t,ang,R);
+      if(alive){const n=Math.min(this.hi,46);drawTrail(c,cos.trail,q=>q*46>n?null:this.past(q*46/120),cos.color,this.t,skin,R);if(cos.aura)aura(c,p.x,p.y,cos.aura,cos.color,this.t,R);body()}
+      else if(this.dieT<1.1){c.save();c.translate(p.x,p.y);drawBurst(c,cos.burst,Math.min(1,this.dieT/1.1),cos.color);c.restore();c.globalAlpha=1}
+    });
     const top=[];for(const h of this.hazards){if(h.kind==='bullet'||h.kind==='missile'||h.kind==='comet')top.push(h);else h.draw(c,this)}
     if(this.boss)this.boss.draw(c,this);for(const h of top)h.draw(c,this);
     for(const r of this.rings){const f=r.t/.45;c.globalAlpha=1-f;c.strokeStyle=pal.accent;c.lineWidth=5*(1-f)+1;c.beginPath();c.arc(r.x,r.y,r.r*Math.sqrt(f),0,TAU);c.stroke()}c.globalAlpha=1;
     if(this.dark>.01){const g=c.createRadialGradient(p.x,p.y,70,p.x,p.y,250);g.addColorStop(0,'rgba(3,2,8,0)');g.addColorStop(1,`rgba(3,2,8,${.84*this.dark})`);c.fillStyle=g;c.fillRect(-60,-60,S+120,S+120);c.globalAlpha=.34*this.dark;for(const h of this.hazards)h.draw(c,this);if(this.boss)this.boss.draw(c,this);c.globalAlpha=1} // hazards stay faintly visible: no invisible hits
-    if(this.ev.length&&veil(c,this)){c.globalAlpha=.38;for(const h of this.hazards)h.draw(c,this);if(this.boss)this.boss.draw(c,this);c.globalAlpha=1}
+    if(this.ev.length&&veil(c,this)){if(alive)guarded(c,pal.hz,body);c.globalAlpha=.38;for(const h of this.hazards)h.draw(c,this);if(this.boss)this.boss.draw(c,this);c.globalAlpha=1}
     this.dark+=((this.has('dark')?1:0)-this.dark)*.06;
     for(const e of this.echoes){ // the ghost and the thread of path between it and you
       c.strokeStyle='#b18cff';c.lineWidth=2;c.setLineDash([3,9]);c.globalAlpha=.4*e.a;c.beginPath();for(let q=0;q<=20;q++){const[x,y]=this.past(e.delay*(1-q/20));q?c.lineTo(x,y):c.moveTo(x,y)}c.stroke();c.setLineDash([]);
-      c.globalAlpha=e.a*(e.live?1:.45);glow(c,e.x,e.y,44,'#b18cff',.9);c.save();c.translate(e.x,e.y);c.strokeStyle='#d9c6ff';c.lineWidth=2.5;c.beginPath();c.arc(0,0,14+Math.sin(this.t*7)*1.5,0,TAU);c.stroke();c.fillStyle=e.live?'#b18cff':'rgba(177,140,255,.3)';c.beginPath();c.arc(0,0,9,0,TAU);c.fill();c.restore();c.globalAlpha=1;
+      c.globalAlpha=e.a*(e.live?1:.45);glow(c,e.x,e.y,44,'#b18cff',.9);c.save();c.translate(e.x,e.y);c.strokeStyle='#d9c6ff';c.lineWidth=2.5;c.beginPath();c.arc(0,0,14+Math.sin(this.t*7)*1.5,0,TAU);edge(c,5);c.fillStyle=e.live?'#b18cff':'rgba(177,140,255,.3)';c.beginPath();c.arc(0,0,9,0,TAU);c.fill();c.restore();c.globalAlpha=1;
     }
     for(const q of this.parts){c.globalAlpha=1-q.t/q.l;c.fillStyle=q.c;c.fillRect(q.x-q.r,q.y-q.r,q.r*2,q.r*2)}c.globalAlpha=1;
-    if(this.state!=='dying'&&this.state!=='over'){
-      const n=Math.min(this.hi,46);c.save();if(!this.set.reduced)find('trail',cos.trail).d(c,q=>q*46>n?null:this.past(q*46/120),cos.color,this.t,skin,R);c.restore();if(cos.aura)aura(c,p.x,p.y,cos.aura,cos.color,this.t,R);
-      if(this.inv>0&&this.t%.16<.08&&this.dashT<=0)c.globalAlpha=.35;
-      drawSkin(c,cos.skin,p.x,p.y,cos.color,this.t,Math.atan2(p.fy,p.fx),(this.dashT>0?.8:1)*(this.has('big')?1.5:1)*(1+.07*R.beat+.12*R.graze),R);c.globalAlpha=1;
+    if(alive){
       if(this.s.bubble&&this.bub<=0){c.strokeStyle=rgba(pal.safe,.8);c.lineWidth=2;c.beginPath();c.arc(p.x,p.y,24,0,TAU);c.stroke()}
       const q=this.dashes>=this.s.charges?1:this.dashCd/this.s.dashCd;if(q<1){c.strokeStyle=rgba('#ffffff',.75);c.lineWidth=2.5;c.beginPath();c.arc(p.x,p.y,20,-Math.PI/2,-Math.PI/2+TAU*q);c.stroke()}
       if(this.focus){c.fillStyle='#fff';c.strokeStyle='#ff2255';c.lineWidth=2.5;c.beginPath();c.arc(p.x,p.y,this.hitR,0,TAU);c.fill();c.stroke();c.strokeStyle=rgba('#ffffff',.25);c.lineWidth=1;c.beginPath();c.arc(p.x,p.y,this.s.graze+this.s.hit,0,TAU);c.stroke()}
-    }else if(this.dieT<1.1){c.save();c.translate(p.x,p.y);find('burst',cos.burst).d(c,Math.min(1,this.dieT/1.1),cos.color);c.restore();c.globalAlpha=1}
+      else{c.fillStyle='#07040f';c.beginPath();c.arc(p.x,p.y,5,0,TAU);c.fill();c.fillStyle='#fff';c.beginPath();c.arc(p.x,p.y,3.4,0,TAU);c.fill()} // the point that must not be touched, the same for every skin
+    }
     c.textAlign='center';for(const q of this.pops){const f=q.t/.8;c.globalAlpha=f<.6?1:1-(f-.6)/.4;c.font=`800 italic ${q.s*(1+.25*Math.max(0,1-q.t*9))}px Display, sans-serif`;c.fillStyle=style.light?'rgba(255,255,255,.85)':'rgba(5,4,12,.75)';const x=cl(q.x,80,S-80),y=Math.max(26,q.y-34*Math.sqrt(f));const tx=T(q.text);c.fillText(tx,x+1.5,y+2);c.fillStyle=style.light&&/^#(fff|ffe14d|c9adff)/.test(q.c)?'#3a1d5c':q.c;c.fillText(tx,x,y)}c.globalAlpha=1;
   }
 }

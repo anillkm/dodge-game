@@ -1,7 +1,7 @@
 // Every hazard answers one question: how far is (x,y) from the lethal part, `a` seconds from now?
 // dist() <= 0 means inside. Infinity means it cannot hurt at that moment. The game, the menu bot and the tests all use it.
 import {TUNE} from './content.js';
-import {TAU,rgba,glow,bulletSprite,neonLine,neonRect,style} from './draw.js';
+import {TAU,rgba,glow,bulletSprite,neonLine,neonRect,style,edge} from './draw.js';
 export const S=800;
 const hyp=Math.hypot,ease=t=>t*t*(3-2*t),cl=(v,a,b)=>v<a?a:v>b?b:v;
 export function rectDist(x,y,rx,ry,rw,rh){
@@ -29,7 +29,7 @@ export class Laser extends Hazard{
       const p=this.t/this.warn,h=this.w/2;
       c.strokeStyle=rgba(col,.1+.16*p);c.lineWidth=this.w;c.lineCap='butt';c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();
       c.strokeStyle=rgba(col,.45+.5*p);c.lineWidth=1.6;
-      for(const s of[-1,1]){const o=h*s*(1-p*.75);c.beginPath();c.moveTo(x1+this.nx*o,y1+this.ny*o);c.lineTo(x2+this.nx*o,y2+this.ny*o);c.stroke()}
+      for(const s of[-1,1]){const o=h*s*(1-p*.75);c.beginPath();c.moveTo(x1+this.nx*o,y1+this.ny*o);c.lineTo(x2+this.nx*o,y2+this.ny*o);edge(c)}
     }else{
       const e=this.t-this.warn,f=e<this.active?1:1-(e-this.active)/.18;
       if(f>0&&!look('laser',c,g,this,g,e<this.active?1:f*.6,x1,y1,x2,y2))neonLine(c,x1,y1,x2,y2,this.w*(e<this.active?1:f*.6),col,f);
@@ -63,9 +63,9 @@ export class Marker extends Hazard{
   update(dt,g){this.t+=dt;if(this.follow)this.dirs=[Math.atan2(g.player.y-this.y,g.player.x-this.x)];if(this.t>this.warn+(this.hold||0))this.dead=true}
   draw(c,g){
     const p=Math.min(1,this.t/this.warn),col=g.pal.hz;glow(c,this.x,this.y,this.r*(1+p*1.6),col,.25+.5*p);
-    c.strokeStyle=rgba(col,.9);c.lineWidth=2;c.beginPath();c.arc(this.x,this.y,this.r*(1.7-.7*p),0,TAU);c.stroke();
+    c.strokeStyle=rgba(col,.9);c.lineWidth=2;c.beginPath();c.arc(this.x,this.y,this.r*(1.7-.7*p),0,TAU);edge(c);
     c.beginPath();c.arc(this.x,this.y,this.r*.62,-Math.PI/2,-Math.PI/2+TAU*p);c.lineWidth=4;c.stroke();
-    if(this.dirs){c.strokeStyle=rgba(col,.2+.35*p);c.lineWidth=2;for(const a of this.dirs){c.beginPath();c.moveTo(this.x+Math.cos(a)*this.r,this.y+Math.sin(a)*this.r);c.lineTo(this.x+Math.cos(a)*(this.r+90+90*p),this.y+Math.sin(a)*(this.r+90+90*p));c.stroke()}}
+    if(this.dirs){c.strokeStyle=rgba(col,.2+.35*p);c.lineWidth=2;for(const a of this.dirs){c.beginPath();c.moveTo(this.x+Math.cos(a)*this.r,this.y+Math.sin(a)*this.r);c.lineTo(this.x+Math.cos(a)*(this.r+90+90*p),this.y+Math.sin(a)*(this.r+90+90*p));edge(c)}}
   }
 }
 export class Shockwave extends Hazard{
@@ -83,13 +83,13 @@ export class Shockwave extends Hazard{
     const col=g.pal.hz,ga=c.globalAlpha;
     if(this.t<this.warn){
       const p=this.t/this.warn;glow(c,this.x,this.y,40+50*p,col,.6*p+.2);c.strokeStyle=rgba(col,.35+.5*p);c.lineWidth=2.5;
-      for(const[s,e]of this.arcs()){for(const q of[34,34+90*p]){c.beginPath();c.arc(this.x,this.y,q,s,e);c.stroke()}}
+      for(const[s,e]of this.arcs()){for(const q of[34,34+90*p]){c.beginPath();c.arc(this.x,this.y,q,s,e);edge(c)}}
       c.fillStyle=rgba(g.pal.safe,.10+.08*Math.sin(this.t*10));
       for(const q of this.gaps){c.beginPath();c.moveTo(this.x,this.y);c.arc(this.x,this.y,420,q.a-q.w/2,q.a+q.w/2);c.closePath();c.fill()}
     }else{
       const R=Math.max(1,this.R());c.lineCap='round';if(look('shockwave',c,g,this,g,R))return;
       for(const[s,e]of this.arcs()){c.beginPath();c.arc(this.x,this.y,R,s,e);
-        c.strokeStyle=col;c.globalAlpha=ga*.14;c.lineWidth=this.th*2.6;c.stroke();c.globalAlpha=ga*.95;c.lineWidth=this.th;c.stroke();c.strokeStyle=style.core;c.lineWidth=this.th*.36;c.stroke()}
+        c.strokeStyle=col;c.globalAlpha=ga*.14;c.lineWidth=this.th*2.6;c.stroke();c.globalAlpha=ga*.8;c.strokeStyle=style.ink;c.lineWidth=this.th+6;c.stroke();c.strokeStyle=col;c.globalAlpha=ga;c.lineWidth=this.th;c.stroke();c.strokeStyle=style.core;c.lineWidth=this.th*.36;c.stroke()}
       c.globalAlpha=ga;
     }
   }
@@ -134,7 +134,7 @@ export class Spinner extends Hazard{
   }
   draw(c,g){
     const col=g.pal.hz,p=Math.min(1,this.t/this.warn),L=this.ext();
-    if(this.t<this.warn){c.strokeStyle=rgba(col,.2+.6*p);c.lineWidth=2;for(let i=0;i<this.arms;i++){const a=this.ang+i*TAU/this.arms;c.beginPath();c.moveTo(this.x,this.y);c.lineTo(this.x+Math.cos(a)*this.len*p,this.y+Math.sin(a)*this.len*p);c.stroke();
+    if(this.t<this.warn){c.strokeStyle=rgba(col,.2+.6*p);c.lineWidth=2;for(let i=0;i<this.arms;i++){const a=this.ang+i*TAU/this.arms;c.beginPath();c.moveTo(this.x,this.y);c.lineTo(this.x+Math.cos(a)*this.len*p,this.y+Math.sin(a)*this.len*p);edge(c);
         c.beginPath();c.arc(this.x,this.y,90+i*0,a,a+.55*Math.sign(this.om)*p,this.om<0);c.stroke()}}
     else if(!look('spinner',c,g,this,g,L))for(let i=0;i<this.arms;i++){const a=this.ang+i*TAU/this.arms;neonLine(c,this.x,this.y,this.x+Math.cos(a)*L,this.y+Math.sin(a)*L,this.w,col)}
     if(!g.pal.look||this.t<this.warn){glow(c,this.x,this.y,this.hub*2.6,col,p);c.fillStyle=g.pal.bg;c.strokeStyle=style.core;c.lineWidth=3;c.beginPath();c.arc(this.x,this.y,this.hub*p,0,TAU);c.fill();c.stroke()}
@@ -153,11 +153,11 @@ export class Homing extends Hazard{
     if(this.t>this.warn+this.life){this.dead=true;g.burst(this.x,this.y,g.pal.hz,14);g.sfx('pop')}
   }
   draw(c,g){
-    const col=g.pal.hz;if(this.t<this.warn){const p=this.t/this.warn;glow(c,this.x,this.y,60*p+20,col,.8);c.strokeStyle=rgba(col,.5);c.lineWidth=2;c.beginPath();c.moveTo(this.x,this.y);c.lineTo(this.x+Math.cos(this.ang)*130*p,this.y+Math.sin(this.ang)*130*p);c.stroke();return}
+    const col=g.pal.hz;if(this.t<this.warn){const p=this.t/this.warn;glow(c,this.x,this.y,60*p+20,col,.8);c.strokeStyle=rgba(col,.5);c.lineWidth=2;c.beginPath();c.moveTo(this.x,this.y);c.lineTo(this.x+Math.cos(this.ang)*130*p,this.y+Math.sin(this.ang)*130*p);edge(c);return}
     const n=this.tr.length;for(let i=0;i<n-2;i+=4){c.globalAlpha=i/n*.5;c.fillStyle=col;c.beginPath();c.arc(this.tr[i],this.tr[i+1],2+5*i/n,0,TAU);c.fill()}c.globalAlpha=1;
     if(look('missile',c,g,this,g))return;const end=this.warn+this.life-this.t,bl=end<1&&Math.sin(end*40)>0;
     glow(c,this.x,this.y,38,col,.9);c.save();c.translate(this.x,this.y);c.rotate(this.ang);c.fillStyle=bl?col:style.core;c.strokeStyle=col;c.lineWidth=3;
-    c.beginPath();c.moveTo(16,0);c.lineTo(-10,10);c.lineTo(-5,0);c.lineTo(-10,-10);c.closePath();c.fill();c.stroke();c.restore();
+    c.beginPath();c.moveTo(16,0);c.lineTo(-10,10);c.lineTo(-5,0);c.lineTo(-10,-10);c.closePath();{const s=c.strokeStyle;c.strokeStyle=style.ink;c.lineWidth=8;c.stroke();c.strokeStyle=s;c.lineWidth=3}c.fill();c.stroke();c.restore();
   }
 }
 export class Blast extends Hazard{
@@ -170,7 +170,7 @@ export class Blast extends Hazard{
   }
   draw(c,g){
     const col=g.pal.hz,p=this.t/this.warn;
-    if(p<1){c.fillStyle=rgba(col,.14);c.beginPath();c.arc(this.x,this.y,this.r,0,TAU);c.fill();c.fillStyle=rgba(col,.12+.26*p);c.beginPath();c.arc(this.x,this.y,this.r*p,0,TAU);c.fill();c.strokeStyle=rgba(col,.55+.4*p);c.lineWidth=2.5;c.beginPath();c.arc(this.x,this.y,this.r,0,TAU);c.stroke()}
+    if(p<1){c.fillStyle=rgba(col,.14);c.beginPath();c.arc(this.x,this.y,this.r,0,TAU);c.fill();c.fillStyle=rgba(col,.12+.26*p);c.beginPath();c.arc(this.x,this.y,this.r*p,0,TAU);c.fill();c.strokeStyle=rgba(col,.55+.4*p);c.lineWidth=2.5;c.beginPath();c.arc(this.x,this.y,this.r,0,TAU);edge(c)}
     else{const e=this.t-this.warn,f=e<this.active?1:Math.max(0,1-(e-this.active)/.25);if(look('blast',c,g,this,g,f,this.r*(e<this.active?1:f)))return;glow(c,this.x,this.y,this.r*1.9,col,f);c.fillStyle=rgba(style.core,.85*f);c.beginPath();c.arc(this.x,this.y,this.r*(e<this.active?1:f),0,TAU);c.fill();c.strokeStyle=rgba(col,f);c.lineWidth=8;c.stroke()}
   }
 }
@@ -185,7 +185,7 @@ export class Collapse extends Hazard{
     if(this.t<this.warn+this.shrink){const p=Math.min(1,this.t/this.warn);c.strokeStyle=rgba(g.pal.safe,.35+.4*Math.abs(Math.sin(this.t*6)));c.lineWidth=3;c.beginPath();c.arc(this.x,this.y,this.r1,0,TAU);c.stroke();c.fillStyle=rgba(g.pal.safe,.09*p);c.fill()}
     if(this.t<this.warn){c.strokeStyle=rgba(col,.3+.5*this.t/this.warn);c.lineWidth=10;c.strokeRect(5,5,S-10,S-10);return}
     const R=this.rad();c.beginPath();c.rect(-60,-60,S+120,S+120);c.arc(this.x,this.y,R,0,TAU,true);c.fillStyle=rgba(col,.24);c.fill();if(look('collapse',c,g,this,g,R))return;
-    c.beginPath();c.arc(this.x,this.y,R+4,0,TAU);c.strokeStyle=rgba(col,.3);c.lineWidth=22;c.stroke();c.strokeStyle=col;c.lineWidth=8;c.stroke();c.strokeStyle=style.core;c.lineWidth=3;c.stroke();
+    c.beginPath();c.arc(this.x,this.y,R+4,0,TAU);c.strokeStyle=rgba(col,.3);c.lineWidth=22;c.stroke();c.strokeStyle=style.ink;c.lineWidth=14;c.stroke();c.strokeStyle=col;c.lineWidth=8;c.stroke();c.strokeStyle=style.core;c.lineWidth=3;c.stroke();
   }
 }
 export class Tiles extends Hazard{

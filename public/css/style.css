@@ -190,6 +190,8 @@ input::placeholder{color:var(--dim)}.gsi{min-height:44px;margin:16px 0 0;color-s
 @media (max-height:560px) and (orientation:landscape){.home>.go{order:1;margin-top:8px}.home>.modes{order:2}.home>.cfg{order:3}.home>.nav{order:4}.home>.legal{order:5}}
 @media (max-height:820px){.over{padding:12px 20px}.card h2{font-size:clamp(28px,6vw,38px)}.big{font-size:clamp(46px,11vw,68px);margin:4px 0 0}.trio{margin:10px 0;gap:8px 22px}.trio b{font-size:20px}.prog{padding:9px 14px;gap:5px;margin:6px 0}.card>.row{margin-top:8px!important}.card .play{padding:13px;font-size:24px}.got{margin:6px 0;max-height:72px;overflow:auto}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+[data-fx="0"] *{transition:none!important;animation:none!important}
+.row.three{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;flex:none}
 /* text pages */
 .page{overflow:auto;user-select:text;-webkit-user-select:text}
 .page main{max-width:70ch;margin:0 auto;padding:40px 22px 80px}.page h1{font-size:clamp(36px,8vw,60px);margin:26px 0 18px}.page h2{font-size:26px;margin:36px 0 10px}.page p,.page li{margin:0 0 12px;color:#dcd5fb}.page ul{padding-left:20px}.page .brand{font:900 italic 24px Display;color:var(--sun);text-decoration:none}.page .btn{display:inline-block;text-decoration:none;margin-top:20px}.page dt{font-weight:700;margin-top:14px}.page dd{margin:2px 0 0;color:#dcd5fb}

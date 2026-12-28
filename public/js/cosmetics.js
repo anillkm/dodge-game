@@ -1,7 +1,8 @@
-import {TAU,glow,rgba,style} from './draw.js';
+import {TAU,glow,rgba,style,soft,prepare} from './draw.js';
 import {THEMES} from './themes.js';
 import * as P from './premium.js';
 import * as X from './eternal.js';
+const calmR=R=>style.fx>1?R:{...REST,under:R.under,...(style.fx?{beat:R.beat*.25,graze:R.graze*.4,dash:R.dash*.4,mult:Math.min(.27,R.mult*.4)}:{})},pace=t=>t*[.25,.55,1][style.fx];
 const REST={graze:0,dash:0,mult:0,beat:0},INK='#160f2b';
 const poly=(c,n,r,a=0)=>{c.beginPath();for(let i=0;i<n;i++)c.lineTo(Math.cos(a+i/n*TAU)*r,Math.sin(a+i/n*TAU)*r);c.closePath()};
 const dot=(c,r)=>{c.beginPath();c.arc(0,0,r,0,TAU)};
@@ -134,15 +135,34 @@ export const RARITY=['Common','Uncommon','Rare','Epic','Legendary','Mythic','Ete
 export const find=(k,id)=>COSMETICS[k].find(x=>x.id===id)||COSMETICS[k][0];
 // Faded copies of detailed skins go through a small buffer so the fade applies to the whole figure.
 let buf=null;
-function ghosted(c,f,x,y){buf??=Object.assign(document.createElement('canvas'),{width:280,height:280});const g=buf.getContext('2d');g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.clearRect(0,0,280,280);g.setTransform(2,0,0,2,140,140);f(g);c.drawImage(buf,x-70,y-70,140,140)}
-export const skinCopy=(c,id,col,t,R=REST)=>{const s=find('skin',id);s.rar>3?ghosted(c,g=>s.d(g,col,t,R),0,0):s.d(c,col,t,R)};
-export function drawSkin(c,id,x,y,color,t,ang=0,scale=1,R=REST){
-  const s=find('skin',id);R=R||REST;if(s.m){c.save();c.translate(x,y);c.scale(scale,scale);if(!R.under){if(s.dir)c.rotate(ang);X.mantle(c,s,color,t,R)}else glow(c,0,0,34,color,.6);if(style.light){c.fillStyle='rgba(43,20,60,.82)';dot(c,20);c.fill()}if(s.dir&&R.under)c.rotate(ang);s.d(c,color,t,R);c.restore();return}if(s.rar>3&&c.globalAlpha<.99)return ghosted(c,g=>drawSkin(g,id,0,0,color,t,ang,scale,R),x,y);c.save();c.translate(x,y);c.scale(scale,scale);glow(c,0,0,38+14*R.mult,color,.8);if(style.light){c.fillStyle='rgba(43,20,60,.82)';dot(c,20);c.fill()}if(s.rar>3)P.regalia(c,s,color,t,R);if(s.dir)c.rotate(ang);s.d(c,color,t,R);c.restore();
+function ghosted(c,f,x,y){buf??=Object.assign(document.createElement('canvas'),{width:280,height:280});const g=prepare(buf.getContext('2d'));g.setTransform(1,0,0,1,0,0);g.globalAlpha=1;g.clearRect(0,0,280,280);g.setTransform(2,0,0,2,140,140);f(g);c.drawImage(buf,x-70,y-70,140,140)}
+export const skinCopy=(c,id,col,t,R=REST)=>{const s=find('skin',id);t=pace(t);R=calmR(R);s.rar>3?ghosted(c,g=>s.d(g,col,t,R),0,0):s.d(c,col,t,R)};
+// Figures are painted at the pace and strength of the effects setting. Halos fade first, the figure itself never does.
+export function drawSkin(c,id,x,y,color,t,ang=0,scale=1,R=REST){figure(c,id,x,y,color,pace(t),ang,scale,calmR(R||REST))}
+function figure(c,id,x,y,color,t,ang,scale,R){
+  const s=find('skin',id),q=[.3,.6,1][style.fx],pad=()=>{if(style.light){c.fillStyle='rgba(43,20,60,.82)';dot(c,20);c.fill()}};
+  if(!s.m&&s.rar>3&&c.globalAlpha<.99)return ghosted(c,g=>figure(g,id,0,0,color,t,ang,scale,R),x,y);
+  c.save();c.translate(x,y);c.scale(scale,scale);
+  if(s.m){if(!R.under&&style.fx){c.save();if(s.dir)c.rotate(ang);big(c,s,color,t,R);c.restore()}else glow(c,0,0,34,color,.6*q);pad()}
+  else{glow(c,0,0,38+14*R.mult,color,.8*q);pad();if(s.rar>3&&style.fx)style.fx>1?P.regalia(c,s,color,t,R):soft(c,.5,()=>P.regalia(c,s,color,t,R))}
+  if(s.dir)c.rotate(ang);s.d(c,color,t,R);c.restore();
 }
+const big=(c,s,color,t,R)=>style.fx>1?style.light?soft(c,.42,()=>X.mantle(c,s,color,t,R)):X.mantle(c,s,color,t,R):soft(c,.4,()=>{c.scale(.8,.8);X.mantle(c,s,color,t,R)});
 // The great shape of an Eternal skin, drawn by the game underneath every hazard.
-export function skinMantle(c,id,x,y,color,t,ang,R){const s=find('skin',id);if(!s.m)return;c.save();c.translate(x,y);if(s.dir)c.rotate(ang);X.mantle(c,s,color,t,R);c.restore()}
+export function skinMantle(c,id,x,y,color,t,ang,R){const s=find('skin',id);if(!s.m||!style.fx)return;c.save();c.translate(x,y);if(s.dir)c.rotate(ang);big(c,s,color,pace(t),calmR(R));c.restore()}
+// Trails and exits, at the strength of the effects setting. h(q) is the way back, q from 0 to 1.
+export function drawTrail(c,id,h,col,t,skin,R=REST){
+  const o=find('trail',id);if(id==='none')return;if(style.fx>1){c.save();o.d(c,h,col,t,skin,R);c.restore();return}
+  if(style.fx){soft(c,.5,()=>o.d(c,q=>q>.62?null:h(q),col,pace(t),skin,calmR(R)));return}
+  c.save();c.strokeStyle=col;c.lineCap='round';for(let i=0;i<8;i++){const a=h(i/20),b=h((i+1)/20);if(!a||!b)break;c.globalAlpha=.45*(1-i/8);c.lineWidth=4*(1-i/8)+.5;c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()}c.restore();
+}
+export function drawBurst(c,id,f,col){
+  if(style.fx)return style.fx>1?find('burst',id).d(c,f,col):soft(c,.55,()=>find('burst',id).d(c,f,col));
+  c.strokeStyle=col;c.globalAlpha=1-f;c.lineWidth=4*(1-f)+.5;c.beginPath();c.arc(0,0,14+60*Math.sqrt(f),0,TAU);c.stroke();
+}
 // Animated ring for a complete, fully worn collection. Purely decorative.
-export function aura(c,x,y,id,col,t,R=REST){
+export function aura(c,x,y,id,col,t,R=REST){if(style.fx>1)ring(c,x,y,id,col,t,R);else if(style.fx)soft(c,.5,()=>ring(c,x,y,id,col,pace(t),calmR(R)))}
+function ring(c,x,y,id,col,t,R){
   const a={paper:['#fff',5],arcade:['#7dff6a',8],blueprint:['#cfe6ff',4],sakura:['#ff9fc6',5],abyssal:['#6dffd2',7],solar:['#ffc23d',9],toxic:['#c6ff3d',6],candy:['#ff4f93',6],haunt:['#ff9a3d',3],aurora:['#7dffcb',7],...P.AURAS,...X.AURAS}[id];if(!a)return;
   c.save();c.translate(x,y);const r=27+4*R.beat+3*R.mult;c.rotate(t*(.9+2*R.dash));c.strokeStyle=c.fillStyle=a[0];c.lineWidth=2;c.globalAlpha=.55;for(let i=0;i<a[1];i++){c.beginPath();c.arc(0,0,r,i/a[1]*TAU,(i+.45)/a[1]*TAU);c.stroke()}c.globalAlpha=.95;c.rotate(-t*2.2);for(let i=0;i<3;i++){c.save();c.rotate(i/3*TAU);c.translate(r,0);c.rotate(t*3);poly(c,a[1]>6?4:a[1]<5?3:5,3.4+1.6*R.graze);c.fill();c.restore()}c.restore();
 }

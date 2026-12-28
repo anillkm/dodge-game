@@ -1,6 +1,6 @@
 // The second family of hazards. Same contract as hazards.js: dist(x,y,a) is the distance to the lethal part in `a` seconds.
 import {S,Hazard,segDist} from './hazards.js';
-import {TAU,rgba,glow,neonLine,style} from './draw.js';
+import {edge,TAU,rgba,glow,neonLine,style} from './draw.js';
 const hyp=Math.hypot,ease=t=>t*t*(3-2*t),cl=(v,a,b)=>v<a?a:v>b?b:v,sin=Math.sin,cos=Math.cos;
 const look=(h,c,g)=>{const L=g.pal.look;if(!L||!L[h.kind])return false;c.save();L[h.kind](c,h,g);c.restore();return true};
 const begin=(h,dt,g,s,k=0)=>{const b=h.t<h.warn;h.t+=dt;if(b&&h.t>=h.warn){g.sfx(s);k&&g.shake(k)}};
@@ -13,7 +13,7 @@ export class Pendulum extends Hazard{
   update(dt,g){begin(this,dt,g,'spin');if(this.t>this.warn+this.life+.25)this.dead=true}
   draw(c,g){
     const col=g.pal.hz,[u,v]=this.tip();
-    if(this.t<this.warn){const p=this.t/this.warn;c.strokeStyle=rgba(col,.2+.5*p);c.lineWidth=3;c.beginPath();c.moveTo(this.x,this.y);c.lineTo(u,v);c.stroke();c.beginPath();c.arc(u,v,this.r,0,TAU);c.stroke();
+    if(this.t<this.warn){const p=this.t/this.warn;c.strokeStyle=rgba(col,.2+.5*p);c.lineWidth=3;c.beginPath();c.moveTo(this.x,this.y);c.lineTo(u,v);edge(c);c.beginPath();c.arc(u,v,this.r,0,TAU);edge(c);
       c.setLineDash([8,12]);c.lineWidth=2;for(const q of[-1,1]){c.beginPath();c.arc(this.x,this.y,this.len+q*this.r,this.base-this.amp,this.base+this.amp);c.stroke()}c.fillStyle=rgba(col,.05+.07*p);c.beginPath();c.moveTo(this.x,this.y);c.arc(this.x,this.y,this.len+this.r,this.base-this.amp,this.base+this.amp);c.closePath();c.fill();c.setLineDash([]);return}
     const f=cl((this.warn+this.life+.25-this.t)/.25,0,1),ga=c.globalAlpha;c.globalAlpha=ga*f;if(!look(this,c,g)){neonLine(c,this.x,this.y,u,v,this.w,col);glow(c,u,v,this.r*2.2,col,.9);c.fillStyle=col;c.beginPath();c.arc(u,v,this.r,0,TAU);c.fill();c.fillStyle=style.core;c.beginPath();c.arc(u,v,this.r*.6,0,TAU);c.fill()}c.globalAlpha=ga;
   }
@@ -27,7 +27,7 @@ export class Lattice extends Hazard{
   update(dt,g){begin(this,dt,g,'zone');if(this.t>this.warn+this.life+.25)this.dead=true}
   draw(c,g){
     const col=g.pal.hz,L=this.lines();if(this.t<this.warn){const p=this.t/this.warn;c.strokeStyle=rgba(col,.15+.45*p);c.lineWidth=2+this.w*.5*p;c.setLineDash([14,14*(1-p)+.01]);c.beginPath();for(const[a,b,d,e]of L){c.moveTo(a,b);c.lineTo(d,e)}c.stroke();c.setLineDash([]);return}
-    const f=cl((this.warn+this.life+.25-this.t)/.25,0,1),ga=c.globalAlpha;c.globalAlpha=ga*f;this.L=L;if(!look(this,c,g)){const p=new Path2D();for(const[a,b,d,e]of L){p.moveTo(a,b);p.lineTo(d,e)}for(const[w,al,cc]of[[this.w*2.6,.14,col],[this.w,1,col],[this.w*.4,.95,style.core]]){c.globalAlpha=ga*f*al;c.lineWidth=w;c.strokeStyle=cc;c.stroke(p)}}c.globalAlpha=ga;
+    const f=cl((this.warn+this.life+.25-this.t)/.25,0,1),ga=c.globalAlpha;c.globalAlpha=ga*f;this.L=L;if(!look(this,c,g)){const p=new Path2D();for(const[a,b,d,e]of L){p.moveTo(a,b);p.lineTo(d,e)}for(const[w,al,cc]of[[this.w*2.6,.14,col],[this.w+5,.8,style.ink],[this.w,1,col],[this.w*.4,.95,style.core]]){c.globalAlpha=ga*f*al;c.lineWidth=w;c.strokeStyle=cc;c.stroke(p)}}c.globalAlpha=ga;
   }
 }
 // Flies out, turns and comes back. Dodge it twice.
@@ -38,8 +38,8 @@ export class Boomerang extends Hazard{
   update(dt,g){begin(this,dt,g,'missile');if(this.t>this.warn+this.time)this.dead=true}
   draw(c,g){
     const col=g.pal.hz,[u,v]=this.at();if(this.t<this.warn+.6){const p=Math.min(1,this.t/this.warn),f=this.t<this.warn?1:1-(this.t-this.warn)/.6;c.strokeStyle=rgba(col,(.18+.45*p)*f);c.lineWidth=2.5;c.setLineDash([9,9]);c.lineDashOffset=-this.t*50;c.beginPath();for(let i=0;i<=28;i++){const q=this.at(this.warn-this.t+this.time*i/28);c.lineTo(q[0],q[1])}c.stroke();c.setLineDash([])}
-    if(this.t<this.warn){const p=this.t/this.warn;c.strokeStyle=rgba(col,.4+.5*p);c.lineWidth=3;c.beginPath();c.arc(this.x,this.y,this.r*(2.2-1.2*p),0,TAU);c.stroke();return}
-    if(look(this,c,g))return;glow(c,u,v,this.r*2.6,col,.9);c.save();c.translate(u,v);c.rotate(this.t*13);c.lineCap='round';c.lineJoin='round';for(const[w,s]of[[13,col],[5,style.core]]){c.lineWidth=w;c.strokeStyle=s;c.beginPath();c.moveTo(-14,12);c.lineTo(0,-12);c.lineTo(14,12);c.stroke()}c.restore();
+    if(this.t<this.warn){const p=this.t/this.warn;c.strokeStyle=rgba(col,.4+.5*p);c.lineWidth=3;c.beginPath();c.arc(this.x,this.y,this.r*(2.2-1.2*p),0,TAU);edge(c);return}
+    if(look(this,c,g))return;glow(c,u,v,this.r*2.6,col,.9);c.save();c.translate(u,v);c.rotate(this.t*13);c.lineCap='round';c.lineJoin='round';for(const[w,s]of[[18,style.ink],[13,col],[5,style.core]]){c.lineWidth=w;c.strokeStyle=s;c.beginPath();c.moveTo(-14,12);c.lineTo(0,-12);c.lineTo(14,12);c.stroke()}c.restore();
   }
 }
 // Two blades snap shut. Leave the wedge before they close.
@@ -75,7 +75,7 @@ export class Fuse extends Hazard{
     const col=g.pal.hz,line=p=>{c.beginPath();for(const q of p)c.lineTo(q[0],q[1])},p=Math.min(1,this.t/this.warn),[lo,hi]=this.span();c.lineJoin='round';c.lineCap='round';
     if(hi<this.L){line(this.part(Math.max(0,hi),this.L));c.strokeStyle=rgba(col,.10+.10*p);c.lineWidth=this.w;c.stroke();c.strokeStyle=rgba(col,.4+.45*p);c.lineWidth=3;c.setLineDash([4,10]);c.stroke();c.setLineDash([])}
     if(this.t<this.warn){const[a,b]=this.q[0];glow(c,a,b,30+50*p,col,.4+.5*p);return}this.P=this.part(Math.max(0,lo),hi);if(this.P.length<2)return;this.H=this.P[this.P.length-1];if(look(this,c,g))return;
-    const ga=c.globalAlpha;line(this.P);for(const[w,al,cc]of[[2.6,.14,col],[1,1,col],[.42,.95,style.core]]){c.globalAlpha=ga*al;c.lineWidth=this.w*w;c.strokeStyle=cc;c.stroke()}c.globalAlpha=ga;if(hi<this.L)glow(c,this.H[0],this.H[1],64,col,1);
+    const ga=c.globalAlpha;line(this.P);for(const[w,al,cc]of[[2.6,.14,col],[1.3,.8,style.ink],[1,1,col],[.42,.95,style.core]]){c.globalAlpha=ga*al;c.lineWidth=this.w*w;c.strokeStyle=cc;c.stroke()}c.globalAlpha=ga;if(hi<this.L)glow(c,this.H[0],this.H[1],64,col,1);
   }
 }
 // Floods in from one side, waits, and drains away. Step back, then return.
@@ -88,6 +88,6 @@ export class Tide extends Hazard{
   update(dt,g){begin(this,dt,g,'zone',3);if(this.t>this.warn+this.rise+this.hold+this.fall)this.dead=true}
   draw(c,g){
     const col=g.pal.hz;if(this.t<this.warn+this.rise){const p=Math.min(1,this.t/this.warn);this.path(c,this.reach);c.fillStyle=rgba(col,.05+.09*p);c.fill();c.strokeStyle=rgba(col,.3+.4*Math.abs(sin(this.t*6)));c.lineWidth=3;c.setLineDash([12,12]);c.stroke();c.setLineDash([])}
-    if(this.t<this.warn)return;if(look(this,c,g))return;this.path(c,this.level());c.fillStyle=rgba(col,.34);c.fill();c.strokeStyle=rgba(col,.3);c.lineWidth=22;c.stroke();c.strokeStyle=col;c.lineWidth=8;c.stroke();c.strokeStyle=style.core;c.lineWidth=3;c.stroke();
+    if(this.t<this.warn)return;if(look(this,c,g))return;this.path(c,this.level());c.fillStyle=rgba(col,.34);c.fill();c.strokeStyle=rgba(col,.3);c.lineWidth=22;c.stroke();c.strokeStyle=style.ink;c.lineWidth=14;c.stroke();c.strokeStyle=col;c.lineWidth=8;c.stroke();c.strokeStyle=style.core;c.lineWidth=3;c.stroke();
   }
 }

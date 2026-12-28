@@ -3,7 +3,7 @@ import {Bullet,Wall,S} from './hazards.js';
 import {WORLDS,DIFFS,UPGRADES} from './content.js';
 import {CH} from './challenges.js';
 import {themeOf} from './themes.js';
-import {setStyle,style} from './draw.js';
+import {setFx,soft,setStyle,style} from './draw.js';
 import {botInput} from './bot.js';
 import {input,poll,pollMenu,on,setView,setPlaying,setPlayer,clearInput} from './input.js';
 import {backdrop,frame,outer} from './backdrop.js';
@@ -22,7 +22,7 @@ const {$}=UI,cv=$('#cv'),c=cv.getContext('2d',{alpha:false});
 let g=null,phase='menu',W=0,H=0,dpr=1,q=1,view={x:0,y:0,k:1},last=0,ticket=null,opts=null,tut=null,slow=0,frames=0,beat=false,hudc={};
 {const v=store.set;setVolume({music:v.music,sfx:v.sfx,ui:v.ui,mute:v.mute})}refresh();setLang(store.set.lang);
 let trial=null;const eqp=()=>({...store.eq,...trial}); // trial: something from the shop, worn for one practice run
-function theme(){const e=eqp(),t=themeOf(e.theme);style.calm=store.set.reduced;setStyle(t);setVoice({...t.voice,...(find('skin',e.skin).snd?{skin:find('skin',e.skin).snd}:{}),die:find('burst',e.burst).die||find('skin',e.skin).die});UI.applyThemeUI();if(g){g.o.cos=cos();g.setWorld(g.wi)}}
+function theme(){const e=eqp(),t=themeOf(e.theme);setFx(store.set.fx);document.documentElement.dataset.fx=style.fx;setStyle(t);setVoice({...t.voice,...(find('skin',e.skin).snd?{skin:find('skin',e.skin).snd}:{}),die:find('burst',e.burst).die||find('skin',e.skin).die});UI.applyThemeUI();if(g){g.o.cos=cos();g.setWorld(g.wi)}}
 function layout(){document.documentElement.classList.toggle('lefty',store.set.lefty)}
 const cos=()=>{const e=eqp();return{skin:e.skin,trail:e.trail,burst:e.burst,color:find('color',e.color).hex,theme:e.theme,aura:auraId(e)}};
 // ---------- sizing: the arena is drawn wherever the visible .slot sits ----------
@@ -86,10 +86,10 @@ function hud(){
 function render(t){
   const s=dpr,v=view;c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';c.fillStyle=g.pal.bg;c.fillRect(0,0,cv.width,cv.height);
   const gr=c.createRadialGradient(cv.width/2,cv.height/2,0,cv.width/2,cv.height/2,Math.max(cv.width,cv.height)*.7);gr.addColorStop(0,g.pal.bg2);gr.addColorStop(1,g.pal.bg);c.globalAlpha=.35;c.fillStyle=gr;c.fillRect(0,0,cv.width,cv.height);c.globalAlpha=1;
-  const sh=(phase==='menu'?0:g.shk*store.set.shake),ox=(Math.random()-.5)*sh,oy=(Math.random()-.5)*sh;c.setTransform(v.k*s,0,0,v.k*s,(v.x+ox*v.k)*s,(v.y+oy*v.k)*s);
-  const mt=store.set.reduced?t*.25:t,bp=store.set.reduced?0:g.react.beat;outer(c,g,mt,bp);c.save();c.beginPath();c.rect(0,0,S,S);c.clip();backdrop(c,g,mt,bp);
+  const sh=(phase==='menu'?0:g.shk*store.set.shake*[0,.4,1][style.fx]),ox=(Math.random()-.5)*sh,oy=(Math.random()-.5)*sh;c.setTransform(v.k*s,0,0,v.k*s,(v.x+ox*v.k)*s,(v.y+oy*v.k)*s);
+  const mt=t*[0,.4,1][style.fx],bp=g.react.beat*[0,.25,1][style.fx],sc=f=>style.fx>1?f():soft(c,style.fx?.65:.35,f);sc(()=>outer(c,g,mt,bp));c.save();c.beginPath();c.rect(0,0,S,S);c.clip();sc(()=>backdrop(c,g,mt,bp));
   if(tut&&tut.dots&&tut.i===0)for(const d of tut.dots){glow(c,d[0],d[1],60,'#ffe14d',.8);c.strokeStyle='#ffe14d';c.lineWidth=4;c.beginPath();c.arc(d[0],d[1],22+3*Math.sin(t*5),0,TAU);c.stroke()}
-  g.draw(c);if(g.flash>0&&!store.set.reduced){c.fillStyle=rgba(g.pal.hz,.22*g.flash);c.fillRect(0,0,S,S)}c.restore();frame(c,g,t,bp);
+  g.draw(c);if(g.flash>0&&style.fx){c.fillStyle=rgba(g.pal.hz,(style.fx>1?.22:.07)*g.flash);c.fillRect(0,0,S,S)}c.restore();frame(c,g,mt,bp);
 }
 function loop(now){
   requestAnimationFrame(loop);const raw=(now-last)/1000,dt=Math.min(.05,raw);last=now;if(!g||document.hidden)return;

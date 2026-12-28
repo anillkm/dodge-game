@@ -7,7 +7,7 @@ import {makeRng,hash} from './rng.js';
 import {KEY,DEF,priceOf} from './defaults.js';
 import {clean} from './save.js';
 const clone=o=>JSON.parse(JSON.stringify(o));
-function load(){let j=null;try{j=JSON.parse(localStorage.getItem(KEY))}catch(e){}const d=clean(j&&j.v===1?j:{},DEF);if(!j)try{if(matchMedia('(prefers-reduced-motion: reduce)').matches){d.set.reduced=true;d.set.shake=0}}catch(e){}return d}
+function load(){let j=null;try{j=JSON.parse(localStorage.getItem(KEY))}catch(e){}const d=clean(j&&j.v===1?j:{},DEF);if(!j)try{if(matchMedia('(prefers-reduced-motion: reduce)').matches){d.set.fx=0}}catch(e){}return d}
 export const store=load();
 export const onSave={fn:null}; // cloud sync listens here
 export function save(quiet){if(!quiet)store.mt=Date.now();try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}if(!quiet&&onSave.fn)onSave.fn()}
