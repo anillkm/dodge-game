@@ -18,7 +18,7 @@ const lin=v=>(v/=255)<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4),cb=Math.cbrt;
 // Hue and strength as the eye sees them (OKLab), so equal steps look equal.
 const ok=(r,g,b)=>{r=lin(r);g=lin(g);b=lin(b);const l=cb(.4122*r+.5363*g+.0815*b),m=cb(.2119*r+.6807*g+.1074*b),s=cb(.0883*r+.2817*g+.63*b),A=1.978*l-2.4286*m+.4506*s,B=.0259*l+.7828*m-.8087*s;return[.2105*l+.7936*m-.0041*s,A,B]},seen=(r,g,b)=>{const[,A,B]=ok(r,g,b);return[Math.atan2(B,A)*180/Math.PI,Math.hypot(A,B)]};
 // Whites and pastels on themes with pale hazards: a shade darker until they differ.
-const shade=(q,v,hz)=>{const z=ok(...rgbOf(hz)),gap=o=>{const p=ok(...o);return Math.hypot(p[0]-z[0],p[1]-z[1],p[2]-z[2])};let o=q.slice(0,3);if(gap(o)>=.2)return v;for(let k=.92;k>.4;k-=.06){o=q.slice(0,3).map(x=>Math.round(x*k));if(gap(o)>=.25)break}returnout(o,q[3])};
+const shade=(q,v,hz)=>{const z=ok(...rgbOf(hz)),gap=o=>{const p=ok(...o);return Math.hypot(p[0]-z[0],p[1]-z[1],p[2]-z[2])};let o=q.slice(0,3);if(gap(o)>=.2)return v;for(let k=.92;k>.4;k-=.06){o=q.slice(0,3).map(x=>Math.round(x*k));if(gap(o)>=.25)break}return out(o,q[3])};
 const turn=(a,b)=>((a-b+540)%360)-180,NEAR=30;
 export function away(v,hz){
   const q=typeof v==='string'&&rgbOf(v);if(!q)return v;const[Z,ZC]=seen(...rgbOf(hz)),[h0,C]=seen(q[0],q[1],q[2]),d=turn(h0,Z);if(C<.1||ZC<.05||Math.abs(d)>=NEAR)return shade(q,v,hz);
