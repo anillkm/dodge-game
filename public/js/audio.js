@@ -50,7 +50,7 @@ export class Engine{
     s.start(t,Math.random()*.9);s.stop(t+dur+rel+.03);s.onended=()=>{s.disconnect();q0.disconnect();a.disconnect();sg&&sg.disconnect()};
   }
   hiss(t,dur,g,type,hz,{to,q=.8,out=this.fx,att=.002}={}){const c=this.c,s=c.createBufferSource(),f=c.createBiquadFilter(),a=c.createGain();s.buffer=this.B.noise;s.loop=true;f.type=type;f.Q.value=q;f.frequency.setValueAtTime(hz,t);if(to)f.frequency.exponentialRampToValueAtTime(to,t+dur);a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(g,t+att);a.gain.exponentialRampToValueAtTime(.0008,t+dur);s.connect(f);f.connect(a);a.connect(out);s.start(t,Math.random());s.stop(t+dur+.02);s.onended=()=>{s.disconnect();f.disconnect();a.disconnect()}}
-  play(id,at){if((this.soon||this.id)===id)return;if(this.id&&at==null&&this.c.state==='running'){this.soon=id;const w=this.turn.gain,t=this.c.currentTime;w.cancelScheduledValues(t);w.setValueAtTime(w.value,t);w.linearRampToValueAtTime(.4,t+this.step*6);return}this.start(id,at)}
+  play(id,at){if((this.soon||this.id)===id)return;if(this.soon&&id===this.id){this.soon=null;const w=this.turn.gain,t=this.c.currentTime;w.cancelScheduledValues(t);w.setTargetAtTime(1,t,.08);return}if(this.id&&at==null&&this.c.state==='running'){this.soon=id;const w=this.turn.gain,t=this.c.currentTime;w.cancelScheduledValues(t);w.setValueAtTime(w.value,t);w.linearRampToValueAtTime(.4,t+this.step*6);return}this.start(id,at)}
   start(id,at){const first=!this.id;this.soon=null;this.id=id;this.pos=id==='menu'?START.drop*16:this.tr.dirty?START.build*16:0;if(first||at!=null)this.next=at??this.c.currentTime+.08;else this.n=Math.ceil(this.n/4)*4}
   duck(v,sec){const d=this.dip.gain,t=this.c.currentTime;d.cancelScheduledValues(t);d.setTargetAtTime(v,t,.012);d.setTargetAtTime(1,t+sec,.16)}
   get step(){return 60/this.tr.bpm/4/this.rate}
@@ -153,7 +153,7 @@ let pendingVoice=null;export function setVoice(v){pendingVoice=v||{};if(E)E.voic
 function applyVol(tc=.06){if(!E)return;const t=ac.currentTime,k=vol.mute?0:1,q=v=>k*v*v;E.music.gain.setTargetAtTime(q(vol.music)*.95*mix.duck,t,tc||.001);E.fx.gain.setTargetAtTime(q(vol.sfx)*1.05,t,.02);E.ui.gain.setTargetAtTime(q(vol.ui)*1.1,t,.02)}
 export function setVolume(v){vol={...vol,...v};applyVol()}
 export function setTrack(id){want=id;if(E)E.play(id)}
-export function setMix(m){if(!E)return;if(m.intensity!=null)E.goal=cl(m.intensity,0,1);if(m.rate!=null&&Math.abs(m.rate-E.rate)>.005)E.rate=m.rate;if(m.duck!=null&&m.duck!==mix.duck){mix.duck=m.duck;applyVol()}if(m.low!=null&&m.low!==mix.low){mix.low=m.low;E.lp.frequency.setTargetAtTime(m.low?650:20000,ac.currentTime,m.low?.08:.2)}}
+export function setMix(m){if(!E)return;if(Number.isFinite(m.intensity))E.goal=cl(m.intensity,0,1);if(m.rate>0&&Math.abs(m.rate-E.rate)>.005)E.rate=m.rate;if(m.duck!=null&&m.duck!==mix.duck){mix.duck=m.duck;applyVol()}if(m.low!=null&&m.low!==mix.low){mix.low=m.low;E.lp.frequency.setTargetAtTime(m.low?650:20000,ac.currentTime,m.low?.08:.2)}}
 export const cue=(k,s)=>{if(E&&ac.state==='running')E.cue(k,s)};
 export const sfx=(n,a)=>{if(E&&ac.state==='running'&&!vol.mute)E.sfx(n,a)};
 export const beatNow=()=>E?E.beat():null;

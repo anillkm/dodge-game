@@ -27,7 +27,7 @@ export class Game{
     this.s=baseStats(this.diff.hp);this.hp=this.s.maxHp;this.up={};this.sets=new Set();
     this.player={x:400,y:560,vx:0,vy:0,fx:0,fy:-1};this.hist=new Float32Array(HN*2);this.hi=0;for(let i=0;i<HN;i++){this.hist[i*2]=400;this.hist[i*2+1]=560}
     this.react={graze:0,dash:0,mult:0,beat:0};this.track=TRACKS.driftline;this.hazards=[];this.q=[];this.held=[];this.waited=this.dropped=0;this.echoes=[];this.parts=[];this.pops=[];this.rings=[];
-    this.t=0;this.acc=0;this.score=0;this.mult=1;this.multIdle=0;this.inv=1;this.dashT=0;this.dashes=1;this.dashCd=0;this.dashN=0;this.slipT=0;this.slowT=0;this.stillT=0;this.bub=0;this.kin=1;this.staticN=0;
+    this.t=0;this.k=0;this.acc=0;this.score=0;this.mult=1;this.multIdle=0;this.inv=1;this.dashT=0;this.dashes=1;this.dashCd=0;this.dashN=0;this.slipT=0;this.slowT=0;this.stillT=0;this.bub=0;this.kin=1;this.staticN=0;
     this.stop=0;this.shk=0;this.state='play';this.main=null;this.light=null;this.boss=null;this.echoClock=-7;this.echoOn=0;this.well=null;this.dark=0;
     this.run={score:0,time:0,waves:0,grazes:0,close:0,great:0,perfect:0,phase:0,echo:0,dashes:0,hits:0,challenges:0,flawless:0,log:[],bosses:0,bossIds:[],maxMult:1,events:0,clean:0,upgrades:0,sets:0,worlds:0,win:false};
     this.wave=0;this.world=WORLDS[0];this.startWorld=o.world||0;this.wave=o.mode==='adventure'?this.startWorld*5:0;this.beat=0;this.still=false;

@@ -62,6 +62,8 @@ addEventListener('pointerdown',e=>{
 },{passive:false});
 addEventListener('pointermove',e=>{
   if(!view)return;if(!isTouch(e)){mouse=clampT({x:(e.clientX-view.x)/view.k,y:(e.clientY-view.y)/view.k});if(e.movementX||e.movementY)input.source='mouse';return}
+  // A thumb that stayed down through an upgrade or a pause keeps steering.
+  if(tid===null&&playing()&&!(e.target.closest&&e.target.closest('button'))){fingers.set(e.pointerId,[e.clientX,e.clientY]);steer(e.pointerId,e.clientX,e.clientY)}
   if(fingers.has(e.pointerId))fingers.set(e.pointerId,[e.clientX,e.clientY]);if(e.pointerId!==tid||!playing())return;if(!store.set.drag){if(input.joy)stick(e.clientX,e.clientY);return}
   const s=store.set.sens/view.k*(input.mirror?-1:1),p=player();if(!input.target&&p)input.target={x:p.x,y:p.y};if(input.target)input.target=clampT({x:input.target.x+(e.clientX-lx)*s,y:input.target.y+(e.clientY-ly)*s});lx=e.clientX;ly=e.clientY;
 });

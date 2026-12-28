@@ -14,3 +14,7 @@ with P() as p:
     assert r['voices']<480,r
     o=g.evaluate(ONE);assert o['small']<=6 and o['hit']>=3 and o['warn']>=1,o
     assert not E,E;print('sound ok')
+# On a 144 Hz screen the first frame is shorter than one game step. Everything the music reads must be a number by then.
+with P() as p:
+    b=p.chromium.launch();g=b.new_page();g.goto('http://localhost:8080/404.html')
+    r=g.evaluate("async()=>{const{Game}=await import('/js/game.js'),{DIFFS}=await import('/js/content.js'),g=new Game({mode:'endless',diff:DIFFS[1],seed:1,headless:true});g.update(1/144,{mx:0,my:0});return[g.k,g.mult,g.score,g.react.mult].every(Number.isFinite)}");assert r;print('first frame ok')
