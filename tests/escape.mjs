@@ -1,0 +1,31 @@
+// Proof of fairness: many seeded stretches of real play in every mode, difficulty, world, boss and timed event.
+// A flood tracks every place a careful player could have walked to since the wave began: no dash, no upgrade,
+// slowed by wind, currents, gravity and ice. The run fails if that set is ever empty.
+// Usage: node tests/escape.mjs [runs] [part] [parts]
+import {Game} from '../public/js/game.js';import {DIFFS} from '../public/js/content.js';import {CH,CH_IDS,PAIRS} from '../public/js/challenges.js';import {pace} from '../public/js/reach.js';import {botInput} from '../public/js/bot.js';import {S,Wall} from '../public/js/hazards.js';
+const N=40,C=S/N,ci=v=>Math.min(N-1,Math.max(0,Math.floor(v/C)));
+export function trace(g,secs,hooks={}){
+  let set=new Uint8Array(N*N),w=-1,acc=0,tick=0,fails=[];const reset=()=>{set.fill(0);set[ci(g.player.y)*N+ci(g.player.x)]=1};reset();
+  for(let t=0;t<secs&&g.state!=='over';t+=1/60){
+    if(g.state==='upgrade'){g.choose(tick%g.choices.length);continue}g.inv=Math.max(g.inv,.5);g.hp=Math.max(g.hp,2);g.update(1/60,botInput(g));tick++;hooks.step&&hooks.step(g,t);if(g.state!=='play'){continue}if(g.wave!==w){w=g.wave;reset()}
+    acc+=1/60*pace(g)/C;if(acc>=1){acc-=1;const n=set.slice();for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(set[y*N+x]){if(x)n[y*N+x-1]=1;if(x<N-1)n[y*N+x+1]=1;if(y)n[(y-1)*N+x]=1;if(y<N-1)n[(y+1)*N+x]=1}set=n}
+    if(tick%2)continue;const R=g.has('big')?10.5:7,hz=[];if(g.boss)hz.push(g.boss);for(const e of g.echoes)if(e.live&&!e.grace)hz.push(e);
+    for(const h of g.hazards){if(h.kind==='marker'||h.dead)continue;if(h.kind==='bullet'&&h.vx!==undefined){const q=h.r+R;for(let y=ci(h.y-q);y<=ci(h.y+q);y++)for(let x=ci(h.x-q);x<=ci(h.x+q);x++)if(h.dist((x+.5)*C,(y+.5)*C)<=R)set[y*N+x]=0}else hz.push(h)}
+    const l=14+g.inset;let n=0;for(let y=0;y<N;y++)for(let x=0;x<N;x++){const k=y*N+x;if(!set[k])continue;let X=(x+.5)*C,Y=(y+.5)*C;
+      if(g.inset>1&&(X<l-C||Y<l-C||X>S-l+C||Y>S-l+C)){set[k]=0;const a=ci(Math.min(S-l,Math.max(l,X))),b=ci(Math.min(S-l,Math.max(l,Y)));set[b*N+a]=1;continue}
+      for(const h of hz)if(h.dist(X,Y)<=R){set[k]=0;break}n+=set[k]}
+    if(!n){fails.push({t:+t.toFixed(1),wave:g.wave,last:g.last,ev:g.ev.map(e=>e.id).join('+'),kinds:[...new Set(g.hazards.map(h=>h.kind))].join(),boss:g.boss&&g.boss.id,world:g.world.id});reset()}
+  }return fails;
+}
+const HP={adventure:1,endless:1,rush:1,bossrush:1,daily:1,event:1};
+if(process.argv[1].endsWith('escape.mjs')){
+  {const g=new Game({mode:'training',diff:DIFFS[1],seed:1,headless:true});g.direct=()=>{};g.admit=function(l){this.hazards.push(...l)};g.tut='noecho';g.hazards.push(new Wall({side:0,warn:.2,v:200,gaps:[]}));if(!trace(g,6).length)throw Error('control: a wall without a gap should fail')}
+  const total=+process.argv[2]||400,part=+process.argv[3]||0,parts=+process.argv[4]||1,modes=Object.keys(HP),tw=[...CH_IDS.map(i=>[i]),...PAIRS];let bad=0,n=0,secs=0,wait=0,drop=0,spawn=0;const by={};
+  for(let i=part;i<total;i+=parts){
+    const mode=modes[i%6],d=i%5===4?4:(i*7>>1)%5,seed=(i*2654435761)>>>0,g=new Game({mode,diff:DIFFS[d],seed,headless:true,world:mode==='adventure'?i%5:0,mods:mode==='event'?[['overdrive'],['mirror'],['giant'],['zerog'],['dark'],['swarm'],['wind'],['still']][i%8]:[]});
+    while(g.state==='upgrade')g.choose(i%g.choices.length);if(mode!=='rush'){g.wave=mode==='bossrush'?i%5:mode==='adventure'?g.wave-1+i%5:(i*13)%32;g.nextWave()}
+    const ids=tw[(i/6|0)%tw.length],ev=!g.boss&&mode!=='event';let done=false;const f=trace(g,g.boss?70:38,{step:(g,t)=>{if(ev&&!done&&t>3&&g.state==='play'){done=true;g.plan=[];g.inc=null;for(const e of g.ev)e.t=0;g.startChallenge(ids)}}});n++;secs+=g.t;wait+=g.waited;drop+=g.dropped;
+    if(f.length){bad++;console.log('NO WAY OUT',i,mode,DIFFS[d].id,JSON.stringify(f[0]));const k=(f[0].boss||f[0].last)+'/'+f[0].ev;by[k]=(by[k]||0)+1}
+  }
+  console.log(`${n} runs, ${Math.round(secs/60)} minutes of play, ${bad} without a way out; ${wait} attacks were held back, ${drop} dropped`);if(bad)process.exitCode=1;
+}

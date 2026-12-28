@@ -105,7 +105,7 @@ export class Engine{
       case'missile':this.hiss(t,.4,.9,'bandpass',700,{to:3400,q:2.4});B('hat',.3,.5);break;
       case'pop':T('tri',0,0,.08,.24,{hz:500,to:170});break;case'crack':T('sq',0,0,.05,.12,{hz:1900,to:700,lp:6000});B('hat',.3,.8);break;case'bounce':T('tri',0,0,.09,.26,{hz:260,to:120});break;
       case'pulse':T('tri',N(0,2),0,.35,.3,{to:hz(N(7,2)),send:.7});this.hiss(t,.3,.2,'bandpass',900,{to:5000});break;
-      case'w_laser':T('sq',N(9,3),0,.045,.076,{lp:5000});break;case'w_zone':T('tri',N(4,1),0,.1,.221);break;case'w_shockwave':T('saw',N(0,0),0,.32,.221,{lp:240,lpTo:1100,q:4});break;case'w_wall':T('sq',N(4,1),0,.08,.153,{lp:1200});T('sq',N(4,1),.12,.08,.153,{lp:1200});break;case'w_spinner':T('tri',N(2,2),0,.2,.204,{to:hz(N(7,2))});break;case'w_missile':for(const i of[0,1])T('sq',N(11,3),i*.09,.04,.093,{lp:6000});break;case'w_marker':T('tri',N(7,2),0,.05,.119);break;case'w_comet':T('tri',N(0,2),0,.16,.238,{to:hz(N(-3,2))});break;
+      case'w_laser':T('sq',N(9,3),0,.045,.076,{lp:5000});break;case'w_zone':T('tri',N(4,1),0,.1,.221);break;case'w_shockwave':T('saw',N(0,0),0,.32,.221,{lp:240,lpTo:1100,q:4});break;case'w_pendulum':case'w_lattice':T('tri',N(2,1),0,.16,.2,{to:hz(N(5,1))});break;case'w_boomerang':for(const i of[0,1,2])T('tri',N(7-i*2,2),i*.06,.06,.12);break;case'w_shears':T('sq',N(9,2),0,.05,.1,{lp:3400});T('sq',N(5,2),.09,.05,.1,{lp:3400});break;case'w_fuse':this.hiss(t,.2,.22,'highpass',5200);break;case'w_tide':this.hiss(t,.6,.3,'lowpass',420,{to:1500});break;case'w_wall':T('sq',N(4,1),0,.08,.153,{lp:1200});T('sq',N(4,1),.12,.08,.153,{lp:1200});break;case'w_spinner':T('tri',N(2,2),0,.2,.204,{to:hz(N(7,2))});break;case'w_missile':for(const i of[0,1])T('sq',N(11,3),i*.09,.04,.093,{lp:6000});break;case'w_marker':T('tri',N(7,2),0,.05,.119);break;case'w_comet':T('tri',N(0,2),0,.16,.238,{to:hz(N(-3,2))});break;
       case'echoin':T('tri',N(7,3),0,.7,.16,{to:hz(N(0,2)),att:.2,send:1});T('tri',N(9,3),.05,.7,.1,{to:hz(N(2,2)),att:.25,send:1});break;
       case'boss':for(const i of[0,1,2])T('saw',N([0,1,0][i],-1),i*.3,.4,.42,{lp:1400,lpTo:200,q:5});B('boom',.7,.7);break;
       case'bosshit':B('boom',.9,1);B('crash',.4,.8);T('saw',N(7,1),0,.6,.24,{to:hz(N(0,-1)),lp:4000,lpTo:300});break;
@@ -114,7 +114,7 @@ export class Engine{
       case'chalwarn':for(const i of[0,1,2])T('sq',N([4,4,7][i],2),i*.13,.09,.13,{lp:3200,send:.3});break;
       case'chalwin':[0,4,7,9,11].forEach((d,i)=>T('tri',N(d,2),i*.055,.26,.24,{send:.6}));break;
       case'chalfail':T('tri',N(2,2),0,.14,.2);T('tri',N(0,2),.13,.26,.2);break;
-      case'clear':[0,2,4,7].forEach((d,i)=>T('tri',N(d,2),i*.06,.24,.25,{send:.6}));break;
+      case'wave':if(this.voice.kit)for(const[d,l]of[[0,.09],[.13,.3]])for(const f of[2350,2480])T('sq',0,d,l,.035,{hz:f,to:f*1.015,lp:5200,send:.3});break;case'clear':[0,2,4,7].forEach((d,i)=>T('tri',N(d,2),i*.06,.24,.25,{send:.6}));break;
       case'win':[0,2,4,7,9,11,14].forEach((d,i)=>{T('saw',N(d,1),i*.075,.36,.16,{lp:4000,send:.6});T('tri',N(d,2),i*.075,.36,.2,{send:.6})});B('crash',.35);break;
       case'record':[4,7,9,11,14,11,14].forEach((d,i)=>T('tri',N(d,2),i*.08,.3,.26,{send:.7}));B('crash',.3,1.1);break;
       case'pick':T('tri',N(0,2),0,.12,.26,{send:.4});T('tri',N(4,2),.06,.14,.26,{send:.4});T('tri',N(7,2),.12,.3,.26,{send:.7});break;

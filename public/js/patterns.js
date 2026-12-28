@@ -1,6 +1,7 @@
 // Attack patterns as generators: `yield n` waits n seconds of game time.
 // g = game, r = seeded rng, k = intensity (0 = first wave, about 6 = brutal).
 import {S,Laser,Bullet,Marker,Shockwave,Wall,Spinner,Homing,Blast,Collapse,Tiles,Comet,Orbiter} from './hazards.js';
+import {Pendulum,Lattice,Boomerang,Shears,Fuse,Tide} from './hazards2.js';
 const TAU=Math.PI*2,cl=(v,a,b)=>v<a?a:v>b?b:v,mn=Math.min;
 export const aim=(g,x,y,lead=0)=>Math.atan2(g.player.y+g.player.vy*lead-y,g.player.x+g.player.vx*lead-x);
 export const shoot=(g,x,y,a,v,o={})=>g.add(new Bullet({x,y,vx:Math.cos(a)*v*g.spd,vy:Math.sin(a)*v*g.spd,...o}));
@@ -34,6 +35,13 @@ export const P={
   *collapse(g,r,k){const x=r.range(210,590),y=r.range(210,590),a=r()*TAU,m=k>2.5?38:0;g.add(new Collapse({x,y,r1:cl(165-k*5,130,165),warn:1.7*g.warn,mx:Math.cos(a)*m,my:Math.sin(a)*m}));yield 1.7*g.warn+2;if(k>1.5){for(let i=0;i<2+(k>4?1:0);i++){const an=r()*TAU;g.add(new Laser({x:x+Math.cos(an)*30,y:y+Math.sin(an)*30,ang:an+Math.PI/2,w:22,warn:.85*g.warn,active:.25}));yield .8*g.warn}}else yield 2;yield 1.5},
   *tiles(g,r,k){let p=r.int(0,1);const n=4+Math.floor(k/3);for(let j=0;j<n;j++){const on=[];for(let i=0;i<25;i++)if((i%5+(i/5|0)+p)%2===0||(k>3&&r()<.1&&i!==12))on.push(i);g.add(new Tiles({on,warn:1.05*g.warn}));p^=1;yield 1.3*g.warn}},
   *comet(g,r,k){const n=1+(k>2.5?1:0);for(let i=0;i<n;i++){const[x,y]=far(g,r,300,60,S-60),a=r.range(.35,1.2)+r.int(0,3)*Math.PI/2,v=(235+k*9)*g.spd;g.add(new Comet({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,warn:1.1*g.warn}));yield .5}yield 5},
+  // ---- second family ----
+  *pendulum(g,r,k){const s=r.int(0,3),at=r.range(300,500),b=[0,Math.PI,Math.PI/2,-Math.PI/2][s],two=k>4.5;g.add(new Pendulum({x:[-40,S+40,at,at][s],y:[at,at,-40,S+40][s],base:b,amp:r.sign()*.78,len:cl(580+k*8,580,640),om:(1+k*.045)*g.spd,warn:1.7*Math.max(.82,g.warn),life:6.6}));yield 1.7*Math.max(.82,g.warn)+(two?1.6:1);for(let i=0;i<(two?2:1);i++){yield*P.fan(g,r,0);if(k<2)break}yield 1.6},
+  *lattice(g,r,k){const sp=cl(236-k*7,186,236);g.add(new Lattice({ang:r()*Math.PI/2,sp,sets:k>2.2?2:1,off:[r()*sp,r()*sp],amp:62+Math.min(20,k*3),om:(1.05+k*.03)*g.spd,warn:1.5*g.warn,life:k>4?5.6:4.8}));yield 1.5*g.warn+1.2;if(k>3)for(let i=0;i<2;i++){g.add(new Blast({x:g.player.x,y:g.player.y,r:60,warn:1.05*g.warn}));yield 1.3}else yield 2.4;yield 2},
+  *boomerang(g,r,k){const n=3+Math.floor(k/1.6);for(let i=0;i<n;i++){const[x,y]=edge(g,r),a=aim(g,x,y),d=Math.hypot(g.player.x-x,g.player.y-y);for(const s of k>3.5?[-1,1]:[r.sign()])g.add(new Boomerang({x,y,ang:a+s*r.range(.1,.3),len:cl(d*1.25,380,700),wide:s*r.range(110,190),time:cl(2.8-k*.08,2.1,2.8)/g.spd,warn:1.05*g.warn}));yield .85*g.warn}yield 2.6},
+  *shears(g,r,k){const n=3+Math.floor(k/2.5);for(let i=0;i<n;i++){const[x,y]=edge(g,r);g.add(new Shears({x,y,ang:aim(g,x,y),open:cl(.28+k*.012,.28,.36),close:1/g.spd,warn:1.45*g.warn}));yield 1.5*g.warn;if(k>3&&i%2){const[u,v]=edge(g,r);g.add(new Shears({x:u,y:v,ang:aim(g,u,v),open:.28,close:1/g.spd,warn:1.45*g.warn}))}yield .5}yield 1.8},
+  *fuse(g,r,k){const n=3+Math.floor(k*.8);for(let i=0;i<n;i++){const v=r()<.5,f=r()<.5,m=3+(k>2?1:0),p=[];for(let j=0;j<=m;j++){let q=j===Math.floor(m/2)+(m%2&&r()<.5?1:0)?(v?g.player.x:g.player.y):r.range(70,S-70),w=(f?m-j:j)/m*(S+60)-30;p.push(v?[q,w]:[w,q])}g.add(new Fuse({pts:p,v:(430+k*16)*g.spd,burn:260+k*14,warn:1.15*g.warn}));yield cl(.95-k*.06,.5,.95)*g.warn}yield 2.4},
+  *tide(g,r,k){const n=2+(k>3?1:0);let s=r.int(0,3);for(let i=0;i<n;i++){g.add(new Tide({side:s,reach:cl(390+k*14,390,480),warn:1.35*g.warn,rise:2/g.spd,hold:.6,fall:1.2/g.spd}));yield 1.35*g.warn+1.4;if(k>1.8){const[x,y]=edge(g,r);g.add(new Marker({x,y,warn:.75*g.warn,follow:true}));yield .75*g.warn;const a=aim(g,x,y,g.lead);for(const o of[-.22,0,.22])shoot(g,x,y,a+o,205+k*6);g.sfx('shoot')}else yield .8;yield 1.5;s=k>4&&r()<.5?(s+2)%4:s^1}yield 1},
   // ---- world signatures ----
   *meteors(g,r,k){const n=4+Math.floor(k*.6);for(let i=0;i<n;i++){const h=i%2===0,[fx,fy]=far(g,r,130);g.add(new Blast({x:h?g.player.x:fx,y:h?g.player.y:fy,r:92,warn:1.15*g.warn,spawn:7+Math.floor(k/2),sv:150*g.spd}));yield .95*g.warn}yield 1.6},
   *shards(g,r,k){const n=3+Math.floor(k/2);for(let i=0;i<n;i++){const[x,y]=edge(g,r);g.add(new Marker({x,y,warn:.75*g.warn,follow:true}));yield .75*g.warn;shoot(g,x,y,aim(g,x,y),215,{r:14,shape:'shard',split:{at:1.05,n:7+Math.floor(k/2),v:165*g.spd}});g.sfx('shoot');yield .5*g.warn}yield 1.8},
@@ -48,7 +56,14 @@ export const LIGHT={
   *poke(g,r,k){for(let i=0;i<3;i++){g.add(new Blast({x:g.player.x,y:g.player.y,r:70,warn:1*g.warn}));yield 1.2}},
   *drift(g,r){const a=r()*TAU;for(let i=0;i<7;i++){const q=r.range(0,S),s=r.int(0,3);shoot(g,[0,S,q,q][s],[q,q,0,S][s],[0,Math.PI,Math.PI/2,-Math.PI/2][s]+r.range(-.4,.4),120,{r:10});yield .45}},
 };
+// Only on Hairline: short extras that arrive together with a main attack.
+export const HARD={...LIGHT,
+  *cut(g,r){for(let i=0;i<2;i++){const[x,y]=edge(g,r);g.add(new Shears({x,y,ang:aim(g,x,y),open:.28,close:1/g.spd,warn:1.45*g.warn}));yield 1.9}},
+  *spark(g,r,k){for(let i=0;i<3;i++){const v=r()<.5,p=[];for(let j=0;j<4;j++){const q=j===1?(v?g.player.x:g.player.y):r.range(60,S-60),w=j/3*(S+60)-30;p.push(v?[q,w]:[w,q])}g.add(new Fuse({pts:p,v:(420+k*12)*g.spd,burn:260,warn:1.2*g.warn}));yield 1.1}},
+  *loop(g,r){for(let i=0;i<3;i++){const[x,y]=edge(g,r);g.add(new Boomerang({x,y,ang:aim(g,x,y),len:Math.hypot(g.player.x-x,g.player.y-y)*1.2,wide:r.sign()*150,warn:1.05*g.warn,time:2.3}));yield 1.2}},
+  *strike(g,r){for(let i=0;i<4;i++){g.add(new Laser({x:g.player.x,y:g.player.y,ang:r()*TAU,w:22,warn:.95*g.warn,active:.25}));yield .8}},
+};
 // name -> [generator, minimum intensity]
-export const MAIN={lanes:0,rings:0,gates:0,crossfire:0,fan:0,blasts:0,sweep:.4,shock:.6,rain:.8,spiral:.9,missiles:.7,spinner:1,comet:.8,star:1.4,pincer:1.8,twins:1.5,collapse:1.2,tiles:1};
+export const MAIN={lanes:0,rings:0,gates:0,crossfire:0,fan:0,blasts:0,sweep:.4,shock:.6,rain:.8,spiral:.9,missiles:.7,spinner:1,comet:.8,star:1.4,pincer:1.8,twins:1.5,collapse:1.2,tiles:1,fuse:.5,boomerang:.6,tide:.9,pendulum:1.1,shears:1.3,lattice:1.7};
 // Training menu: hazard family -> patterns
-export const DRILLS={lasers:['lanes','crossfire','sweep','star'],bullets:['rings','fan','spiral','rain'],shockwaves:['shock'],walls:['gates','pincer'],spinners:['spinner','twins'],missiles:['missiles'],zones:['blasts','collapse','tiles'],echo:[]};
+export const DRILLS={lasers:['lanes','crossfire','sweep','star'],bullets:['rings','fan','spiral','rain'],shockwaves:['shock'],walls:['gates','pincer'],spinners:['spinner','twins'],missiles:['missiles'],zones:['blasts','collapse','tiles'],pendulums:['pendulum'],nets:['lattice'],boomerangs:['boomerang'],shears:['shears'],fuses:['fuse'],tides:['tide'],echo:[]};

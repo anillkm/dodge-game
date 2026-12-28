@@ -11,7 +11,9 @@ export function rectDist(x,y,rx,ry,rw,rh){
 export function segDist(x,y,x1,y1,x2,y2){
   const dx=x2-x1,dy=y2-y1,t=cl(((x-x1)*dx+(y-y1)*dy)/(dx*dx+dy*dy||1),0,1);return hyp(x-x1-dx*t,y-y1-dy*t);
 }
-class Hazard{
+// A theme may bring its own paint for live hazards (looks.js). Returns false when it does not.
+const look=(k,c,g,...a)=>{const L=g.pal.look;if(!L||!L[k])return false;c.save();L[k](c,...a);c.restore();return true};
+export class Hazard{
   constructor(kind){this.kind=kind;this.t=0;this.dead=false;this.near=Infinity;this.cool=0;this.rearm=.7}
   dist(){return Infinity}
   update(dt){this.t+=dt}
@@ -30,7 +32,7 @@ export class Laser extends Hazard{
       for(const s of[-1,1]){const o=h*s*(1-p*.75);c.beginPath();c.moveTo(x1+this.nx*o,y1+this.ny*o);c.lineTo(x2+this.nx*o,y2+this.ny*o);c.stroke()}
     }else{
       const e=this.t-this.warn,f=e<this.active?1:1-(e-this.active)/.18;
-      if(f>0)neonLine(c,x1,y1,x2,y2,this.w*(e<this.active?1:f*.6),col,f);
+      if(f>0&&!look('laser',c,g,this,g,e<this.active?1:f*.6,x1,y1,x2,y2))neonLine(c,x1,y1,x2,y2,this.w*(e<this.active?1:f*.6),col,f);
     }
   }
 }
@@ -49,8 +51,8 @@ export class Bullet extends Hazard{
     if(this.x<-40||this.y<-40||this.x>S+40||this.y>S+40||this.t>this.life)this.dead=true;
   }
   draw(c,g){
-    const s=bulletSprite(g.pal.hz,this.r,this.shape),R=s.R;
-    if(this.shape==='dot')c.drawImage(s,this.x-R,this.y-R,R*2,R*2);
+    const L=g.pal.look,s=L?null:bulletSprite(g.pal.hz,this.r,this.shape),R=s&&s.R;
+    if(L)L.bullet(c,this,g);else if(this.shape==='dot')c.drawImage(s,this.x-R,this.y-R,R*2,R*2);
     else{c.save();c.translate(this.x,this.y);c.rotate(Math.atan2(this.vy,this.vx));c.drawImage(s,-R,-R,R*2,R*2);c.restore()}
     if(this.split&&this.split.at-this.t<.6){c.strokeStyle=style.core;c.lineWidth=1.5;c.beginPath();c.arc(this.x,this.y,this.r+4+30*(this.split.at-this.t),0,TAU);c.stroke()}
   }
@@ -85,7 +87,7 @@ export class Shockwave extends Hazard{
       c.fillStyle=rgba(g.pal.safe,.10+.08*Math.sin(this.t*10));
       for(const q of this.gaps){c.beginPath();c.moveTo(this.x,this.y);c.arc(this.x,this.y,420,q.a-q.w/2,q.a+q.w/2);c.closePath();c.fill()}
     }else{
-      const R=Math.max(1,this.R());c.lineCap='round';
+      const R=Math.max(1,this.R());c.lineCap='round';if(look('shockwave',c,g,this,g,R))return;
       for(const[s,e]of this.arcs()){c.beginPath();c.arc(this.x,this.y,R,s,e);
         c.strokeStyle=col;c.globalAlpha=ga*.14;c.lineWidth=this.th*2.6;c.stroke();c.globalAlpha=ga*.95;c.lineWidth=this.th;c.stroke();c.strokeStyle=style.core;c.lineWidth=this.th*.36;c.stroke()}
       c.globalAlpha=ga;
@@ -113,16 +115,18 @@ export class Wall extends Hazard{
         grd.addColorStop(0,rgba(g.pal.safe,.4*p+.1));grd.addColorStop(1,rgba(g.pal.safe,0));c.fillStyle=grd;
         v?c.fillRect(d>0?0:S-320,m-w/2,320,w):c.fillRect(m-w/2,d>0?0:S-320,w,320);
       }
-    }else for(const r of this.rects())neonRect(c,...r,col);
+    }else if(!look('wall',c,g,this,g))for(const r of this.rects())neonRect(c,...r,col);
   }
 }
 export class Spinner extends Hazard{
   constructor(o){super('spinner');Object.assign(this,{x:400,y:400,arms:2,len:520,w:16,om:.8,ang:0,warn:1.3,life:8,flip:null,hub:26},o);this.rearm=.9;this.cur=this.om}
   ext(a=0){const t=this.t+a;if(t<this.warn)return 0;return this.len*ease(Math.min(1,(t-this.warn)/.9))*Math.min(1,Math.max(0,(this.warn+this.life-t)/.4))}
   dist(x,y,a=0){
-    const L=this.ext(a);if(L<=2)return Infinity;let m=hyp(x-this.x,y-this.y)-this.hub;const b=this.ang+this.cur*a;
+    const L=this.ext(a);if(L<=2)return Infinity;let m=hyp(x-this.x,y-this.y)-this.hub;const b=this.ang+(this.flip==null?this.cur*a:this.swept(this.t+a-this.warn)-this.swept(this.t-this.warn));
     for(let i=0;i<this.arms;i++){const an=b+i*TAU/this.arms;m=Math.min(m,segDist(x,y,this.x,this.y,this.x+Math.cos(an)*L,this.y+Math.sin(an)*L)-this.w/2)}return m;
   }
+  // Angle covered after q seconds, with the change of direction included.
+  swept(q){if(q<=0)return 0;const f=this.flip;if(q<f)return this.om*q;const e=q-f;return this.om*(f+Math.sin(Math.min(1,e/1.1)*Math.PI)*1.1/Math.PI-Math.max(0,e-1.1))}
   update(dt,g){
     const b=this.t<this.warn;this.t+=dt;if(b&&this.t>=this.warn)g.sfx('spin');
     if(this.flip!=null){const f=this.t-this.warn-this.flip;this.cur=f<0?this.om:this.om*Math.cos(Math.min(1,f/1.1)*Math.PI)}
@@ -132,8 +136,8 @@ export class Spinner extends Hazard{
     const col=g.pal.hz,p=Math.min(1,this.t/this.warn),L=this.ext();
     if(this.t<this.warn){c.strokeStyle=rgba(col,.2+.6*p);c.lineWidth=2;for(let i=0;i<this.arms;i++){const a=this.ang+i*TAU/this.arms;c.beginPath();c.moveTo(this.x,this.y);c.lineTo(this.x+Math.cos(a)*this.len*p,this.y+Math.sin(a)*this.len*p);c.stroke();
         c.beginPath();c.arc(this.x,this.y,90+i*0,a,a+.55*Math.sign(this.om)*p,this.om<0);c.stroke()}}
-    else for(let i=0;i<this.arms;i++){const a=this.ang+i*TAU/this.arms;neonLine(c,this.x,this.y,this.x+Math.cos(a)*L,this.y+Math.sin(a)*L,this.w,col)}
-    glow(c,this.x,this.y,this.hub*2.6,col,p);c.fillStyle=g.pal.bg;c.strokeStyle=style.core;c.lineWidth=3;c.beginPath();c.arc(this.x,this.y,this.hub*p,0,TAU);c.fill();c.stroke();
+    else if(!look('spinner',c,g,this,g,L))for(let i=0;i<this.arms;i++){const a=this.ang+i*TAU/this.arms;neonLine(c,this.x,this.y,this.x+Math.cos(a)*L,this.y+Math.sin(a)*L,this.w,col)}
+    if(!g.pal.look||this.t<this.warn){glow(c,this.x,this.y,this.hub*2.6,col,p);c.fillStyle=g.pal.bg;c.strokeStyle=style.core;c.lineWidth=3;c.beginPath();c.arc(this.x,this.y,this.hub*p,0,TAU);c.fill();c.stroke()}
     if(this.flip!=null){const f=this.warn+this.flip-this.t;if(f>0&&f<.8){c.strokeStyle=style.core;c.lineWidth=3;c.globalAlpha=1-f/.8;c.beginPath();c.arc(this.x,this.y,this.hub+30*f,0,TAU);c.stroke();c.globalAlpha=1}}
   }
 }
@@ -151,7 +155,7 @@ export class Homing extends Hazard{
   draw(c,g){
     const col=g.pal.hz;if(this.t<this.warn){const p=this.t/this.warn;glow(c,this.x,this.y,60*p+20,col,.8);c.strokeStyle=rgba(col,.5);c.lineWidth=2;c.beginPath();c.moveTo(this.x,this.y);c.lineTo(this.x+Math.cos(this.ang)*130*p,this.y+Math.sin(this.ang)*130*p);c.stroke();return}
     const n=this.tr.length;for(let i=0;i<n-2;i+=4){c.globalAlpha=i/n*.5;c.fillStyle=col;c.beginPath();c.arc(this.tr[i],this.tr[i+1],2+5*i/n,0,TAU);c.fill()}c.globalAlpha=1;
-    const end=this.warn+this.life-this.t,bl=end<1&&Math.sin(end*40)>0;
+    if(look('missile',c,g,this,g))return;const end=this.warn+this.life-this.t,bl=end<1&&Math.sin(end*40)>0;
     glow(c,this.x,this.y,38,col,.9);c.save();c.translate(this.x,this.y);c.rotate(this.ang);c.fillStyle=bl?col:style.core;c.strokeStyle=col;c.lineWidth=3;
     c.beginPath();c.moveTo(16,0);c.lineTo(-10,10);c.lineTo(-5,0);c.lineTo(-10,-10);c.closePath();c.fill();c.stroke();c.restore();
   }
@@ -167,7 +171,7 @@ export class Blast extends Hazard{
   draw(c,g){
     const col=g.pal.hz,p=this.t/this.warn;
     if(p<1){c.fillStyle=rgba(col,.14);c.beginPath();c.arc(this.x,this.y,this.r,0,TAU);c.fill();c.fillStyle=rgba(col,.12+.26*p);c.beginPath();c.arc(this.x,this.y,this.r*p,0,TAU);c.fill();c.strokeStyle=rgba(col,.55+.4*p);c.lineWidth=2.5;c.beginPath();c.arc(this.x,this.y,this.r,0,TAU);c.stroke()}
-    else{const e=this.t-this.warn,f=e<this.active?1:Math.max(0,1-(e-this.active)/.25);glow(c,this.x,this.y,this.r*1.9,col,f);c.fillStyle=rgba(style.core,.85*f);c.beginPath();c.arc(this.x,this.y,this.r*(e<this.active?1:f),0,TAU);c.fill();c.strokeStyle=rgba(col,f);c.lineWidth=8;c.stroke()}
+    else{const e=this.t-this.warn,f=e<this.active?1:Math.max(0,1-(e-this.active)/.25);if(look('blast',c,g,this,g,f,this.r*(e<this.active?1:f)))return;glow(c,this.x,this.y,this.r*1.9,col,f);c.fillStyle=rgba(style.core,.85*f);c.beginPath();c.arc(this.x,this.y,this.r*(e<this.active?1:f),0,TAU);c.fill();c.strokeStyle=rgba(col,f);c.lineWidth=8;c.stroke()}
   }
 }
 export class Collapse extends Hazard{
@@ -180,7 +184,7 @@ export class Collapse extends Hazard{
     const col=g.pal.hz;
     if(this.t<this.warn+this.shrink){const p=Math.min(1,this.t/this.warn);c.strokeStyle=rgba(g.pal.safe,.35+.4*Math.abs(Math.sin(this.t*6)));c.lineWidth=3;c.beginPath();c.arc(this.x,this.y,this.r1,0,TAU);c.stroke();c.fillStyle=rgba(g.pal.safe,.09*p);c.fill()}
     if(this.t<this.warn){c.strokeStyle=rgba(col,.3+.5*this.t/this.warn);c.lineWidth=10;c.strokeRect(5,5,S-10,S-10);return}
-    const R=this.rad();c.beginPath();c.rect(-60,-60,S+120,S+120);c.arc(this.x,this.y,R,0,TAU,true);c.fillStyle=rgba(col,.24);c.fill();
+    const R=this.rad();c.beginPath();c.rect(-60,-60,S+120,S+120);c.arc(this.x,this.y,R,0,TAU,true);c.fillStyle=rgba(col,.24);c.fill();if(look('collapse',c,g,this,g,R))return;
     c.beginPath();c.arc(this.x,this.y,R+4,0,TAU);c.strokeStyle=rgba(col,.3);c.lineWidth=22;c.stroke();c.strokeStyle=col;c.lineWidth=8;c.stroke();c.strokeStyle=style.core;c.lineWidth=3;c.stroke();
   }
 }
@@ -192,7 +196,7 @@ export class Tiles extends Hazard{
     const q=S/this.n,col=g.pal.hz,p=this.t/this.warn,e=this.t-this.warn,f=e<this.active?1:Math.max(0,1-(e-this.active)/.2);
     for(const k of this.on){const x=k%this.n*q+3,y=Math.floor(k/this.n)*q+3,z=q-6;
       if(p<1){c.fillStyle=rgba(col,.1+.2*p);c.fillRect(x,y,z,z);c.strokeStyle=rgba(col,.4+.5*p);c.lineWidth=2;c.strokeRect(x+1,y+1,z-2,z-2);const i=z/2*(1-p);c.strokeRect(x+i,y+i,z-2*i,z-2*i)}
-      else{c.fillStyle=rgba(col,.75*f);c.fillRect(x,y,z,z);c.fillStyle=rgba(style.core,.7*f);c.fillRect(x+10,y+10,z-20,z-20)}}
+      else if(!look('tiles',c,g,this,g,f,x,y,z)){c.fillStyle=rgba(col,.75*f);c.fillRect(x,y,z,z);c.fillStyle=rgba(style.core,.7*f);c.fillRect(x+10,y+10,z-20,z-20)}}
   }
 }
 export class Comet extends Hazard{
@@ -207,7 +211,7 @@ export class Comet extends Hazard{
   draw(c,g){
     const col=g.pal.hz,p=Math.min(1,this.t/this.warn);
     if(p<1){const a=Math.atan2(this.vy,this.vx);c.strokeStyle=rgba(col,.3+.6*p);c.lineWidth=3;c.beginPath();c.arc(this.x,this.y,this.r*(2-p),0,TAU);c.stroke();c.beginPath();c.moveTo(this.x+Math.cos(a)*this.r,this.y+Math.sin(a)*this.r);c.lineTo(this.x+Math.cos(a)*(this.r+140*p),this.y+Math.sin(a)*(this.r+140*p));c.stroke();return}
-    for(let i=0,n=this.tr.length;i<n-1;i+=6){c.globalAlpha=i/n*.28;c.fillStyle=col;c.beginPath();c.arc(this.tr[i],this.tr[i+1],this.r*(.4+.6*i/n),0,TAU);c.fill()}c.globalAlpha=1;
+    for(let i=0,n=this.tr.length;i<n-1;i+=6){c.globalAlpha=i/n*.28;c.fillStyle=col;c.beginPath();c.arc(this.tr[i],this.tr[i+1],this.r*(.4+.6*i/n),0,TAU);c.fill()}c.globalAlpha=1;if(look('comet',c,g,this,g))return;
     glow(c,this.x,this.y,this.r*2.3,col,.9);c.fillStyle=col;c.beginPath();c.arc(this.x,this.y,this.r,0,TAU);c.fill();c.fillStyle=style.core;c.beginPath();c.arc(this.x,this.y,this.r*.68,0,TAU);c.fill();
     c.fillStyle=col;c.beginPath();c.arc(this.x+this.r*.2,this.y-this.r*.12,this.r*.22,0,TAU);c.fill();
   }
@@ -218,5 +222,5 @@ export class Orbiter extends Hazard{
   at(a=0){const t=this.t+a,l=Math.max(0,t-this.warn),R=this.rad+this.amp*Math.sin(l*1.1),q=this.t0+this.om*l;return[this.cx+Math.cos(q)*R,this.cy+Math.sin(q)*R]}
   dist(x,y,a=0){if(this.t+a<this.warn)return Infinity;const[u,v]=this.at(a);return hyp(x-u,y-v)-this.r}
   update(dt){this.t+=dt;if(this.t>this.warn+this.life)this.dead=true}
-  draw(c,g){const[u,v]=this.at(),col=g.pal.hz;if(this.t<this.warn){const p=this.t/this.warn;c.strokeStyle=rgba(col,.25+.6*p);c.lineWidth=2;c.beginPath();c.arc(u,v,this.r*(2.4-1.4*p),0,TAU);c.stroke();c.strokeStyle=rgba(col,.12*p);c.beginPath();c.arc(this.cx,this.cy,this.rad,0,TAU);c.stroke();return}const s=bulletSprite(col,this.r,'dot'),R=s.R;c.drawImage(s,u-R,v-R,R*2,R*2)}
+  draw(c,g){const[u,v]=this.at(),col=g.pal.hz;if(this.t<this.warn){const p=this.t/this.warn;c.strokeStyle=rgba(col,.25+.6*p);c.lineWidth=2;c.beginPath();c.arc(u,v,this.r*(2.4-1.4*p),0,TAU);c.stroke();c.strokeStyle=rgba(col,.12*p);c.beginPath();c.arc(this.cx,this.cy,this.rad,0,TAU);c.stroke();return}if(look('orbiter',c,g,this,g,u,v))return;const s=bulletSprite(col,this.r,'dot'),R=s.R;c.drawImage(s,u-R,v-R,R*2,R*2)}
 }

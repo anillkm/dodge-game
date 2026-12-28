@@ -2,6 +2,7 @@
 // Balance knobs. Read numbers.html, change a value a little, run "npm test", publish.
 export const TUNE={
  shock:{speed:.93,gap:1.12}, // shockwaves ended a third of all runs, twice as many as anything else
+ hairline:{climb:.38,gap:4.3}, // extra density per wave, and the pause between overlapping attacks
  ramp:.7, // share of a hard difficulty's extra density in wave 1. It reaches all of it in wave 4
 };
 export const WORLDS=[
@@ -16,7 +17,7 @@ export const DIFFS=[
  {id:'standard',name:'Standard',blurb:'The intended ride, 3 hearts',warn:1,spd:1,dens:0,lead:0,hp:3,mul:1},
  {id:'sharp',name:'Sharp',blurb:'Quicker tells, shots lead you',warn:.88,spd:1.1,dens:.8,lead:.12,hp:3,mul:1.5},
  {id:'brutal',name:'Brutal',blurb:'Overlapping attacks, 2 hearts',warn:.78,spd:1.2,dens:1.7,lead:.2,hp:2,mul:2.2},
- {id:'hairline',name:'Hairline',blurb:'One heart. No excuses.',warn:.7,spd:1.28,dens:2.5,lead:.26,hp:1,mul:3.2},
+ {id:'hairline',name:'Hairline',blurb:'One heart. No excuses.',warn:.7,spd:1.28,dens:3.4,lead:.26,hp:1,mul:3.2},
 ];
 export const MODES=[
  {id:'adventure',name:'Adventure',blurb:'Five worlds, five bosses, one build.'},
@@ -29,7 +30,7 @@ export const MODES=[
 ];
 export const TAGS={dash:'Blur',edge:'Knife Dancer',echo:'Duet',guard:'Phoenix',flux:'Tempo',beat:'Metronome',risk:'High Roller'};
 export const SETS={
- dash:'Every second dash costs nothing.',edge:'Perfect grazes score double.',echo:'Your Echo wipes out every hazard it touches.',guard:'Once per run, come back with one heart.',flux:'After a hit, time slows for two seconds.',beat:'Every 16th beat clears the bullets around you.',risk:'Challenges pay triple.'};
+ dash:'Every second dash costs nothing.',edge:'Perfect grazes score 60% more.',echo:'Your Echo wipes out every hazard it touches.',guard:'Once per run, come back with one heart.',flux:'After a hit, time slows for two seconds.',beat:'Every 16th beat clears the bullets around you.',risk:'Challenges pay double.'};
 // u(s) mutates run stats. max = how many times it can be taken.
 export const UPGRADES=[
  {id:'fuse',tag:'dash',name:'Quick Fuse',desc:'Dash recharges 18% faster',max:3,u:s=>s.dashCd*=.82},
@@ -37,40 +38,40 @@ export const UPGRADES=[
  {id:'shockstep',tag:'dash',name:'Shockstep',desc:'Landing a dash clears nearby bullets',max:3,u:s=>s.dashClear+=s.dashClear?35:85},
  {id:'charge',tag:'dash',name:'Second Wind',desc:'+1 dash charge',max:2,u:s=>s.charges++},
  {id:'bounty',tag:'dash',name:'Phase Bounty',desc:'Dashing through danger pays double',max:2,u:s=>s.phaseMul++},
- {id:'eyes',tag:'edge',name:'Wide Eyes',desc:'Graze range +20%',max:3,u:s=>s.graze*=1.2},
- {id:'razor',tag:'edge',name:'Razor Taste',desc:'Perfect window +35%',max:2,u:s=>s.perfect*=1.35},
- {id:'momentum',tag:'edge',name:'Momentum',desc:'Multiplier grows 25% faster',max:3,u:s=>s.gain*=1.25},
- {id:'slip',tag:'edge',name:'Slipstream',desc:'Grazing speeds you up for a second',max:2,u:s=>s.slip+=.16},
- {id:'static',tag:'edge',name:'Static Charge',desc:'Every 12 grazes release a clearing pulse',max:2,u:s=>s.static=s.static?8:12},
- {id:'memory',tag:'echo',name:'Fond Memory',desc:'Echo grazes pay 60% more',max:3,u:s=>s.echoMul+=.6},
+ {id:'eyes',tag:'edge',name:'Wide Eyes',desc:'Graze range +7%',max:3,u:s=>s.graze+=2.4},
+ {id:'razor',tag:'edge',name:'Razor Taste',desc:'Perfect window +30%',max:2,u:s=>s.perfect+=2.7},
+ {id:'momentum',tag:'edge',name:'Momentum',desc:'Multiplier grows 20% faster',max:3,u:s=>s.gain+=.2},
+ {id:'slip',tag:'edge',name:'Slipstream',desc:'Grazing speeds you up for a second',max:2,u:s=>s.slip+=.12},
+ {id:'static',tag:'edge',name:'Static Charge',desc:'Every 10 grazes release a clearing pulse, every 7 with two',max:2,u:s=>s.static=s.static?7:10},
+ {id:'memory',tag:'echo',name:'Fond Memory',desc:'Echo grazes pay 45% more',max:3,u:s=>s.echoMul+=.45},
  {id:'distant',tag:'echo',name:'Distant Past',desc:'Your Echo lags 0.7 s further behind',max:2,u:s=>s.echoDelay+=.7},
  {id:'kindred',tag:'echo',name:'Kindred',desc:'First Echo touch each wave is harmless',max:1,u:s=>s.kindred=1},
  {id:'resonance',tag:'echo',name:'Resonance',desc:'Echo grazes recharge your dash',max:1,u:s=>s.resonance=1},
  {id:'lull',tag:'echo',name:'Lullaby',desc:'Echo visits are 25% shorter',max:2,u:s=>s.echoDur*=.75},
- {id:'heart',tag:'guard',name:'Extra Heart',desc:'+1 maximum heart, and fill it',max:3,u:(s,g)=>{s.maxHp++;g.heal(1)}},
+ {id:'heart',tag:'guard',name:'Extra Heart',desc:'+1 maximum heart, and fill it',max:2,u:(s,g)=>{s.maxHp++;g.heal(1)}},
  {id:'patch',tag:'guard',name:'Patch Kit',desc:'Heal one heart every 3 waves',max:1,u:(s,g)=>{s.patch=3;g.heal(1)}},
  {id:'after',tag:'guard',name:'Afterimage',desc:'Safe for 0.8 s longer after a hit',max:2,u:s=>s.inv+=.8},
  {id:'soft',tag:'guard',name:'Soft Landing',desc:'Hits cost less of your multiplier',max:2,u:s=>s.loss*=.7},
- {id:'bubble',tag:'guard',name:'Bubble',desc:'A shield blocks one hit every 40 s',max:2,u:s=>s.bubble=s.bubble?25:40},
- {id:'print',tag:'flux',name:'Small Print',desc:'Hitbox 12% smaller',max:2,u:s=>s.hit*=.88},
+ {id:'bubble',tag:'guard',name:'Bubble',desc:'A shield blocks one hit every 50 s, every 35 s with two',max:2,u:s=>s.bubble=s.bubble?35:50},
+ {id:'print',tag:'flux',name:'Small Print',desc:'Hitbox 9% smaller',max:2,u:s=>s.hit-=.63},
  {id:'fleet',tag:'flux',name:'Fleet',desc:'Move 8% faster',max:3,u:s=>s.speed*=1.08},
  {id:'bullet',tag:'flux',name:'Held Breath',desc:'Perfect grazes slow time briefly',max:2,u:s=>s.breath+=.35},
- {id:'bloom',tag:'flux',name:'Slow Bloom',desc:'Hazards move 5% slower',max:3,u:s=>s.haz*=.95},
- {id:'over',tag:'flux',name:'Overtime',desc:'All points +15%',max:3,u:s=>s.score*=1.15},
- {id:'finish',tag:'flux',name:'Big Finish',desc:'Wave clear bonus doubled',max:2,u:s=>s.finish*=2},
+ {id:'bloom',tag:'flux',name:'Slow Bloom',desc:'Hazards move 4% slower',max:3,u:s=>s.haz-=.04},
+ {id:'over',tag:'flux',name:'Overtime',desc:'All points +10%',max:3,u:s=>s.score+=.1},
+ {id:'finish',tag:'flux',name:'Big Finish',desc:'Wave clear bonus +60%',max:2,u:s=>s.finish+=.6},
  {id:'chain',tag:'edge',name:'Hot Streak',desc:'Three Perfects in a row refill every dash',max:1,u:s=>s.chain=1},
- {id:'twin',tag:'echo',name:'Twinsong',desc:'One more Echo, and Echo grazes pay double',max:1,u:s=>{s.twin=1;s.echoMul*=2}},
+ {id:'twin',tag:'echo',name:'Twinsong',desc:'One more Echo, and Echo grazes pay 80% more',max:1,u:s=>{s.twin=1;s.echoMul+=.8}},
  {id:'mend',tag:'guard',name:'Silver Lining',desc:'Surviving a challenge heals one heart',max:1,u:s=>s.mend=1},
- {id:'onbeat',tag:'beat',name:'In the Pocket',desc:'Grazes on the beat pay 50% more',max:3,u:s=>s.onbeat+=.5},
+ {id:'onbeat',tag:'beat',name:'In the Pocket',desc:'Grazes on the beat pay 40% more',max:3,u:s=>s.onbeat+=.4},
  {id:'kickb',tag:'beat',name:'Downbeat Dash',desc:'Dashing on the beat refunds half the recharge',max:2,u:s=>s.kickb+=.5},
  {id:'cres',tag:'beat',name:'Crescendo',desc:'Your multiplier holds 2 s longer',max:2,u:s=>s.idle+=2},
- {id:'back',tag:'beat',name:'Backbeat',desc:'32 beats without a hit: multiplier +1',max:2,u:s=>s.back=s.back?16:32},
- {id:'bassl',tag:'beat',name:'Bass Boost',desc:'Clearing pulses reach 30% further',max:2,u:s=>s.pulse*=1.3},
- {id:'greed',tag:'risk',name:'Greed',desc:'All points +30%, hazards 6% faster',max:3,u:s=>{s.score*=1.3;s.haz*=1.06}},
+ {id:'back',tag:'beat',name:'Backbeat',desc:'48 beats without a hit: multiplier +0.5. 32 beats with two',max:2,u:s=>s.back=s.back?32:48},
+ {id:'bassl',tag:'beat',name:'Bass Boost',desc:'Clearing pulses reach 40% further',max:2,u:s=>s.pulse+=.4},
+ {id:'greed',tag:'risk',name:'Greed',desc:'All points +18%, hazards 6% faster',max:3,u:s=>{s.score+=.18;s.haz+=.06}},
  {id:'glass',tag:'risk',name:'Glass Heart',desc:'Multiplier grows 50% faster, one heart less',max:1,ok:g=>g.s.maxHp>1,u:(s,g)=>{s.gain*=1.5;s.maxHp--;g.hp=Math.min(g.hp,s.maxHp)}},
- {id:'dare',tag:'risk',name:'Dare Me',desc:'Challenge bonuses +75%',max:2,u:s=>s.dare+=.75},
- {id:'edgew',tag:'risk',name:'Last Breath',desc:'Points double while you have one heart',max:1,ok:g=>g.s.maxHp>1,u:s=>s.edgew=1},
- {id:'dd',tag:'risk',name:'Double Down',desc:'Waves without a hit pay a double clear bonus',max:2,u:s=>s.dd++},
+ {id:'dare',tag:'risk',name:'Dare Me',desc:'Challenge bonuses +50%',max:2,u:s=>s.dare+=.5},
+ {id:'edgew',tag:'risk',name:'Last Breath',desc:'Points +50% while you have one heart',max:1,ok:g=>g.s.maxHp>1,u:s=>s.edgew=1},
+ {id:'dd',tag:'risk',name:'Double Down',desc:'Waves without a hit pay 60% more clear bonus',max:2,u:s=>s.dd+=.6},
 ];
 export const baseStats=hp=>({maxHp:hp,speed:330,hit:7,dashCd:1.7,dashLen:1,dashClear:0,charges:1,phaseMul:1,graze:34,perfect:9,gain:1,slip:0,static:0,echoMul:1,echoDelay:2.6,echoDur:1,kindred:0,resonance:0,patch:0,inv:1.5,loss:.5,bubble:0,breath:0,haz:1,score:1,finish:1,chain:0,twin:0,mend:0,onbeat:0,kickb:0,idle:5,back:0,pulse:1,dare:0,edgew:0,dd:0});
 // Weekly events rotate, so every reward comes back.

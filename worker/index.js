@@ -47,8 +47,8 @@ export function plausible(r,mode,diff,elapsed){
   if(r.grazes>r.time*9+20||r.phase>r.time*8+20||r.echo>r.grazes)return'Too many grazes for the time played';
   if(r.waves>r.time/8+2||mode==='rush'&&(r.time>80||r.waves>1)||mode==='bossrush'&&r.waves>5||mode==='adventure'&&r.wave>25)return'Too many waves for the time played';
   if(r.upgrades>r.waves*.75+9||r.events>r.time/7+2)return'Bad run data';
-  const mul=FIXED[mode]?1:DIFF[diff],F=mul*4*Math.min(3.4,Math.pow(1.3,r.upgrades));
-  const cap=(t,g,e,p,ev,wv,w)=>F*10*(10*t+600*Math.max(0,g-e)+4500*e+900*p)+mul*3.4*ev*42000+mul*3.4*wv*(2500+60*(w+1))*8+1500;
+  const mul=FIXED[mode]?1:DIFF[diff],F=mul*3.4*Math.min(2.8,Math.pow(1.25,r.upgrades));
+  const cap=(t,g,e,p,ev,wv,w)=>F*10*(10*t+600*Math.max(0,g-e)+4500*e+900*p)+mul*3.4*ev*42000+mul*3.4*wv*(2500+60*(w+1))*9+1500;
   if(r.score>cap(r.time,r.grazes,r.echo,r.phase,r.events,r.waves,r.wave))return'Score is too high for this run';
   const l=r.log;if(!Array.isArray(l)||l.length<Math.min(r.waves,300)||l.length>400)return'Bad run data';
   // A normal wave lasts at least 17 seconds, and only every fifth one is a boss that can end sooner.

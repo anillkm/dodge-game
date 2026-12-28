@@ -26,6 +26,11 @@ The output appears in the public log of the run. A message also hides itself aft
 
 https://echoskim.pages.dev/numbers shows where runs end, as anonymous totals. The knobs are in `TUNE` at the top of `public/js/content.js`.
 
+## Fairness and balance tests
+
+- `node tests/escape.mjs 3000` plays thousands of seeded stretches and fails if there is ever no way out
+- `node tests/balance.mjs 12 ups` compares every upgrade with a run without upgrades
+
 ## Develop
 
 - `npm start` runs the game and the leaderboard locally at http://localhost:8787
@@ -34,11 +39,13 @@ https://echoskim.pages.dev/numbers shows where runs end, as anonymous totals. Th
 | File | What it holds |
 | --- | --- |
 | `public/js/game.js` | Rules, scoring, waves, the Echo |
-| `public/js/hazards.js`, `public/js/patterns.js`, `public/js/bosses.js` | Everything that tries to hit you |
+| `public/js/hazards.js`, `public/js/hazards2.js`, `public/js/patterns.js`, `public/js/bosses.js` | Everything that tries to hit you |
 | `public/js/content.js`, `public/js/cosmetics.js`, `public/js/store.js` | Worlds, upgrades, unlocks, missions, awards |
 | `public/js/breaks.js` | Empty hook for adding ads later |
-| `public/js/challenges.js` | The 18 surprise challenges |
+| `public/js/challenges.js` | The 28 surprise challenges |
 | `public/js/themes.js` | Themes for the arena, menus and sounds |
+| `public/js/reach.js` | Makes sure every attack leaves a way out |
+| `public/js/nations.js`, `public/js/looks.js` | Flag and football themes, and how a theme repaints the hazards |
 | `public/js/tracks.js`, `public/js/audio.js` | Music and sound effects |
 | `public/js/premium.js`, `public/js/premium-themes.js` | Legendary and Mythic cosmetics |
 | `public/js/tr.js` | All Turkish wording |
