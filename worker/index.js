@@ -30,6 +30,10 @@ async function setup(db){
     q('CREATE TABLE IF NOT EXISTS duels(id TEXT PRIMARY KEY,seed INTEGER NOT NULL,mode TEXT NOT NULL,diff TEXT NOT NULL,world INTEGER NOT NULL,mods TEXT NOT NULL,pid TEXT NOT NULL,at INTEGER NOT NULL)'),
     q('CREATE TABLE IF NOT EXISTS duel_runs(duel TEXT NOT NULL,pid TEXT NOT NULL,name TEXT NOT NULL,score INTEGER NOT NULL,wave INTEGER NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(duel,pid))'),
     q('CREATE TABLE IF NOT EXISTS ends(week INTEGER NOT NULL,mode TEXT NOT NULL,diff TEXT NOT NULL,world TEXT NOT NULL,wave INTEGER NOT NULL,cause TEXT NOT NULL,n INTEGER NOT NULL,secs INTEGER NOT NULL,PRIMARY KEY(week,mode,diff,world,wave,cause)) WITHOUT ROWID'),
+    // What the ranking reset of December 2026 took out, kept private. Nothing reads it.
+    q('CREATE TABLE IF NOT EXISTS old_best(board TEXT,period TEXT,pid TEXT,score INTEGER,wave INTEGER,title TEXT,at INTEGER)'),
+    q('CREATE TABLE IF NOT EXISTS old_champ(day TEXT,pid TEXT,msg TEXT,edits INTEGER,hidden INTEGER,at INTEGER)'),
+    q('CREATE TABLE IF NOT EXISTS old_ghosts(day TEXT,pid TEXT,score INTEGER,path TEXT,at INTEGER)'),
     ...T1.map(t=>q(t)),
     q('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)').bind('secret',crypto.randomUUID()+crypto.randomUUID()),
   ]);
@@ -103,6 +107,8 @@ async function api(req,env,url){
     const tk=await ticket(b.ticket);if(tk.error)return no(tk.error,403);const{id,at:ts,mode:m,diff:d}=tk;if(m!==b.mode||d!==(FIXED[m]||b.diff))return no('Ticket is for another mode',403);
     const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);if(!await limit(db,'r'+pl.id+dayKey(now),600,now))return no('Too many tries. Come back tomorrow.',429);const why=plausible(b.run,m,d,(now-ts)/1000);if(why)return no(why,422);
     const first=await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run();if(!first.meta.changes)return no('This run was already submitted',409);
+    // A run that began before the rankings were reset belongs to the old ones. It still counts for the league.
+    const rs=await db.prepare("SELECT v FROM meta WHERE k='reset1'").first();if(rs&&+ts<+rs.v){await social.leagueRun(db,pl.id,Math.floor(b.run.score),now,+ts);return no('The rankings started over while you were playing. Your next run counts.',410)}
     // Runs count for the day they started, with a short grace period around midnight.
     const bd=m+':'+d,s=Math.floor(b.run.score),w=Math.floor(b.run.wave),ti=typeof b.title==='string'&&Object.hasOwn(TITLES,b.title)?b.title:'',P=[day0(+ts),weekKey(+ts),'all'];
     await db.batch([...P.map(q=>db.prepare('INSERT INTO best(board,period,pid,score,wave,title,at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(board,period,pid) DO UPDATE SET score=excluded.score,wave=excluded.wave,title=excluded.title,at=excluded.at WHERE excluded.score>best.score').bind(bd,q,pl.id,s,w,ti,now)),

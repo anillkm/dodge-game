@@ -24,7 +24,7 @@ export async function fold(db,from,to){
     db.prepare('UPDATE OR IGNORE champ SET pid=? WHERE pid=?').bind(to,from),db.prepare('UPDATE OR IGNORE lg SET pid=? WHERE pid=?').bind(to,from),db.prepare('UPDATE ghosts SET pid=? WHERE pid=?').bind(to,from),db.prepare('UPDATE OR IGNORE duel_runs SET pid=? WHERE pid=?').bind(to,from),
     ...wipe(db,from)]);
 }
-export const wipe=(db,pid)=>[...['best','champ','reports','lg','ghosts','duel_runs'].map(t=>db.prepare(`DELETE FROM ${t} WHERE pid=?`).bind(pid)),db.prepare("UPDATE duels SET pid='' WHERE pid=?").bind(pid),db.prepare('DELETE FROM players WHERE id=?').bind(pid)];
+export const wipe=(db,pid)=>[...['best','champ','reports','lg','ghosts','duel_runs','old_best','old_champ','old_ghosts'].map(t=>db.prepare(`DELETE FROM ${t} WHERE pid=?`).bind(pid)),db.prepare("UPDATE duels SET pid='' WHERE pid=?").bind(pid),db.prepare('DELETE FROM players WHERE id=?').bind(pid)];
 // The game's maker owns every cosmetic. The account number is a Cloudflare secret, compared only after the session is checked.
 const all=(env,uid)=>uid&&(env.OWNER_UID===uid||(env.EXTRA_UIDS||'').split(',').includes(uid))?{all:1}:{};
 const nameOf=async(db,pid)=>pid?await db.prepare('SELECT id,name FROM players WHERE id=?').bind(pid).first():null;

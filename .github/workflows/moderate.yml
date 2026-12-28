@@ -6,7 +6,7 @@ on:
         description: What to do
         type: choice
         required: true
-        options: [health, balance, show, remove-message, restore-message, ban-player, unban-player, delete-player]
+        options: [health, balance, reset-rankings, show, remove-message, restore-message, ban-player, unban-player, delete-player]
       player:
         description: Nickname, only for ban, unban and delete
         required: false
@@ -28,5 +28,6 @@ jobs:
       - name: Run
         run: |
           node tools/moderate.mjs > "$RUNNER_TEMP/q.sql"
-          cd "$RUNNER_TEMP" && ./wr/node_modules/.bin/wrangler d1 execute echoskim-scores --remote --yes --json --command "$(cat q.sql)" > out.json
+          cd "$RUNNER_TEMP"; if [ "$ACTION" = reset-rankings ]; then ./wr/node_modules/.bin/wrangler d1 time-travel info echoskim-scores 2>&1 | grep -io "bookmark.*" | head -1; fi
+          ./wr/node_modules/.bin/wrangler d1 execute echoskim-scores --remote --yes --json --command "$(cat q.sql)" > out.json
           node -e 'for(const r of JSON.parse(require("fs").readFileSync("out.json","utf8")))console.log(r.results&&r.results.length?JSON.stringify(r.results,null,1):"Done, rows changed: "+(r.meta&&r.meta.changes))'

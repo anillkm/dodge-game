@@ -379,6 +379,7 @@ Score is too high for this run = Skor bu oyun için fazla yüksek
 Waves do not add up = Dalga kayıtları tutmuyor
 Bad run data = Oyun verisi hatalı
 Bad ticket = Oyun kaydı doğrulanamadı
+The rankings started over while you were playing. Your next run counts. = Sen oynarken sıralamalar sıfırlandı. Sonraki oyunun sayılacak.
 Ticket expired = Oyun kaydının süresi doldu
 Ticket is for another mode = Oyun kaydı başka bir moda ait
 This run was already submitted = Bu oyun zaten gönderildi

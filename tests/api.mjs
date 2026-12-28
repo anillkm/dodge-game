@@ -28,4 +28,10 @@ assert.equal((await call('/api/submit','{'))[0],400);assert.equal((await call('/
 for(const m of['Good luck!','çok sıkı bir oyun','Dickens rules','şikayet yok','I got it','Class act, 10/10','assassin mode','pic of the day'])assert.ok(checkMessage(m).ok,m);
 for(const m of['f u c k you','sh1t','amk','siktir git','orospu','piç','oç','göt','n1gger','join discord','www.x','a.gg','call 05321234567','<b>hi','kys','s.i.k.t.i.r'])assert.ok(!checkMessage(m).ok,m);
 assert.ok(checkName('Anıl').ok&&checkName('Dickens').ok&&!checkName('Admin').ok);assert.equal(nameKey('Işık'),nameKey('isik'));
+// the ranking reset: copies, empties, runs once, and leaves everything else alone
+{const {RESET}=await import('../tools/moderate.mjs'),D=env.DB,n=async t=>(await D.prepare('SELECT COUNT(*) AS n FROM '+t).first()).n,run=async()=>{for(const q of RESET.split('; '))await D.prepare(q).run()};
+  const before=await tk(),b=await n('best'),pl=await n('players'),lg=JSON.stringify((await D.prepare('SELECT * FROM lg').all()).results);assert.ok(b>0);shift=0;await run();shift+=1000;assert.equal(await n('best'),0);assert.equal(await n('champ'),0);assert.equal(await n('ghosts'),0);assert.equal(await n('old_best'),b);assert.equal(await n('players'),pl);assert.equal(JSON.stringify((await D.prepare('SELECT * FROM lg').all()).results),lg);
+  assert.equal((await call('/api/home',null))[1].champion,null);
+  await D.prepare("UPDATE meta SET v=? WHERE k='reset1'").bind(String(Date.now())).run();shift=0;const old=await tk();await D.prepare("UPDATE meta SET v=? WHERE k='reset1'").bind(String(Date.now()+1)).run();shift+=210e3;
+  assert.equal((await call('/api/submit',{...M,ticket:old,auth:neo,run:RUN}))[0],410,'a run from before the reset');const r=await go(neo);assert.equal(r[0],200);assert.equal(r[1].day,1);assert.ok(r[1].champion);const k=await n('best');await run();assert.equal(await n('best'),k,'never twice')}
 console.log('leaderboard API ok');
