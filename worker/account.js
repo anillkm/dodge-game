@@ -26,7 +26,7 @@ export async function fold(db,from,to){
 }
 export const wipe=(db,pid)=>[...['best','champ','reports','lg','ghosts','duel_runs'].map(t=>db.prepare(`DELETE FROM ${t} WHERE pid=?`).bind(pid)),db.prepare("UPDATE duels SET pid='' WHERE pid=?").bind(pid),db.prepare('DELETE FROM players WHERE id=?').bind(pid)];
 // The game's maker owns every cosmetic. The account number is a Cloudflare secret, compared only after the session is checked.
-const all=(env,uid)=>env.OWNER_UID&&env.OWNER_UID===uid?{all:1}:{};
+const all=(env,uid)=>uid&&(env.OWNER_UID===uid||(env.EXTRA_UIDS||'').split(',').includes(uid))?{all:1}:{};
 const nameOf=async(db,pid)=>pid?await db.prepare('SELECT id,name FROM players WHERE id=?').bind(pid).first():null;
 const saveOf=async(db,uid)=>{const r=await db.prepare('SELECT save,rev FROM users WHERE uid=?').bind(uid).first();return{rev:r.rev,save:r.save?JSON.parse(r.save):null}};
 export async function account(path,b,{db,env,now,no,out,auth,sign,same,take}){

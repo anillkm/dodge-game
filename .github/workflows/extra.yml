@@ -1,0 +1,24 @@
+name: Set the extra full-access accounts
+on:
+  workflow_dispatch:
+    inputs:
+      nicknames: { description: "Exact nicknames, separated by commas. Replaces the whole list; the owner account is separate.", required: true }
+permissions: { contents: read }
+jobs:
+  extra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NICKS: ${{ inputs.nicknames }}
+    steps:
+      - run: npm install --prefix "$RUNNER_TEMP/wr" wrangler@4 --no-audit --no-fund
+      - name: Find the accounts and store their numbers as a secret, without printing them
+        run: |
+          cd "$RUNNER_TEMP"; W=./wr/node_modules/.bin/wrangler
+          Q=$(node -e 'const l=process.env.NICKS.split(",").map(x=>x.trim().normalize("NFC")).filter(Boolean);console.log("SELECT p.name,u.uid FROM players p LEFT JOIN users u ON u.pid=p.id WHERE p.name IN ("+l.map(x=>"\u0027"+x.replace(/\u0027/g,"\u0027\u0027")+"\u0027").join(",")+")")')
+          "$W" d1 execute echoskim-scores --remote --yes --json --command "$Q" > out.json 2> /dev/null
+          node -e 'const l=process.env.NICKS.split(",").map(x=>x.trim().normalize("NFC")).filter(Boolean),r=JSON.parse(require("fs").readFileSync("out.json","utf8"))[0].results;let ok=l.length>0;const ids=l.map((n,i)=>{const m=r.filter(x=>x.name===n),g=m.filter(x=>x.uid);console.log("account "+(i+1)+": players "+m.length+", with Google "+g.length);if(g.length!==1)ok=false;return g[0]&&g[0].uid});if(!ok){console.log("nothing changed");process.exit(1)}require("fs").writeFileSync("uids",ids.join(","))'
+          "$W" pages secret put EXTRA_UIDS --project-name echoskim < uids > /dev/null 2>&1 && echo "secret saved"
+          rm -f uids out.json

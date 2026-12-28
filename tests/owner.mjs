@@ -22,4 +22,8 @@ const s=JSON.parse(mem[K]).s;for(const b of[{auth:{s},rev:0},{auth:{s,uid},uid,a
 S.grant.on=true;await C.sync();assert.equal(has(),base,'the server has the last word');S.store.eq.skin='firstecho';S.refresh();assert.equal(S.store.eq.skin,'spark');
 await C.signOut();await login('111111');assert.equal(has(),total(),'back on the next sign-in');assert.equal(S.store.eq.skin,'firstecho');
 mem.x=JSON.parse(mem[K]).s;await post('/api/account/out',{auth:{s:mem.x}});await C.sync();assert.equal(has(),base,'an ended session ends it');
+// extra accounts get the same, and only while they are on the list
+await login('333333');assert.equal(has(),base);const x3=JSON.parse(mem[K]).uid;await C.signOut();await login('444444');const x4=JSON.parse(mem[K]).uid;await C.signOut();env.EXTRA_UIDS=x3+','+x4;
+for(const n of['333333','444444','111111']){await login(n);assert.equal(has(),total(),'listed account '+n);await C.signOut();assert.equal(has(),base)}
+await login('222222');assert.equal(has(),base,'not on the list');await C.signOut();env.EXTRA_UIDS='';await login('333333');assert.equal(has(),base,'off the list');await C.signOut();
 console.log('owner checks ok');process.exit(0);
