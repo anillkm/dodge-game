@@ -22,8 +22,12 @@ export const pack=run=>({score:run.score,time:run.time,waves:run.waves,wave:run.
 export async function submit(run,mode,diff,ticket){
   if(!store.acct)return{why:'name'};if(!ticket)return{why:'offline'};
   const body={ticket,auth:store.acct,title:store.title,mode,diff:dOf(mode,diff),run:pack(run)};
-  try{for(let i=0;;i++)try{return await call('/api/submit',body,true)}catch(e){if(e.status&&e.status<500||i>1)throw e;await new Promise(r=>setTimeout(r,1500+i*2500))}}catch(e){if(e.status===409)return{why:'This run was already submitted'};if(e.status===403&&/nickname/.test(e.message)){store.acct=null;save();return{why:'name'}}return{why:e.message}}
+  const late=()=>{const l=waiting().filter(x=>x.b.ticket!==ticket);l.push({p:store.acct.id,at:Date.now(),b:{...body,auth:undefined}});keepWaiting(l.slice(-12))};
+  try{for(let i=0;;i++)try{return await call('/api/submit',body,true)}catch(e){if(e.status&&e.status<500||i>1)throw e;await new Promise(r=>setTimeout(r,1500+i*2500))}}catch(e){if(e.status===409)return{why:'This run was already submitted'};if(e.status===403&&/nickname/.test(e.message)){store.acct=null;save();return{why:'name'}}if(!e.status||e.status>=500){late();return{why:'Your score is saved on this device and goes to the ranking when the connection is back.'}}return{why:e.message}}
 }
+// The server gave these runs a ticket when they started, so they can still be checked and ranked for up to six hours.
+const PK='echoskim.waiting',waiting=()=>{try{const l=JSON.parse(localStorage.getItem(PK));return Array.isArray(l)?l.filter(x=>x&&x.b&&Date.now()-x.at<6*36e5):[]}catch(e){return[]}},keepWaiting=l=>{try{l.length?localStorage.setItem(PK,JSON.stringify(l)):localStorage.removeItem(PK)}catch(e){}};let sending=null;
+export function sendWaiting(){return sending||=(async()=>{await null;let n=0;try{for(const x of waiting()){if(!store.acct||store.acct.id!==x.p)continue;try{await call('/api/submit',{...x.b,auth:store.acct},true);n++}catch(e){if(!e.status||e.status>=500)break}keepWaiting(waiting().filter(y=>y.b.ticket!==x.b.ticket))}}finally{sending=null}return n})()}
 export async function top(mode,diff,period,day){try{const r=await call(`/api/top?mode=${mode}&diff=${dOf(mode,diff)}&period=${period}&id=${id()}`);return{global:true,...r}}catch(e){return{global:false,rows:store.boards[key(mode,diff,day)]||[]}}}
 export const sendMessage=message=>call('/api/message',{auth:store.acct,message});
 export const report=message=>call('/api/report',{message});

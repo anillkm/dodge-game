@@ -1,0 +1,22 @@
+// The stored copy: opens offline, moves whole to a new release, survives dropped files and can be switched off.
+// Usage: PW=<package.json next to playwright> node tests/offline.mjs <built site> [engines]
+import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {spawn} from 'node:child_process';import {createRequire} from 'node:module';import assert from 'node:assert/strict';
+const pw=createRequire(process.env.PW)('playwright'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'site-')),src=process.argv[2],root=path.resolve(import.meta.dirname,'..'),PORT=8093,U=`http://localhost:${PORT}/`;
+const put=()=>{fs.rmSync(dir,{recursive:true,force:true});fs.cpSync(src,dir,{recursive:true})};put();const id=fs.readdirSync(dir+'/a')[0];
+const release=n=>{put();fs.renameSync(`${dir}/a/${id}`,`${dir}/a/${n}`);for(const f of['index.html','sw.js'])fs.writeFileSync(`${dir}/${f}`,fs.readFileSync(`${dir}/${f}`,'utf8').replaceAll(id,n))};
+const srv=spawn('node',['tests/serve.mjs'],{cwd:root,env:{...process.env,ROOT:dir,PORT:String(PORT)},stdio:'ignore'});await new Promise(r=>setTimeout(r,1500));let bad=0;
+const seen=p=>p.evaluate(()=>[...new Set([...document.querySelectorAll('script[src],link[href*="/a/"]')].map(x=>((x.src||x.href).match(/\/a\/(\w+)\//)||[])[1]).filter(Boolean))].join());
+for(const e of(process.argv[3]||'chromium,webkit,firefox').split(',')){const b=await pw[e].launch();const step=async(n,f)=>{try{await f();console.log('ok',e,n)}catch(x){bad++;console.log('FAIL',e,n,String(x.message).replace(/\s+/g,' ').slice(0,260))}};
+  const c=await b.newContext({locale:'tr-TR'}),p=await c.newPage(),home=(o={})=>p.waitForSelector('.home .play',{timeout:o.t||20000});put();
+  const net=async on=>{if(on)await c.setOffline(false);else await c.setOffline(true)};
+  await step('stored after the first visit',async()=>{await p.goto(U);await home();await p.waitForFunction(()=>navigator.serviceWorker.controller,null,{timeout:20000})});
+  await step('opens without a connection',async()=>{srv.kill('SIGSTOP');if(e==='chromium')await net(false);await p.goto(U+'?x=1');await home();await p.click('.home .play');await p.waitForFunction(()=>document.body.classList.contains('playing'))});
+  await net(true);srv.kill('SIGCONT');
+  await step('moves to a new release as a whole',async()=>{release('bbbbbbbbbb');await p.goto(U);await home();assert.match(await seen(p),/^\w+$/);await p.waitForFunction(()=>[...document.scripts].some(s=>s.src.includes('/a/bbbbbbbbbb/'))&&document.querySelector('.home .play'),null,{timeout:25000});assert.equal(await seen(p),'bbbbbbbbbb');assert.deepEqual(await p.evaluate(async()=>(await caches.keys()).filter(k=>k.startsWith('echoskim-'))),['echoskim-bbbbbbbbbb'])});
+  await step('a half published release changes nothing',async()=>{release('cccccccccc');fs.rmSync(`${dir}/a/cccccccccc/game.js`);await p.evaluate(()=>sessionStorage.clear());await p.goto(U);await home();await p.waitForTimeout(7000);assert.equal(await seen(p),'bbbbbbbbbb');await home()});
+  await step('switches off from a distance',async()=>{put();fs.copyFileSync(root+'/tools/sw-off.js',dir+'/sw.js');await p.goto(U);await home();for(let i=0;i<40&&(await p.evaluate(async()=>(await navigator.serviceWorker.getRegistrations()).length+(await caches.keys()).length).catch(()=>1));i++)await p.waitForTimeout(500);await p.waitForTimeout(500);const w=await p.evaluate(async()=>[(await navigator.serviceWorker.getRegistrations()).map(r=>[r.active&&r.active.state,!!r.waiting,!!r.installing]),await caches.keys(),(await(await fetch('/?q='+Math.random())).text()).match(/\/a\/(\w+)/)[1]]);await p.goto(U);await home();assert.equal(await seen(p),id,JSON.stringify(w))});
+  await c.close();
+  await step('asks again for dropped files',async()=>{put();const d=await b.newContext({serviceWorkers:'block'}),q=await d.newPage();let n=0,m=0;await q.route('**/game.js*',r=>n++<2?r.abort():r.continue());await q.route('**/style.css*',r=>m++<1?r.abort():r.continue());await q.goto(U);await q.waitForSelector('.home .play',{timeout:20000});await q.waitForFunction(()=>getComputedStyle(document.querySelector('.home')).display==='grid',null,{timeout:9000});await d.close()});
+  await step('starts while Google and the server are silent',async()=>{const d=await b.newContext({serviceWorkers:'block'}),q=await d.newPage();await q.route(/google|\/api\//,()=>{});await q.goto(U);await q.waitForSelector('.home .play',{timeout:8000});await d.close()});
+  await b.close()}
+srv.kill('SIGKILL');fs.rmSync(dir,{recursive:true,force:true});process.exit(bad?1:0);

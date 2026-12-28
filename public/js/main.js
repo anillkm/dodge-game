@@ -12,7 +12,8 @@ import {find} from './cosmetics.js';
 import {hash} from './rng.js';
 import {glow,rgba,TAU} from './draw.js';
 import {initAudio,setTrack,setMix,setVoice,cue,beatNow,setVolume,sfx,suspendAudio} from './audio.js';
-import {startRun,submit,saveLocal,setName} from './leaderboard.js';
+import {keepCopy,fresh} from './app.js';
+import {sendWaiting,startRun,submit,saveLocal,setName} from './leaderboard.js';
 import * as X from './friends.js';
 import {adBreak} from './breaks.js';
 import * as UI from './ui.js';
@@ -33,7 +34,7 @@ addEventListener('resize',()=>{size()});
 // ---------- flow ----------
 function attract(i=Math.floor(Math.random()*5)){
   g=new Game({mode:'adventure',world:i,diff:DIFFS[1],cos:cos(),settings:store.set,hooks:{upgrade:(l,x)=>x.choose(0),over:()=>setTimeout(()=>phase==='menu'&&attract(),0)}});g.s.maxHp=g.hp=9;g.plan=[];setTrack('menu');setMix({intensity:.35,duck:1,rate:1,low:false});document.documentElement.style.setProperty('--ac',g.pal.accent)}
-const go={theme,layout,placed:()=>place(),home(){if(trial){trial=null;g=null;theme()}phase='menu';tut=null;clearInput();$('#hud').hidden=$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');document.body.classList.remove('playing');setTrack('menu');setMix({intensity:.35,duck:1,rate:1,low:false});UI.home(go);if(!g||!g.menu||g.state==='over')attract();g.menu=true;place()},
+const go={theme,layout,placed:()=>place(),home(){if(fresh())return;if(trial){trial=null;g=null;theme()}phase='menu';tut=null;clearInput();$('#hud').hidden=$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');document.body.classList.remove('playing');setTrack('menu');setMix({intensity:.35,duck:1,rate:1,low:false});UI.home(go);if(!g||!g.menu||g.state==='over')attract();g.menu=true;place()},
  preview:i=>{attract(i);g.menu=true},play(){if(!store.tut&&store.mode!=='training')go.tutorial(true);else begin()},restart(){const o=opts;begin(o);if(trial)g.mult=2.4},resume(){if(phase!=='pause')return;UI.hide();phase='play';clearInput();setMix({duck:1});last=performance.now()},tutorial:t=>startTut(t),duel(d){const o={mode:d.mode,diff:d.diff,world:d.world,seed:d.seed,mods:d.mods,duel:d};store.tut?begin(o):startTut(o)},tryOn(k,id){trial={[k]:id};theme();begin({mode:'training',diff:'calm',drill:'bullets',world:0,trial:true});g.mult=2.4;hooks.banner(find(k,id).name,'Graze to see every form',2.2)},rematch(o){begin({...o,duel:null,rematch:true})}};
 function begin(o){
   initAudio();const mode=o?o.mode:store.mode,diff=o?o.diff:store.diff,day=today();const duel=o&&o.duel||null,rematch=!!(o&&o.rematch);
@@ -110,5 +111,6 @@ on('key',(e,code)=>{if(UI.screen()==='upgrade')UI.upgrade.key(code);if((code==='
 $('#b-pause').onclick=pause;UI.setGo(go);document.addEventListener('visibilitychange',()=>{suspendAudio(document.hidden);if(document.hidden)pause();last=performance.now()});
 if(matchMedia('(pointer:coarse)').matches)document.documentElement.classList.add('touch');
 theme();layout();size();go.home();if(signedIn())sync();else if(store.nick&&!store.acct)setName(store.nick).catch(()=>{});document.fonts&&document.fonts.ready.then(()=>place());last=performance.now();requestAnimationFrame(loop);{const c=X.duelParam();if(c)UI.duelOpen(c,go)}X.loadGhost();
+keepCopy(()=>phase==='menu'&&UI.screen()==='home');const late=()=>sendWaiting().then(n=>{if(n&&phase==='menu')UI.toast('Your waiting scores are now in the ranking')}).catch(()=>{});setTimeout(late,2500);addEventListener('online',late);
 try{if(sessionStorage.getItem('moved')){sessionStorage.removeItem('moved');UI.toast('Welcome to the new address. Your progress came with you.')}}catch(e){}
 if(location.hostname==='localhost'&&/[?&]test\b/.test(location.search))window.__t={get g(){return g},get phase(){return phase},get view(){return view},go,UI,store,begin,bot:()=>botInput(g),input};

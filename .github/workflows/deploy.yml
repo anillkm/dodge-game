@@ -33,6 +33,7 @@ jobs:
         run: |
           (ROOT="$RUNNER_TEMP/site" PORT=8080 node tests/serve.mjs > /dev/null 2>&1 &) ; sleep 2
           PW="$RUNNER_TEMP/wr/package.json" node tests/smoke.mjs http://localhost:8080/
+          PW="$RUNNER_TEMP/wr/package.json" node tests/offline.mjs "$RUNNER_TEMP/site"
       - name: Publish, then check the live site
         run: |
           W="$RUNNER_TEMP/wr/node_modules/.bin/wrangler"
