@@ -5,7 +5,7 @@ import {TAU,rgba,glow} from './draw.js';
 const W4=['gates','pincer','collapse','tiles','rain','orbits','twins','tide','lattice','pendulum','shears'];
 const PUSH=['pincer','twins','tide','lattice','pendulum'];
 // Clouds are one soft sprite, stamped many times.
-let puff=null;const cloud=()=>{if(puff)return puff;puff=document.createElement('canvas');puff.width=puff.height=128;const c=puff.getContext('2d'),q=c.createRadialGradient(64,64,6,64,64,64);q.addColorStop(0,'rgba(255,255,255,.95)');q.addColorStop(.5,'rgba(255,255,255,.6)');q.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=q;c.fillRect(0,0,128,128);return puff};
+let puff=null;const cloud=()=>{if(puff)return puff;puff=document.createElement('canvas');puff.width=puff.height=128;const c=puff.getContext('2d'),q=c.createRadialGradient(64,64,6,64,64,64);q.addColorStop(0,'rgba(84,94,122,.97)');q.addColorStop(.5,'rgba(84,94,122,.7)');q.addColorStop(1,'rgba(84,94,122,0)');c.fillStyle=q;c.fillRect(0,0,128,128);return puff};
 const arrow=(c,x,y,a,l)=>{c.save();c.translate(x,y);c.rotate(a);c.beginPath();c.moveTo(-l,-l);c.lineTo(l*.4,0);c.lineTo(-l,l);c.stroke();c.restore()};
 export const CH={
  overdrive:{name:'Overdrive',hint:'Everything speeds up',dur:9,ban:['pincer','collapse','shears','pendulum']},
@@ -48,7 +48,7 @@ export const CH={
 };
 // Clouds and moving light are painted over the arena. Hazards are then drawn faintly on top, so nothing hits from nowhere.
 export function veil(c,g){let on=false;for(const e of g.ev){const f=Math.min(1,(e.dur-e.t)*1.5,e.t*2);if(f<=0)continue;
-  if(e.id==='fog'){on=true;const s=cloud();c.globalAlpha=.8*f;for(const o of e.o){const x=((o[0]+g.t*o[3])%1100+1100)%1100-150;for(const[a,b,z]of[[0,0,1],[-.5,.2,.75],[.5,.15,.8]])c.drawImage(s,x+(a-z)*o[2],o[1]+(b-z)*o[2],o[2]*2*z,o[2]*2*z)}c.globalAlpha=1}
+  if(e.id==='fog'){on=true;const s=cloud();c.globalAlpha=.92*f;for(const o of e.o){const x=((o[0]+g.t*o[3])%1100+1100)%1100-150;for(const[a,b,z]of[[0,0,1],[-.5,.2,.75],[.5,.15,.8]])c.drawImage(s,x+(a-z)*o[2],o[1]+(b-z)*o[2],o[2]*2*z,o[2]*2*z)}c.globalAlpha=1}
   if(e.id==='spotlight'){on=true;const q=c.createRadialGradient(e.x,e.y,120,e.x,e.y,270);q.addColorStop(0,'rgba(3,2,8,0)');q.addColorStop(1,`rgba(3,2,8,${.82*f})`);c.fillStyle=q;c.fillRect(-60,-60,S+120,S+120);c.strokeStyle=rgba(g.pal.accent,.35*f);c.lineWidth=3;c.beginPath();c.arc(e.x,e.y,190,0,TAU);c.stroke()}}return on}
 // Extra push on the player from the floor or the air, in units per second.
 export function push(g,x,y){let u=0,v=0;for(const e of g.ev){if(e.id==='gusts'&&e.p>1.1){u+=Math.cos(e.dir)*120;v+=Math.sin(e.dir)*120}else if(e.id==='conveyor')u+=(Math.floor(Math.min(799,Math.max(0,y))/160)%2?-80:80)*e.s;else if(e.id==='whirl'){const dx=x-400,dy=y-400,d=Math.hypot(dx,dy)||1,f=80*Math.min(1,d/90)*e.s;u-=dy/d*f;v+=dx/d*f}}return[u,v]}

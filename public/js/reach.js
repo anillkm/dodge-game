@@ -12,10 +12,10 @@ function block(list,shots,g,a,R,edge){
   for(const h of shots){const q=h.r+R+3,x=h.x+h.vx*a,y=h.y+h.vy*a,x0=Math.max(0,Math.ceil((x-q)/C-.5)),x1=Math.min(N-1,Math.floor((x+q)/C-.5)),y0=Math.max(0,Math.ceil((y-q)/C-.5)),y1=Math.min(N-1,Math.floor((y+q)/C-.5));for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){const dx=(i+.5)*C-x,dy=(j+.5)*C-y;if(dx*dx+dy*dy<q*q)blk[j*N+i]=1}}
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i;if(!nxt[k]||blk[k])continue;const x=(i+.5)*C,y=(j+.5)*C;if(edge&&(x<edge||y<edge||x>S-edge||y>S-edge)){blk[k]=1;continue}for(const h of list)if(h.dist(x,y,a)<R+2){blk[k]=1;break}}
 }
-export function canEscape(g,extra=[],far=4){
+export function canEscape(g,extra=[],far=5){
   const p=g.player,ts=g.s.haz*(g.has('overdrive')?1.27:1)*(g.has('warp')?1.25:1),dt=C/pace(g)*ts,R=g.s.hit<7?7:g.hitR,list=[],shots=[];
   for(const h of g.hazards.concat(extra)){if(h.dead||h.kind==='marker')continue;isShot(h)?shots.push(h):list.push(h)}if(g.boss&&!g.boss.dead)list.push(g.boss);for(const e of g.echoes)list.push(e);
-  let T=0;for(const h of extra)T=Math.max(T,isShot(h)?2:(h.warn||0)-h.t+(h.active??2.4)+.3);T=Math.min(far,T);
+  let T=0;for(const h of extra)T=Math.max(T,isShot(h)?2:(h.warn||0)-h.t+(h.active??(h.kind==='wall'||h.kind==='shockwave'?Math.min(3.8,840/h.v):2.4))+.3);T=Math.min(far,T);
   const edge=g.has('shrink')?164:0;cur.fill(0);const cx=p.x/C-.5,cy=p.y/C-.5;for(const j of[Math.floor(cy),Math.ceil(cy)])for(const i of[Math.floor(cx),Math.ceil(cx)])if(i>=0&&j>=0&&i<N&&j<N)cur[j*N+i]=1;
   for(let a=0;a<T;a+=dt){
     const eg=a>1.4?edge:0;nxt.fill(0);for(let j=0;j<N;j++)for(let i=0;i<N;i++)if(cur[j*N+i]){const k=j*N+i;nxt[k]=1;if(i)nxt[k-1]=1;if(i<N-1)nxt[k+1]=1;if(j)nxt[k-N]=1;if(j<N-1)nxt[k+N]=1}

@@ -1,0 +1,30 @@
+// Checks for the hazards, events, themes and fixes that came with the big update.
+import assert from 'node:assert/strict';import fs from 'node:fs';
+import {Game} from '../public/js/game.js';import {DIFFS,UPGRADES} from '../public/js/content.js';import {Spinner,Wall,Bullet} from '../public/js/hazards.js';import {canEscape} from '../public/js/reach.js';import {CH,CH_IDS,PAIRS,FROM} from '../public/js/challenges.js';import {MAIN,P,DRILLS} from '../public/js/patterns.js';import {THEMES} from '../public/js/themes.js';import {plausible} from '../worker/index.js';import {botInput} from '../public/js/bot.js';
+const mk=(o={})=>new Game({mode:'endless',diff:DIFFS[1],seed:5,headless:true,...o});
+// ---- the escape guard ----
+{const g=mk({mode:'training'});g.hazards=[];g.player.x=400;g.player.y=400;assert.ok(canEscape(g,[new Wall({side:0,warn:1,v:220,gaps:[[400,170]]})]),'a wall with a gap is fine');assert.ok(!canEscape(g,[new Wall({side:0,warn:.3,v:220,gaps:[]})]),'a wall without a gap is refused');
+ const ring=Array.from({length:40},(_,i)=>new Bullet({x:400+Math.cos(i/40*6.2832)*120,y:400+Math.sin(i/40*6.2832)*120,vx:-Math.cos(i/40*6.2832)*150,vy:-Math.sin(i/40*6.2832)*150,r:12}));assert.ok(!canEscape(g,ring),'a closing ring is refused');g.q=ring;g.tut=true;g.step(1/120,{},true);assert.equal(g.hazards.length,0);assert.equal(g.dropped,1)}
+// ---- a turning spinner is predicted where it really goes ----
+{const s=new Spinner({om:.8,warn:1,life:9,flip:2,ang:.4}),g={sfx(){}};for(let i=0;i<240;i++)s.update(1/120,g);const p=[];for(const[x,y]of[[600,420],[420,650],[250,300]])p.push([x,y,s.dist(x,y,2)]);for(let i=0;i<240;i++)s.update(1/120,g);for(const[x,y,d]of p)assert.ok(Math.abs(s.dist(x,y)-d)<5,'spinner forecast '+d+' '+s.dist(x,y))}
+// ---- long echo delays still fit the path memory ----
+{const g=mk();g.s.echoDelay+=1.4;g.s.twin=1;const d=g.s.echoDelay+3*.85;for(let i=0;i<1100;i++){g.player.x=i%700;g.hist[g.hi%(g.hist.length/2)*2]=g.player.x;g.hi++}assert.equal(g.past(d)[0],(1100-1-Math.round(d*120))%700)}
+// ---- events: how often stays the same, no repeats, every one has a first wave ----
+{for(const i of CH_IDS){assert.ok(FROM[i]>=2,i);const b=CH[i].ban;if(Array.isArray(b))for(const n of b)assert.ok(P[n],`${i} bans unknown ${n}`)}assert.ok(CH_IDS.length>=28);for(const p of PAIRS)for(const i of p)assert.ok(CH[i]);
+ let n=0,w=0,rep=0;const seen=new Set();for(let s=0;s<400;s++){const g=mk({seed:s*977});let last=null;for(let k=1;k<30;k++){g.wave=k;g.planChallenge();if((k-1)%5===4)continue;w++;if(g.plan.length){n++;const ids=g.plan[0].ids;ids.forEach(i=>seen.add(i));if(ids.includes(last))rep++;g.lastCh=last=ids[0]}}}
+ assert.equal(rep,0,'no event twice in a row');assert.equal(seen.size,CH_IDS.length,'every event can appear');let want=0,c=0;for(let k=1;k<30;k++)if((k-1)%5!==4){c++;want+=k<2?0:Math.min(.9,.3+k*.055)}assert.ok(Math.abs(n/w-want/c)<.02,'same frequency as before')}
+// ---- every main attack can be practised, and named ----
+{const d=new Set(Object.values(DRILLS).flat());for(const m of Object.keys(MAIN))assert.ok(d.has(m)||['comet'].includes(m),m+' has no training');const num=fs.readFileSync('public/js/numbers.js','utf8');for(const k of['pendulum','lattice','boomerang','shears','fuse','tide'])assert.ok(num.includes(k+':['))}
+// ---- upgrades: one of each never more than doubles the points on its own ----
+{for(const u of UPGRADES){const g=mk();for(let i=0;i<u.max;i++)u.u(g.s,g);assert.ok(g.s.score<=1.6&&g.s.hit>=5.5&&g.s.haz>=.85&&g.s.haz<=1.2&&g.s.maxHp<=5,u.id)}}
+// ---- the strongest honest wave still passes the server ----
+{const base={score:0,time:0,waves:0,wave:0,grazes:0,echo:0,phase:0,events:0,upgrades:9,log:[]},m=2.2,sc=1.84;const bonus=(2500)*2.2*2.2*sc*m,r={...base,time:45,waves:1,wave:26,upgrades:9,grazes:60,events:0,score:0,log:[]};r.score=Math.round(bonus+60*120*1.6*10*sc*m*.5);r.log=[[44,r.score,60]];assert.equal(plausible(r,'endless','brutal',50),null,'boss bonus with every bonus upgrade');assert.ok(plausible({...r,score:9e7,log:[[44,9e7,60]]},'endless','brutal',50))}
+// ---- themes: readable, unique, complete ----
+{const lum=h=>{const n=parseInt(h.slice(1),16);return[[16,.2126],[8,.7152],[0,.0722]].reduce((a,[s,w])=>{const v=(n>>s&255)/255;return a+w*(v<=.03928?v/12.92:((v+.055)/1.055)**2.4)},0)},con=(a,b)=>{const x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+ const see=(h,M)=>{const n=parseInt(h.slice(1),16),c=[n>>16,n>>8&255,n&255];return M.map(r=>r[0]*c[0]+r[1]*c[1]+r[2]*c[2])},EYES={normal:[[1,0,0],[0,1,0],[0,0,1]],protan:[[.152,1.053,-.205],[.115,.786,.099],[-.004,-.048,1.052]],deutan:[[.367,.861,-.228],[.280,.673,.047],[-.012,.043,.969]],tritan:[[1.256,-.077,-.179],[-.078,.931,.148],[.005,.691,.304]]};
+ const N=THEMES.filter(t=>t.grp),ids=new Set();assert.ok(N.filter(t=>t.grp==='flag').length>=16&&N.filter(t=>t.grp==='kit').length>=18);const kinds=['laser','bullet','orbiter','comet','missile','shockwave','wall','spinner','blast','tiles','collapse','pendulum','lattice','boomerang','shears','fuse','tide'];const weak=[];
+ for(const t of THEMES){assert.ok(!ids.has(t.id));ids.add(t.id)}for(const t of N){for(const k of kinds)assert.equal(typeof t.look[k],'function',t.id+' '+k);assert.ok(con(t.hz,t.bg)>=7,t.id+' hazard contrast '+con(t.hz,t.bg));for(const e in EYES){const a=see(t.hz,EYES[e]),b=see(t.safe,EYES[e]),d=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);if(d<60)weak.push(`${t.id} ${e} ${d.toFixed(0)}`)}for(const w of['fenerbah','galatasaray','beşiktaş','trabzonspor','united fc','juventus','ajax','psg','arsenal','chelsea'])assert.ok(!t.name.toLowerCase().includes(w));assert.ok(t.how[0]==='coins')}
+ assert.deepEqual(weak,[],'safe light and hazards look alike');assert.ok(N.filter(t=>t.how[1]<=300).length>=8,'several cheap ones')}
+// ---- hairline is harder, the others are not touched by its rules ----
+{const a=mk({diff:DIFFS[4]}),b=mk({diff:DIFFS[3]});assert.ok(a.hard&&!b.hard);a.wave=9;a.nextWave();b.wave=9;b.nextWave();assert.ok(a.k>b.k+2)}
+console.log('update checks ok');
