@@ -69,7 +69,9 @@ let shopKey='',shopNow=null;
 export function shop(){
   const k=today()+week();if(k===shopKey)return shopNow;const forSale=(kind,lo,hi)=>COSMETICS[kind].filter(c=>c.how[0]==='coins'&&c.rar>=lo&&c.rar<=hi).map(c=>({kind,c}));
   const w=makeRng(hash('shopweek'+week())),d=makeRng(hash('shopday'+today())),kinds=['skin','theme','trail','burst'],weekly=[w.pick(kinds.flatMap(k=>forSale(k,5,6))),w.pick(kinds.flatMap(k=>forSale(k,4,4)))],no=new Set(weekly.map(x=>x.kind+x.c.id));
-  const daily=kinds.map((k,i)=>d.pick(forSale(k,0,4).filter(x=>!no.has(x.kind+x.c.id))));shopKey=k;return shopNow={weekly,daily};
+  const daily=kinds.map((k,i)=>d.pick(forSale(k,0,4).filter(x=>!no.has(x.kind+x.c.id))));// New Year's Eve sits in the window from 26 December to 7 January, every year.
+  const md=today().slice(5),ny=find('theme','newyear');if((md>='12-26'||md<='01-07')&&ny.id==='newyear'&&![...weekly,...daily].some(x=>x.c.id==='newyear'))weekly.push({kind:'theme',c:ny});
+  shopKey=k;return shopNow={weekly,daily};
 }
 export const featured=(kind,c)=>{const s=shop();return[...s.weekly,...s.daily].some(x=>x.kind===kind&&x.c.id===c.id)};
 export const price=(kind,c)=>c.how[0]!=='coins'?0:featured(kind,c)?Math.round(c.how[1]*.085)*10:c.how[1];

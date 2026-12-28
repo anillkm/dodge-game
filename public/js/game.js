@@ -213,12 +213,15 @@ export class Game{
       this.dashN++;this.run.dashes++;if(!(this.sets.has('dash')&&this.dashN%2===0))this.dashes--;this.dashT=.155;const v=Math.hypot(vx,vy);if(v>20){p.fx=vx/v;p.fy=vy/v}this.sfx('dash');this.burst(p.x,p.y,this.cos.color,8,140);this.hooks.dash&&this.hooks.dash();
     }
     if(this.dashes<s.charges){this.dashCd+=dt;if(this.dashCd>=s.dashCd){this.dashCd=0;this.dashes++;this.sfx('ready')}}else this.dashCd=0;
-    if(this.dashT>0){this.dashT-=dt;const v=1120*s.dashLen;p.vx=p.fx*v;p.vy=p.fy*v;if(this.dashT<=0){this.inv=Math.max(this.inv,.09);const v2=Math.hypot(vx,vy);if(v2<1&&!this.world.ice&&!this.has('zerog'))p.vx=p.vy=0;else{p.vx=vx;p.vy=vy}if(s.dashClear)this.pulse(p.x,p.y,s.dashClear);if(inp.target&&inp.onDash)inp.onDash(p)}}
-    else{const zg=this.has('zerog'),ice=this.world.ice;if(zg||ice){const q=1-Math.exp(-dt*(zg?3.4:6));p.vx+=(vx-p.vx)*q;p.vy+=(vy-p.vy)*q}else{p.vx=vx;p.vy=vy}}
+    if(this.dashT>0){
+      if(this.dashT>.11&&!inp.target){const n=Math.hypot(vx,vy);if(n>20){p.fx=vx/n;p.fy=vy/n}} // a direction pressed just after the dash still counts
+      this.dashT-=dt;const v=1120*s.dashLen;p.vx=p.fx*v;p.vy=p.fy*v;if(this.dashT<=0){this.inv=Math.max(this.inv,.09);const v2=Math.hypot(vx,vy);if(v2<1&&!this.world.ice&&!this.has('zerog'))p.vx=p.vy=0;else{p.vx=vx;p.vy=vy}if(s.dashClear)this.pulse(p.x,p.y,s.dashClear);if(inp.target&&inp.onDash)inp.onDash(p)}}
+    else{const zg=this.has('zerog'),ice=this.world.ice;if(zg||ice){const q=1-Math.exp(-dt*(zg?3.4:6));p.vx+=(vx-p.vx)*q;p.vy+=(vy-p.vy)*q}else if(inp.target){p.vx=vx;p.vy=vy}else{const q=1-Math.exp(-dt/(vx||vy?.015:.011));p.vx+=(vx-p.vx)*q;p.vy+=(vy-p.vy)*q;if(!vx&&!vy&&Math.hypot(p.vx,p.vy)<6)p.vx=p.vy=0}} // full speed in three frames, a stop in two
     let wx=0,wy=0;if(this.well&&this.state==='play'){const w=this.well;w.a+=dt*.35;w.x=400+Math.cos(w.a)*120;w.y=400+Math.sin(w.a*1.3)*120;const dx=w.x-p.x,dy=w.y-p.y,d=Math.hypot(dx,dy)||1,f=62*Math.min(1,d/60);wx=dx/d*f;wy=dy/d*f}
     if(this.has('wind')&&this.state==='play'){const e=this.ev.find(e=>e.id==='wind'),a=e?e.dir:Math.floor(this.t/6)*2.4;wx+=Math.cos(a)*105;wy+=Math.sin(a)*105}
     if(this.ev.length&&this.state==='play'){const[a,b]=push(this,p.x,p.y);wx+=a;wy+=b}
-    const v=Math.hypot(p.vx,p.vy);if(v>20&&this.dashT<=0){p.fx=p.vx/v;p.fy=p.vy/v}
+    const v=Math.hypot(vx,vy);if(v>20&&this.dashT<=0){ // two keys let go a moment apart still mean the diagonal
+      const X=vx/v,Y=vy/v,turn=Math.abs(p.fx)>.4&&Math.abs(p.fy)>.4&&Math.min(Math.abs(X),Math.abs(Y))<.4&&X*p.fx+Y*p.fy>.6;this.axT=turn?(this.axT||0)+dt:0;if(!turn||this.axT>.07){p.fx=X;p.fy=Y}}
     const lo=14+this.inset,hi=S-lo;p.x=cl(p.x+(p.vx+wx)*dt,lo,hi);p.y=cl(p.y+(p.vy+wy)*dt,lo,hi);
     if((p.x<=lo&&p.vx<0)||(p.x>=hi&&p.vx>0))p.vx=0;if((p.y<=lo&&p.vy<0)||(p.y>=hi&&p.vy>0))p.vy=0;
     this.hist[this.hi%HN*2]=p.x;this.hist[this.hi%HN*2+1]=p.y;this.hi++;
@@ -257,7 +260,13 @@ export class Game{
     const G=this.o.ghost;if(!G||this.state==='over')return;const n=G.w[this.wave-1];if(!n)return;const q=Math.min(n-1,this.wt*10-1),i=Math.max(0,Math.floor(q)),o=G.at[this.wave-1]+i,f=Math.max(0,Math.min(1,q-i)),j=Math.min(o+1,G.at[this.wave-1]+n-1),x=(G.b[o*2]+(G.b[j*2]-G.b[o*2])*f)*3.2,y=(G.b[o*2+1]+(G.b[j*2+1]-G.b[o*2+1])*f)*3.2,last=!G.w[this.wave],a=last&&this.wt*10>n?Math.max(0,1-(this.wt*10-n)/12):1;if(!a)return;
     c.save();c.globalAlpha=.3*a;c.strokeStyle=c.fillStyle=style.light?'#3a1d5c':'#ffffff';c.lineWidth=2;c.beginPath();c.arc(x,y,13,0,TAU);c.stroke();c.globalAlpha=.16*a;c.beginPath();c.arc(x,y,10,0,TAU);c.fill();c.globalAlpha=.3*a;c.font='700 14px Text, sans-serif';c.textAlign='center';c.fillText(G.name,cl(x,60,S-60),y<40?y+32:y-20);c.restore();
   }
+  // The world moves in fixed steps. What is left over of a frame is drawn ahead, so motion is even at 60, 90, 120 or 144 Hz.
   draw(c){
+    const a=this.state==='play'&&this.stop<=0?Math.min(this.acc,STEP):0,p=this.player,x=p.x,y=p.y,b=a*(this.ts||1),l=a?this.hazards.filter(h=>h.kind==='bullet'&&h.vx!==undefined):[];
+    if(a){const lo=14+this.inset;p.x=cl(x+p.vx*a,lo,S-lo);p.y=cl(y+p.vy*a,lo,S-lo);for(const h of l){h.x+=h.vx*b;h.y+=h.vy*b}}
+    try{this.paint(c)}finally{if(a){p.x=x;p.y=y;for(const h of l){h.x-=h.vx*b;h.y-=h.vy*b}}}
+  }
+  paint(c){
     this.drawGhost(c);const p=this.player,pal=this.pal,cos=this.cos,R={...this.react,under:true,enter:style.calm?0:Math.max(0,1-this.t/1.5)},skin=x=>skinCopy(x,cos.skin,cos.color,this.t,R);
     if(this.inset>1){const i=this.inset;c.fillStyle=rgba(pal.hz,.16);c.beginPath();c.rect(-10,-10,S+20,S+20);c.rect(i,S-i,S-2*i,2*i-S);c.fill('evenodd');c.strokeStyle=pal.accent;c.lineWidth=4;c.strokeRect(i,i,S-2*i,S-2*i)}
     for(const e of this.ev)CH[e.id].draw&&CH[e.id].draw(c,this,e);if(this.perm.has('wind'))CH.wind.draw(c,this,{dir:Math.floor(this.t/6)*2.4});

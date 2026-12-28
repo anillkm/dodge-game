@@ -15,20 +15,20 @@ export const WORLDS=[
  {id:'hall',name:'Hall of Echoes',tag:'You are not alone in here',rule:'Two Echoes follow you, and they rarely sleep.',bg:'#1c0c2c',bg2:'#751f66',accent:'#ff8ae2',hz:'#ff3f55',safe:'#b9ff8a',sig:['mirror','sweep'],twin:true,boss:'mirror'},
 ];
 export const DIFFS=[
- {id:'calm',name:'Calm',blurb:'Long warnings, 5 hearts',warn:1.38,spd:.78,dens:-.8,lead:0,hp:5,mul:.6},
- {id:'standard',name:'Standard',blurb:'The intended ride, 3 hearts',warn:1,spd:1,dens:0,lead:0,hp:3,mul:1},
- {id:'sharp',name:'Sharp',blurb:'Quicker tells, shots lead you',warn:.85,spd:1.14,dens:1.4,lead:.12,hp:3,mul:1.5},
- {id:'brutal',name:'Brutal',blurb:'Overlapping attacks, 2 hearts',warn:.78,spd:1.2,dens:1.7,lead:.2,hp:2,mul:2.2},
- {id:'hairline',name:'Hairline',blurb:'One heart. No excuses.',warn:.7,spd:1.28,dens:3.4,lead:.26,hp:1,mul:3.2},
+ {id:'calm',name:'Calm',blurb:'Slow, with long warnings. 5 hearts',warn:1.38,spd:.78,dens:-.8,lead:0,hp:5,mul:.6},
+ {id:'standard',name:'Standard',blurb:'The normal game. 3 hearts',warn:1,spd:1,dens:0,lead:0,hp:3,mul:1},
+ {id:'sharp',name:'Sharp',blurb:'Faster, and shots aim ahead of you. 3 hearts',warn:.85,spd:1.14,dens:1.4,lead:.12,hp:3,mul:1.5},
+ {id:'brutal',name:'Brutal',blurb:'Attacks overlap. 2 hearts',warn:.78,spd:1.2,dens:1.7,lead:.2,hp:2,mul:2.2},
+ {id:'hairline',name:'Hairline',blurb:'One heart. One mistake ends the run',warn:.7,spd:1.28,dens:3.4,lead:.26,hp:1,mul:3.2},
 ];
 export const MODES=[
- {id:'adventure',name:'Adventure',blurb:'Five worlds, five bosses, one build.'},
- {id:'endless',name:'Endless',blurb:'Worlds keep turning until you drop.'},
- {id:'rush',name:'60-Second Rush',blurb:'One minute. Biggest score wins.'},
- {id:'bossrush',name:'Boss Rush',blurb:'All five bosses, back to back.'},
- {id:'daily',name:'Daily Challenge',blurb:'Same seed for everyone, new every day.'},
- {id:'event',name:'Weekly Event',blurb:'One twist, one week, one reward.'},
- {id:'training',name:'Training',blurb:'Pick a hazard. Practice without dying.'},
+ {id:'adventure',name:'Adventure',blurb:'Five worlds, a boss at the end of each'},
+ {id:'endless',name:'Endless',blurb:'The waves never stop. See how far you get'},
+ {id:'rush',name:'60-Second Rush',blurb:'Score as much as you can in one minute'},
+ {id:'bossrush',name:'Boss Rush',blurb:'Fight all five bosses in a row'},
+ {id:'daily',name:'Daily Challenge',blurb:'The same run for everyone, new every day'},
+ {id:'event',name:'Weekly Event',blurb:'A special rule and a reward, new every week'},
+ {id:'training',name:'Training',blurb:'Practice one hazard. You cannot lose'},
 ];
 export const TAGS={dash:'Blur',edge:'Knife Dancer',echo:'Duet',guard:'Phoenix',flux:'Tempo',beat:'Metronome',risk:'High Roller'};
 export const SETS={
