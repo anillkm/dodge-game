@@ -1,0 +1,25 @@
+name: Set the owner account
+on:
+  workflow_dispatch:
+    inputs:
+      nickname: { description: Exact nickname of a player with a linked Google account, required: true }
+permissions: { contents: read }
+jobs:
+  owner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      NICK: ${{ inputs.nickname }}
+    steps:
+      - run: npm install --prefix "$RUNNER_TEMP/wr" wrangler@4 --no-audit --no-fund
+      - name: Find the account and store its number as a secret, without printing it
+        run: |
+          cd "$RUNNER_TEMP"; W=./wr/node_modules/.bin/wrangler
+          "$W" d1 time-travel info echoskim-scores 2>&1 | grep -io "bookmark.*" | head -1
+          Q=$(node -e 'console.log("SELECT u.uid FROM users u JOIN players p ON p.id=u.pid WHERE p.name=\u0027"+process.env.NICK.normalize("NFC").replace(/\u0027/g,"\u0027\u0027")+"\u0027")')
+          "$W" d1 execute echoskim-scores --remote --yes --json --command "$Q" > out.json 2> /dev/null
+          node -e 'const r=JSON.parse(require("fs").readFileSync("out.json","utf8"))[0].results;console.log("matches: "+r.length);if(r.length!==1)process.exit(1);require("fs").writeFileSync("uid",r[0].uid)'
+          "$W" pages secret put OWNER_UID --project-name echoskim < uid > /dev/null 2>&1 && echo "secret saved"
+          rm -f uid out.json

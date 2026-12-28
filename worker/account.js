@@ -25,6 +25,8 @@ export async function fold(db,from,to){
     ...wipe(db,from)]);
 }
 export const wipe=(db,pid)=>[...['best','champ','reports','lg','ghosts','duel_runs'].map(t=>db.prepare(`DELETE FROM ${t} WHERE pid=?`).bind(pid)),db.prepare("UPDATE duels SET pid='' WHERE pid=?").bind(pid),db.prepare('DELETE FROM players WHERE id=?').bind(pid)];
+// The game's maker owns every cosmetic. The account number is a Cloudflare secret, compared only after the session is checked.
+const all=(env,uid)=>env.OWNER_UID&&env.OWNER_UID===uid?{all:1}:{};
 const nameOf=async(db,pid)=>pid?await db.prepare('SELECT id,name FROM players WHERE id=?').bind(pid).first():null;
 const saveOf=async(db,uid)=>{const r=await db.prepare('SELECT save,rev FROM users WHERE uid=?').bind(uid).first();return{rev:r.rev,save:r.save?JSON.parse(r.save):null}};
 export async function account(path,b,{db,env,now,no,out,auth,sign,same,take}){
@@ -36,14 +38,14 @@ export async function account(path,b,{db,env,now,no,out,auth,sign,same,take}){
     const s=hex(crypto.getRandomValues(new Uint8Array(32)));await db.batch([db.prepare('INSERT INTO sessions(hash,uid,at) VALUES(?,?,?)').bind(await sha(s),u.uid,now),db.prepare('DELETE FROM sessions WHERE at<?').bind(now-LIFE)]);
     let me=await nameOf(db,u.pid),conflict=null;const dev=b.auth&&b.auth.key?await auth(b.auth):null,taken=dev&&await db.prepare('SELECT uid FROM users WHERE pid=?').bind(dev.id).first();
     if(dev&&!taken){if(!me){await db.prepare('UPDATE users SET pid=? WHERE uid=?').bind(dev.id,u.uid).run();me={id:dev.id,name:dev.name}}else if(me.id!==dev.id)conflict={account:me.name,device:dev.name}}
-    return out({s,uid:u.uid,id:me&&me.id,name:me&&me.name,conflict,...await saveOf(db,u.uid)});
+    return out({...all(env,u.uid),s,uid:u.uid,id:me&&me.id,name:me&&me.name,conflict,...await saveOf(db,u.uid)});
   }
   const u=await userOf(db,b.auth,now);if(!u)return no('Please sign in again.',401);if(now-u.seen>7*864e5)await db.prepare('UPDATE sessions SET at=? WHERE hash=?').bind(now,u.hash).run();
   if(path==='/api/account/choose'){ // two nicknames, one player: keep one, bring the scores of both together
     const me=await nameOf(db,u.pid),dev=await auth(b.device||{});if(!me||!dev||dev.id===me.id||await db.prepare('SELECT uid FROM users WHERE pid=?').bind(dev.id).first())return no('That nickname cannot be linked.',409);
     const keep=b.keep==='device'?dev:me,drop=keep===dev?me:dev;await db.prepare('UPDATE users SET pid=? WHERE uid=?').bind(keep.id,u.uid).run();await fold(db,drop.id,keep.id);return out({id:keep.id,name:keep.name});
   }
-  if(path==='/api/account/load'){const me=await nameOf(db,u.pid);if(b.rev===u.rev)return out({same:true,id:me&&me.id,name:me&&me.name});return out({id:me&&me.id,name:me&&me.name,...await saveOf(db,u.uid)})}
+  if(path==='/api/account/load'){const me=await nameOf(db,u.pid);if(b.rev===u.rev)return out({...all(env,u.uid),same:true,id:me&&me.id,name:me&&me.name});return out({...all(env,u.uid),id:me&&me.id,name:me&&me.name,...await saveOf(db,u.uid)})}
   if(path==='/api/account/save'){
     const s=b.save;if(!s||typeof s!=='object'||s.v!==1||!Number.isFinite(s.xp))return no('Bad save');for(const k of['acct','alt','nick'])delete s[k];
     const r=await db.prepare('UPDATE users SET save=?,rev=rev+1,at=? WHERE uid=? AND rev=?').bind(JSON.stringify(s),now,u.uid,b.rev|0).run();if(!r.meta.changes)return out({conflict:true,...await saveOf(db,u.uid)});return out({rev:(b.rev|0)+1});

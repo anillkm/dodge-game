@@ -57,7 +57,10 @@ export const ACH=[
 export const achHave=a=>Math.min(a.goal,Math.floor((store.stats[a.stat]||0)*10)/10);
 export const mastNeed=l=>150+l*110,MAST_MAX=10;
 export function mastery(m){let x=store.mast[m]||0,l=0;while(l<MAST_MAX&&x>=mastNeed(l)){x-=mastNeed(l);l++}return{level:l,into:l>=MAST_MAX?1:x,need:l>=MAST_MAX?1:mastNeed(l)}}
-export function unlocked(kind,c){const[h,v]=c.how,own=store.own.includes(kind+':'+c.id);if(own||h==='free')return true;if(h==='level')return levelOf(store.xp).level>=v;if(h==='ach')return!!store.ach[v];if(h==='mastery'){const[m,l]=v.split(':');return mastery(m).level>=+l}return false}
+// Set only from the server's answer for the signed-in account (see cloud.js). Never part of the save.
+export const grant={on:false};
+export const unlocked=(kind,c)=>grant.on||earned(kind,c);
+export function earned(kind,c){const[h,v]=c.how,own=store.own.includes(kind+':'+c.id);if(own||h==='free')return true;if(h==='level')return levelOf(store.xp).level>=v;if(h==='ach')return!!store.ach[v];if(h==='mastery'){const[m,l]=v.split(':');return mastery(m).level>=+l}return false}
 const MN={adventure:'Adventure',endless:'Endless',rush:'60-Second Rush',bossrush:'Boss Rush'};
 export function howText(c){const[h,v]=c.how;if(h==='level')return`Reach level ${v}`;if(h==='coins')return`${v.toLocaleString('en')} coins`;if(h==='ach')return ACH.find(a=>a.id===v).desc;if(h==='mastery'){const[m,l]=v.split(':');return`${MN[m]} mastery ${l}`}
   if(h==='event'){const i=WEEKLY.findIndex(e=>e.id===v),d=(i-weekNo()%8+8)%8;return d?`${WEEKLY[i].name}, back in ${d} week${d>1?'s':''}`:`This week's event reward`}if(h==='season')return seasonNo()%2===v?'On the season track now':'Returns next season';return'Free'}
@@ -72,9 +75,11 @@ export const featured=(kind,c)=>{const s=shop();return[...s.weekly,...s.daily].s
 export const price=(kind,c)=>c.how[0]!=='coins'?0:featured(kind,c)?Math.round(c.how[1]*.085)*10:c.how[1];
 export function buy(kind,c){const p=price(kind,c);if(c.how[0]!=='coins'||store.coins<p||unlocked(kind,c))return false;store.coins-=p;store.own.push(kind+':'+c.id);store.paid[kind+':'+c.id]=p;refresh();save();return true}
 export const all=()=>Object.entries(COSMETICS).flatMap(([k,l])=>l.map(c=>({kind:k,c})));
-export const setOwned=s=>Object.entries(s.parts).filter(([k,id])=>unlocked(k,find(k,id))).length;
+export const setOwned=(s,has=unlocked)=>Object.entries(s.parts).filter(([k,id])=>has(k,find(k,id))).length;
+// Takes off anything this player may not wear.
+export function fitCheck(){for(const k in store.eq){const c=COSMETICS[k]&&COSMETICS[k].find(x=>x.id===store.eq[k]);if(c&&!unlocked(k,c))store.eq[k]=DEF.eq[k]}}
 export const auraId=(eq=store.eq)=>{const s=COLLECTIONS.find(s=>Object.entries(s.parts).every(([k,id])=>eq[k]===id));return s?s.id:null};
-export function titles(){const o=COLLECTIONS.filter(s=>setOwned(s)===4).map(s=>s.id);CHAPTERS.forEach((c,i)=>{if(chapterDone(i))o.push('ch'+(i+1))});for(const m of['adventure','endless','rush','bossrush','daily','event'])if(mastery(m).level>=MAST_MAX)o.push('m_'+m);if((store.stats.seasonTier||0)>=30)o.push('s1');else if((store.stats.seasonTier||0)>=15)o.push('s2');if(store.ach.hairline10)o.push('hair');if((store.stats.league||0)>=5)o.push('lg');if((store.stats.collections||0)>=5)o.push('col');return o.filter(t=>TITLES[t])}
+export function titles(){if(grant.on)return Object.keys(TITLES);const o=COLLECTIONS.filter(s=>setOwned(s)===4).map(s=>s.id);CHAPTERS.forEach((c,i)=>{if(chapterDone(i))o.push('ch'+(i+1))});for(const m of['adventure','endless','rush','bossrush','daily','event'])if(mastery(m).level>=MAST_MAX)o.push('m_'+m);if((store.stats.seasonTier||0)>=30)o.push('s1');else if((store.stats.seasonTier||0)>=15)o.push('s2');if(store.ach.hairline10)o.push('hair');if((store.stats.league||0)>=5)o.push('lg');if((store.stats.collections||0)>=5)o.push('col');return o.filter(t=>TITLES[t])}
 const give=(k,id)=>{const key=k+':'+id;if(store.own.includes(key))return false;store.own.push(key);return true};
 const pay=n=>{store.coins+=n;add('coinsTotal',n)};
 // ---------- story missions: five steps per chapter, all-time progress counts ----------
@@ -110,7 +115,7 @@ export const event=()=>{const w=weekNo();return{...WEEKLY[w%8],w,best:store.ev['
 // ---------- rested runs: a bonus that waits for you ----------
 export function rested(){const d=today(),q=store.rest;if(q.day!==d){const days=q.day?Math.max(1,Math.round((Date.parse(d)-Date.parse(q.day))/864e5)):0;q.n=Math.min(9,q.n+3*days);q.day=d;save()}return q.n}
 export function refresh(){
-  const count=()=>all().filter(x=>unlocked(x.kind,x.c)).length;const st=store.stats;st.level=levelOf(store.xp).level;st.owned=count();st.collections=COLLECTIONS.filter(s=>setOwned(s)===4).length;st.mastTop=Math.max(0,...Object.keys(store.mast).map(m=>mastery(m).level));const got=[];
+  fitCheck();const count=()=>all().filter(x=>earned(x.kind,x.c)).length;const st=store.stats;st.level=levelOf(store.xp).level;st.owned=count();st.collections=COLLECTIONS.filter(s=>setOwned(s,earned)===4).length;st.mastTop=Math.max(0,...Object.keys(store.mast).map(m=>mastery(m).level));const got=[];
   for(const a of ACH)if(!store.ach[a.id]&&(st[a.stat]||0)>=a.goal){store.ach[a.id]=Date.now();pay(30);got.push(a)}if(got.length)st.owned=count();return got}
 export function nextUnlock(){
   const L=levelOf(store.xp),lk=h=>all().filter(x=>x.c.how[0]===h&&!unlocked(x.kind,x.c)).sort((a,b)=>a.c.how[1]-b.c.how[1])[0],lv=lk('level'),co=lk('coins'),c=[];

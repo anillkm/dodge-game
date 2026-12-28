@@ -1,4 +1,4 @@
-import {store,save,reset,levelOf,missions,claim,ACH,achHave,unlocked,howText,buy,nextUnlock,refresh,today,mastery,MAST_MAX,titles,CHAPTERS,chapterNow,stepDone,chapterDone,season,tierReward,TIERS,TIER_XP,event,rested,setOwned,auraId,exportCode,importCode,bestKey,all,shop,price,featured,LEAGUES,LEAGUE_PAY,leagueClaim,goal,giftOpen,GIFTS} from './store.js';
+import {store,save,reset,levelOf,missions,claim,ACH,achHave,unlocked,howText,buy,nextUnlock,refresh,today,mastery,MAST_MAX,titles,CHAPTERS,chapterNow,stepDone,chapterDone,season,tierReward,TIERS,TIER_XP,event,rested,setOwned,auraId,exportCode,importCode,bestKey,all,shop,price,featured,LEAGUES,LEAGUE_PAY,leagueClaim,goal,giftOpen,GIFTS,fitCheck} from './store.js';
 import {MODES,DIFFS,WORLDS,TAGS,SETS,UPGRADES} from './content.js';
 import {DRILLS} from './patterns.js';
 import {COSMETICS,COLLECTIONS,RARITY,find,drawSkin,aura} from './cosmetics.js';
@@ -74,7 +74,7 @@ export function open(k,go){({locker,season:seasonUI,missions:missionsUI,ranks,pr
 // ---------- locker ----------
 const KN1={skin:'Skins',color:'Colors',trail:'Trails',burst:'Exits',theme:'Themes'};
 let look=null;const eqNow=()=>({...store.eq});
-function wear(eq){store.eq={...store.eq,...eq};save();G.theme()}
+function wear(eq){store.eq={...store.eq,...eq};fitCheck();save();G.theme()}
 function locker(go,tab='shop',pickd=null){
   const eq=pickd?{...eqNow(),[tab]:pickd}:eqNow(),coin=`<span class="coin num" style="margin-left:auto;font-weight:700">${fmt(store.coins)}</span>`;let body='',on={};
   const head=tabs('tab',[['shop','Shop'],['set','Sets'],...Object.entries(KN1),['fit','Outfits']],tab);
