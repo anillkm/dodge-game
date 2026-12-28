@@ -5,7 +5,7 @@ const PI=Math.PI;
 // Each boss: three phases, each a list of attacks run in turn. b = boss entity (moves, has b.x/b.y).
 const B={
  prism:{name:'PRISM',title:'The Splitting Light',hp:100,home:[400,150],phases:[
-  [function*(g,r,k,b){for(let j=0;j<4;j++){const a=aim(g,b.x,b.y),n=7;for(let i=0;i<n;i++)shoot(g,b.x,b.y,a+(i-3)*.22,200+k*8);g.sfx('shoot');yield .75*g.warn}yield .5},
+  [function*(g,r,k,b){for(let j=0;j<(k<2.6?3:4);j++){const a=aim(g,b.x,b.y),n=k<2.6?5:7;for(let i=0;i<n;i++)shoot(g,b.x,b.y,a+(i-(n-1)/2)*(k<2.6?.27:.22),k<2.6?180+k*14:200+k*8);g.sfx('shoot');yield .75*g.warn}yield .5},
    function*(g,r,k,b){for(let j=0;j<3;j++){const a=aim(g,b.x,b.y);for(const o of[-.45,0,.45])g.add(new Laser({x:b.x,y:b.y,ang:a+o,w:26,warn:.95*g.warn}));yield 1.05*g.warn}}],
   [function*(g,r,k,b){b.to(400,400);yield 1;g.add(new Spinner({x:400,y:400,arms:3,om:r.sign()*.62*g.spd,warn:1.2*g.warn,life:6.5,hub:40,flip:3}));yield 1.2*g.warn+1;for(let i=0;i<4;i++){ring(g,b.x,b.y,8,135,r()*TAU);yield 1.35}b.to(400,150);yield .8},
    (g,r,k)=>P.star(g,r,k)],

@@ -2,8 +2,10 @@
 // Balance knobs. Read numbers.html, change a value a little, run "npm test", publish.
 export const TUNE={
  shock:{speed:.93,gap:1.12}, // shockwaves ended a third of all runs, twice as many as anything else
- hairline:{climb:.38,gap:4.3}, // extra density per wave, and the pause between overlapping attacks
+ hairline:{climb:.42,gap:4.3}, // extra density per wave, and the pause between overlapping attacks
  ramp:.7, // share of a hard difficulty's extra density in wave 1. It reaches all of it in wave 4
+ // Two of three Hairline runs ended in wave 1, and nine of ten Hairline boss rushes at the first boss. Both now build up.
+ open:[.62,.76,.88,1],bosses:[.5,.64,.78,.9,1],first:.45, // first: how much gentler the very first boss of a run is
 };
 export const WORLDS=[
  {id:'driftline',name:'Driftline',tag:'Clean air, clean lines',rule:'Every Perfect graze recharges your dash.',bg:'#0f1236',bg2:'#26318f',accent:'#5ce1ff',hz:'#ff3d6e',safe:'#7dffb2',sig:['lanes','fan'],boss:'prism'},
@@ -13,9 +15,9 @@ export const WORLDS=[
  {id:'hall',name:'Hall of Echoes',tag:'You are not alone in here',rule:'Two Echoes follow you, and they rarely sleep.',bg:'#1c0c2c',bg2:'#751f66',accent:'#ff8ae2',hz:'#ff3f55',safe:'#b9ff8a',sig:['mirror','sweep'],twin:true,boss:'mirror'},
 ];
 export const DIFFS=[
- {id:'calm',name:'Calm',blurb:'Long warnings, 5 hearts',warn:1.3,spd:.82,dens:-.5,lead:0,hp:5,mul:.6},
+ {id:'calm',name:'Calm',blurb:'Long warnings, 5 hearts',warn:1.38,spd:.78,dens:-.8,lead:0,hp:5,mul:.6},
  {id:'standard',name:'Standard',blurb:'The intended ride, 3 hearts',warn:1,spd:1,dens:0,lead:0,hp:3,mul:1},
- {id:'sharp',name:'Sharp',blurb:'Quicker tells, shots lead you',warn:.88,spd:1.1,dens:.8,lead:.12,hp:3,mul:1.5},
+ {id:'sharp',name:'Sharp',blurb:'Quicker tells, shots lead you',warn:.85,spd:1.14,dens:1.4,lead:.12,hp:3,mul:1.5},
  {id:'brutal',name:'Brutal',blurb:'Overlapping attacks, 2 hearts',warn:.78,spd:1.2,dens:1.7,lead:.2,hp:2,mul:2.2},
  {id:'hairline',name:'Hairline',blurb:'One heart. No excuses.',warn:.7,spd:1.28,dens:3.4,lead:.26,hp:1,mul:3.2},
 ];

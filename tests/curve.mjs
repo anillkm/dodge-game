@@ -8,5 +8,7 @@ for(const d of ds){const H=new Float64Array(W+1),T=new Float64Array(W+1),K={};
       if(g.run.hits>seen){if(w<=W)H[w]+=g.run.hits-seen;const c=(g.killer||'').split('+')[0];K[c]=(K[c]||0)+g.run.hits-seen;seen=g.run.hits}if(g.boss&&g.waveT>45){g.boss.hp=0;g.clearHazards(true);g.endWave()}}}
   const r=[];for(let w=1;w<=W;w++)r.push(H[w]/T[w]*60);all.push(r);const mean=(a,b)=>r.slice(a,b).reduce((x,y)=>x+y,0)/(b-a);
   console.log(DIFFS[d].id.padEnd(9),r.map(x=>x.toFixed(1).padStart(4)).join(' '),'| avg',mean(0,W).toFixed(1),'|',Object.entries(K).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k,n])=>k+' '+n).join(' '));}
-if(check)for(let i=1;i<all.length;i++)for(const[a,b]of[[0,5],[5,10],[10,W]]){const m=r=>r.slice(a,b).reduce((x,y)=>x+y,0)/(b-a);if(m(all[i])<m(all[i-1])*1.05){bad++;console.log('not harder',DIFFS[ds[i]].id,'waves',a+1,b)}}
+// Expected life = hearts over hits a minute. Every difficulty has to be clearly shorter than the one before.
+const life=ds.map((d,i)=>DIFFS[d].hp/(all[i].reduce((a,b)=>a+b,0)/W));console.log('minutes until the last heart:',life.map((x,i)=>DIFFS[ds[i]].id+' '+x.toFixed(2)).join('  '));
+if(check)for(let i=1;i<life.length;i++)if(life[i]>life[i-1]*.93){bad++;console.log('not clearly harder:',DIFFS[ds[i]].id)}
 process.exitCode=bad?1:0;

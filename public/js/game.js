@@ -81,7 +81,7 @@ export class Game{
       this.k0=m==='adventure'?seq*.85+(n-1)*.25:Math.min(7,(this.wave-1)*.24);this.waveDur=17+Math.min(8,this.wave*.6);
       if(n===1)this.banner(this.world.name,this.world.rule,3);else if(!boss)this.banner('Wave '+this.wave,'',1.2);
     }
-    this.k=Math.max(0,this.k0+(this.diff.dens>1&&this.mode!=='bossrush'?this.diff.dens*Math.min(1,(this.hard?.9:TUNE.ramp)+(this.wave-1)*(1-TUNE.ramp)/3):this.diff.dens));
+    this.k=Math.max(0,this.k0-(boss&&this.wave===5&&this.mode!=='bossrush'?TUNE.first:0)+(this.diff.dens>1?this.diff.dens*(m==='bossrush'?TUNE.bosses[this.wave-1]??1:m==='rush'||m==='training'?(this.hard?.9:TUNE.ramp):this.hard?TUNE.open[this.wave-1]??1:Math.min(1,TUNE.ramp+(this.wave-1)*(1-TUNE.ramp)/3)):this.diff.dens));
     if(this.hard)this.k=Math.min(11,this.k+Math.max(0,this.wave-2)*TUNE.hairline.climb); // Hairline keeps getting tighter
     if(boss){const id=WORLDS[wi].boss;this.boss=new Boss(id,this.k,makeRng(this.seed+this.wave*977));this.waveDur=1e9;this.banner(bossInfo(id).name,bossInfo(id).title,2.4);this.track=TRACKS[id];this.sfx('boss');this.hooks.track&&this.hooks.track(id,true)}else if(m!=='training')this.hooks.track&&this.hooks.track(this.world.id);
     this.sfx('wave');this.hooks.wave&&this.hooks.wave(this);
