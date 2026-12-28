@@ -63,7 +63,13 @@ export class Fuse extends Hazard{
     q.push(P[P.length-1]);this.q=q;this.cum=[0];for(let i=1;i<q.length;i++)this.cum.push(this.cum[i-1]+hyp(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]));this.L=this.cum[this.cum.length-1]}
   span(a=0){const h=(this.t+a-this.warn)*this.v;return[h-this.burn,h]}
   part(lo,hi){const o=[],q=this.q,m=this.cum;for(let i=1;i<q.length;i++){if(m[i]<=lo||m[i-1]>=hi)continue;const d=m[i]-m[i-1]||1,f=(s)=>{const t=cl((s-m[i-1])/d,0,1);return[q[i-1][0]+(q[i][0]-q[i-1][0])*t,q[i-1][1]+(q[i][1]-q[i-1][1])*t]};if(!o.length)o.push(f(lo));o.push(f(hi))}return o}
-  dist(x,y,a=0){if(this.t+a<this.warn)return Infinity;const[lo,hi]=this.span(a);if(lo>this.L)return Infinity;const p=this.part(lo,hi);let m=Infinity;for(let i=1;i<p.length;i++)m=Math.min(m,segDist(x,y,...p[i-1],...p[i]));return m-this.w/2}
+  // The burning stretch for one moment is kept, because many spots ask about the same moment. Far away, the distance to its frame is enough.
+  dist(x,y,a=0){
+    if(this.t+a<this.warn)return Infinity;const[lo,hi]=this.span(a);if(lo>this.L)return Infinity;let m=this.memo;
+    if(!m||m.hi!==hi){const p=this.part(lo,hi);m=this.memo={hi,p,x0:1e9,x1:-1e9,y0:1e9,y1:-1e9};for(const q of p){m.x0=Math.min(m.x0,q[0]);m.x1=Math.max(m.x1,q[0]);m.y0=Math.min(m.y0,q[1]);m.y1=Math.max(m.y1,q[1])}}
+    const u=Math.max(m.x0-x,x-m.x1,0),v=Math.max(m.y0-y,y-m.y1,0);if(u>90||v>90)return Math.max(u,v)-this.w/2;
+    const p=m.p;let b=1e9;for(let i=1;i<p.length;i++){const x1=p[i-1][0],y1=p[i-1][1],dx=p[i][0]-x1,dy=p[i][1]-y1,t=cl(((x-x1)*dx+(y-y1)*dy)/(dx*dx+dy*dy||1),0,1),e=x-x1-dx*t,f=y-y1-dy*t,d=e*e+f*f;if(d<b)b=d}return Math.sqrt(b)-this.w/2;
+  }
   update(dt,g){begin(this,dt,g,'laser');if(this.span()[0]>this.L)this.dead=true}
   draw(c,g){
     const col=g.pal.hz,line=p=>{c.beginPath();for(const q of p)c.lineTo(q[0],q[1])},p=Math.min(1,this.t/this.warn),[lo,hi]=this.span();c.lineJoin='round';c.lineCap='round';

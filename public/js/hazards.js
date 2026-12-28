@@ -74,7 +74,7 @@ export class Shockwave extends Hazard{
   inGap(x,y){const an=Math.atan2(y-this.y,x-this.x);return this.gaps.some(g=>{let d=(an-g.a)%TAU;if(d>Math.PI)d-=TAU;if(d<-Math.PI)d+=TAU;return Math.abs(d)<g.w/2})}
   dist(x,y,a=0){
     const R=this.R(a);if(R<=6)return Infinity;const d=hyp(x-this.x,y-this.y);
-    if(!this.inGap(x,y))return Math.abs(d-R)-this.th/2;
+    const q=Math.abs(d-R)-this.th/2;if(q>70||!this.inGap(x,y))return q;
     let m=Infinity;for(const g of this.gaps)for(const s of[-.5,.5]){const an=g.a+g.w*s;m=Math.min(m,hyp(x-this.x-Math.cos(an)*R,y-this.y-Math.sin(an)*R)-this.th/2)}return Math.max(m,.5);
   }
   update(dt,g){const b=this.t<this.warn;this.t+=dt;if(b&&this.t>=this.warn){g.sfx('shock');g.shake(5)}if(this.R()>1180)this.dead=true}
@@ -103,7 +103,7 @@ export class Wall extends Hazard{
     for(const[m,w]of this.gaps.slice().sort((x,y)=>x[0]-y[0])){if(m-w/2>q)seg.push([q,m-w/2]);q=Math.max(q,m+w/2)}if(q<S)seg.push([q,S]);
     return seg.map(([s,e])=>this.side<2?[at,s-(s?0:40),this.th,e-s+(s?0:40)+(e>=S?40:0)]:[s-(s?0:40),at,e-s+(s?0:40)+(e>=S?40:0),this.th]);
   }
-  dist(x,y,a=0){let m=Infinity;for(const r of this.rects(a))m=Math.min(m,rectDist(x,y,...r));return m}
+  dist(x,y,a=0){const k=this.t+a;if(this.mk!==k){this.mk=k;this.mr=this.rects(a)}let m=Infinity;for(const r of this.mr)m=Math.min(m,rectDist(x,y,r[0],r[1],r[2],r[3]));return m}
   update(dt,g){const b=this.t<this.warn;this.t+=dt;if(b&&this.t>=this.warn)g.sfx('wall');const p=this.pos();if(p!=null&&(p>S+10||this.stop!=null&&this.t>this.warn+this.life))this.dead=true}
   draw(c,g){
     const col=g.pal.hz;
