@@ -3,11 +3,11 @@ import {Bullet,Wall,S} from './hazards.js';
 import {WORLDS,DIFFS,UPGRADES,CURSES} from './content.js';
 import {lot} from './period.js';
 import {CH} from './challenges.js';
-import {themeOf} from './themes.js';
+import {themeOf} from './themes.js';import {negStyle} from './themes.js';
 import {setFx,soft,setStyle,style} from './draw.js';
 import {botInput} from './bot.js';
 import {input,poll,pollMenu,on,setView,setPlaying,setPlayer,clearInput} from './input.js';
-import {backdrop,frame,outer} from './backdrop.js';
+import {backdrop,frame,outer,hourClock} from './backdrop.js';
 import {store,save,record,today,refresh,event,auraId,bestKey} from './store.js';
 import {find} from './cosmetics.js';
 import {hash} from './rng.js';
@@ -24,7 +24,9 @@ const {$}=UI,cv=$('#cv'),c=cv.getContext('2d',{alpha:false});
 let g=null,phase='menu',W=0,H=0,dpr=1,q=1,view={x:0,y:0,k:1},last=0,ticket=null,opts=null,tut=null,slow=0,frames=0,beat=false,hudc={};
 {const v=store.set;setVolume({music:v.music,sfx:v.sfx,ui:v.ui,mute:v.mute})}refresh();setLang(store.set.lang);
 let trial=null;const eqp=()=>({...store.eq,...trial}); // trial: something from the shop, worn for one practice run
-function theme(){const e=eqp(),t=themeOf(e.theme);setFx(store.set.fx);document.documentElement.dataset.fx=style.fx;setStyle(t);setVoice({...t.voice,...(find('skin',e.skin).snd?{skin:find('skin',e.skin).snd}:{}),die:find('burst',e.burst).die||find('skin',e.skin).die});UI.applyThemeUI();if(g){g.o.cos=cos();g.setWorld(g.wi)}}
+let odd=false;const strange=()=>location.hostname==='localhost'&&window.__odd!==undefined?!!window.__odd:new Date().getHours()===0;
+function turn(){const v=strange();if(v!==odd){odd=v;setMix({odd});theme()}return odd}
+function theme(){const e=eqp(),t=themeOf(e.theme);setFx(store.set.fx);document.documentElement.dataset.fx=style.fx;setStyle(odd?{...t,...negStyle(t)}:t);setVoice({...t.voice,...(find('skin',e.skin).snd?{skin:find('skin',e.skin).snd}:{}),die:find('burst',e.burst).die||find('skin',e.skin).die});UI.applyThemeUI(odd);if(g){g.o.cos=cos();g.setWorld(g.wi)}}
 function layout(){document.documentElement.classList.toggle('lefty',store.set.lefty)}
 const cos=()=>{const e=eqp();return{skin:e.skin,trail:e.trail,burst:e.burst,color:find('color',e.color).hex,theme:e.theme,aura:auraId(e)}};
 // ---------- sizing: the arena is drawn wherever the visible .slot sits ----------
@@ -34,15 +36,16 @@ function place(){const s=phase==='menu'?$('#slot-home'):$('#slot-play');if(!s)re
 addEventListener('resize',()=>{size()});
 // ---------- flow ----------
 function attract(i=Math.floor(Math.random()*5)){
-  g=new Game({mode:'adventure',world:i,diff:DIFFS[1],cos:cos(),settings:store.set,hooks:{upgrade:(l,x)=>x.choose(0),over:()=>setTimeout(()=>phase==='menu'&&attract(),0)}});g.s.maxHp=g.hp=9;g.plan=[];setTrack('menu');setMix({intensity:.35,duck:1,rate:1,low:false});document.documentElement.style.setProperty('--ac',g.pal.accent)}
+  turn();g=new Game({odd,mode:'adventure',world:i,diff:DIFFS[1],cos:cos(),settings:store.set,hooks:{upgrade:(l,x)=>x.choose(0),over:()=>setTimeout(()=>phase==='menu'&&attract(),0)}});g.s.maxHp=g.hp=9;g.plan=[];setTrack('menu');setMix({intensity:.35,duck:1,rate:1,low:false});document.documentElement.style.setProperty('--ac',g.pal.accent)}
 const go={theme,layout,placed:()=>place(),home(){if(fresh())return;document.body.classList.remove('fated');if(trial){trial=null;g=null;theme()}phase='menu';tut=null;clearInput();$('#hud').hidden=$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');document.body.classList.remove('playing');setTrack('menu');setMix({intensity:.35,duck:1,rate:1,low:false});UI.home(go);if(!g||!g.menu||g.state==='over')attract();g.menu=true;place()},
- preview:i=>{attract(i);g.menu=true},play(){if(!store.tut&&store.mode!=='training')go.tutorial(true);else begin()},restart(){const o=opts;begin(o);if(trial)g.mult=2.4},resume(){if(phase!=='pause')return;UI.hide();phase='play';clearInput();setMix({duck:1});last=performance.now()},tutorial:t=>startTut(t),duel(d){const o={mode:d.mode,diff:d.diff,world:d.world,seed:d.seed,mods:d.mods,duel:d};store.tut?begin(o):startTut(o)},tryOn(k,id){trial={[k]:id};theme();begin({mode:'training',diff:'calm',drill:'bullets',world:0,trial:true});g.mult=2.4;hooks.banner(find(k,id).name,'Graze to see every form',2.2)},rematch(o){begin({...o,duel:null,rematch:true})}};
+ preview:i=>{attract(i);g.menu=true},play(){if(!store.tut&&store.mode!=='training')go.tutorial(true);else{const w=store.mode==='daily'&&UI.readyDecree();w?w.then(()=>phase==='menu'&&begin()):begin()}},restart(){const o=opts;begin(o);if(trial)g.mult=2.4},resume(){if(phase!=='pause')return;UI.hide();phase='play';clearInput();setMix({duck:1});last=performance.now()},tutorial:t=>startTut(t),duel(d){const o={mode:d.mode,diff:d.diff,world:d.world,seed:d.seed,mods:d.mods,duel:d};store.tut?begin(o):startTut(o)},tryOn(k,id){trial={[k]:id};theme();begin({mode:'training',diff:'calm',drill:'bullets',world:0,trial:true});g.mult=2.4;hooks.banner(find(k,id).name,'Graze to see every form',2.2)},rematch(o){begin({...o,duel:null,rematch:true})}};
 function begin(o){
-  initAudio();const mode=o?o.mode:store.mode,diff=o?o.diff:store.diff,day=today();const duel=o&&o.duel||null,rematch=!!(o&&o.rematch);
-  opts={mode,diff,world:o?o.world:mode==='adventure'?UI.selection.world:0,drill:o?o.drill:UI.selection.drill,day,duel,rematch,seed:duel?o.seed:mode==='daily'?hash('echoskim'+day):crypto.getRandomValues(new Uint32Array(1))[0],mods:duel?o.mods:mode==='event'?event().mods:[]};
+  initAudio();turn();const mode=o?o.mode:store.mode,diff=o?o.diff:store.diff,day=today();const duel=o&&o.duel||null,rematch=!!(o&&o.rematch);
+  opts={mode,diff,world:o?o.world:mode==='adventure'?UI.selection.world:0,drill:o?o.drill:UI.selection.drill,day,duel,rematch,rule:mode==='daily'&&!duel?(UI.decree()||{id:''}).id:null,seed:duel?o.seed:mode==='daily'?hash('echoskim'+day):crypto.getRandomValues(new Uint32Array(1))[0],mods:duel?o.mods:mode==='event'?event().mods:[]};if(opts.rule)opts.mods=[opts.rule];
   UI.hide();phase='play';document.body.classList.add('playing');tut=null;hudc={};beat=false;setMix({duck:1,rate:1,low:false});clearInput();$('#hud').hidden=false;$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');place();
   document.body.classList.remove('fated');ticket=startRun(mode,diff);if(mode==='daily')X.loadGhost(); // fresh for the next try
-  g=new Game({mode,diff:DIFFS.find(d=>d.id===diff),world:opts.world,drill:opts.drill,drillK:1.2,seed:opts.seed,mods:opts.mods,record:mode==='daily'&&!duel,ghost:mode==='daily'&&!duel?X.ghostFor():null,cos:cos(),settings:store.set,hooks});
+  g=new Game({odd,mode,diff:DIFFS.find(d=>d.id===diff),world:opts.world,drill:opts.drill,drillK:1.2,seed:opts.seed,mods:opts.mods,record:mode==='daily'&&!duel,ghost:mode==='daily'&&!duel?X.ghostFor():null,cos:cos(),settings:store.set,hooks});
+  if(opts.rule!==null)g.run.rule=opts.rule;if(opts.rule){const d=UI.decree();hooks.banner(d.name,d.rule,3)}
   // The lot comes with the server's ticket. Offline the device draws it, with the same odds.
   const x=g,t0=ticket;if(mode!=='training')Promise.resolve(t0).then(t=>{if(g!==x)return;const r=crypto.getRandomValues(new Uint32Array(2)),f=location.hostname==='localhost'&&window.__fate||(t?lotOf():lot(r[0],r[1],mode));if(f&&f.doom)x.doom=Math.max(f.doom,x.t+3);if(f&&f.grace)x.grace=true});
 }
@@ -60,7 +63,7 @@ let bt;const hooks={sfx,cue,fate(k){document.body.classList.toggle('fated',!!k);
 // ---------- tutorial ----------
 const touch=()=>document.documentElement.classList.contains('touch')||matchMedia('(pointer:coarse)').matches,kn=k=>store.set.keys[k].replace(/^Key/,'').replace('ShiftLeft','Shift');
 function startTut(then){initAudio();opts={mode:'training',diff:'calm',drill:'echo'};UI.hide();phase='play';hudc={};clearInput();if(touch())document.documentElement.classList.add('touch');$('#hud').hidden=false;$('#boss').hidden=$('#event').hidden=true;document.body.classList.add('playing');setMix({duck:1,rate:1,low:false});place();
-  g=new Game({mode:'training',diff:DIFFS[0],drill:'echo',cos:cos(),settings:store.set,tutorial:'noecho',hooks});$('#banner').classList.remove('on');tut={i:-1,then,w:0};next()}
+  g=new Game({odd,mode:'training',diff:DIFFS[0],drill:'echo',cos:cos(),settings:store.set,tutorial:'noecho',hooks});$('#banner').classList.remove('on');tut={i:-1,then,w:0};next()}
 const TS=[
  {t:'Move to the rings',d:()=>touch()?(store.set.drag?'Drag anywhere. The dot copies your finger.':'Put a thumb anywhere and push. Hold it to keep moving.'):`${kn('up')} ${kn('left')} ${kn('down')} ${kn('right')} or the arrow keys`,start(){tut.dots=[[200,300],[600,300],[400,640]]},run(){const p=g.player;tut.dots=tut.dots.filter(d=>{if(Math.hypot(p.x-d[0],p.y-d[1])<34){sfx('graze',1);g.burst(d[0],d[1],'#ffe14d',12);return false}return true});return!tut.dots.length}},
  {t:'Almost touch the shots',d:()=>'Close passes are grazes. They pay points and raise your multiplier. Land three.',start(){tut.n=g.run.grazes},run(dt){tut.w-=dt;if(tut.w<=0){tut.w=1.5;const p=g.player,s=Math.random()<.5?1:-1;for(const o of[-1,1])g.add(new Bullet({x:s>0?0:S,y:p.y+o*30,vx:s*170,vy:0,r:9}))}return g.run.grazes-tut.n>=3}},
@@ -91,13 +94,13 @@ function render(t){
   const s=dpr,v=view;c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';c.fillStyle=g.pal.bg;c.fillRect(0,0,cv.width,cv.height);
   const gr=c.createRadialGradient(cv.width/2,cv.height/2,0,cv.width/2,cv.height/2,Math.max(cv.width,cv.height)*.7);gr.addColorStop(0,g.pal.bg2);gr.addColorStop(1,g.pal.bg);c.globalAlpha=.35;c.fillStyle=gr;c.fillRect(0,0,cv.width,cv.height);c.globalAlpha=1;
   const sh=(phase==='menu'?0:g.shk*store.set.shake*[0,.4,1][style.fx]),ox=(Math.random()-.5)*sh,oy=(Math.random()-.5)*sh;c.setTransform(v.k*s,0,0,v.k*s,(v.x+ox*v.k)*s,(v.y+oy*v.k)*s);
-  const mt=t*[0,.4,1][style.fx],bp=g.react.beat*[0,.25,1][style.fx],sc=f=>style.fx>1?f():soft(c,style.fx?.65:.35,f);sc(()=>outer(c,g,mt,bp));c.save();c.beginPath();c.rect(0,0,S,S);c.clip();sc(()=>backdrop(c,g,mt,bp));
+  const neg=g.pal.back&&g.pal,sty=neg&&{core:style.core,light:style.light,ink:style.ink},mt=t*[0,.4,1][style.fx],bp=g.react.beat*[0,.25,1][style.fx],sc=f=>style.fx>1?f():soft(c,style.fx?.65:.35,f);if(neg){g.pal=neg.back;style.light=!!g.pal.theme.light;style.core=g.pal.theme.core||'#ffffff'}sc(()=>outer(c,g,mt,bp));const flip=()=>{c.globalAlpha=1;c.globalCompositeOperation='difference';c.fillStyle='#fff';c.fillRect(-4000,-4000,8800,8800);c.globalCompositeOperation='source-over'};if(neg){c.save();c.setTransform(1,0,0,1,0,0);c.fillStyle=g.pal.bg;c.fillRect(0,0,cv.width,cv.height);c.globalAlpha=.35;const q=c.createRadialGradient(cv.width/2,cv.height/2,0,cv.width/2,cv.height/2,Math.max(cv.width,cv.height)*.7);q.addColorStop(0,g.pal.bg2);q.addColorStop(1,g.pal.bg);c.fillStyle=q;c.fillRect(0,0,cv.width,cv.height);c.restore();sc(()=>outer(c,g,mt,bp));flip()}c.save();c.beginPath();c.rect(0,0,S,S);c.clip();sc(()=>backdrop(c,g,mt,bp));if(neg){flip();g.pal=neg;Object.assign(style,sty);hourClock(c,g,mt)}
   if(tut&&tut.dots&&tut.i===0)for(const d of tut.dots){glow(c,d[0],d[1],60,'#ffe14d',.8);c.strokeStyle='#ffe14d';c.lineWidth=4;c.beginPath();c.arc(d[0],d[1],22+3*Math.sin(t*5),0,TAU);c.stroke()}
   g.draw(c);if(g.flash>0&&style.fx){c.fillStyle=rgba(g.pal.hz,(style.fx>1?.22:.07)*g.flash);c.fillRect(0,0,S,S)}c.restore();frame(c,g,mt,bp);if(g.fate)g.fate.over(c);
 }
 function loop(now){
   requestAnimationFrame(loop);const raw=(now-last)/1000,dt=Math.min(.05,raw);last=now;if(!g||document.hidden)return;
-  if(phase==='play'){input.mirror=g.has('mirror');poll();g.focus=input.focus;g.sync(beatNow());g.update(dt,input);if(tut&&g.state==='play'){tut.hold=(tut.hold||0)-dt;if(TS[tut.i].run(dt))next()}if(phase==='play'){hud();if(!g.fate)setMix({intensity:Math.min(1,.18+(g.mult-1)/7*.7+(g.boss?.3:0)+(g.ev.length?.15:0)+Math.min(.22,g.k*.04)),rate:g.has('overdrive')?1.12:g.mode==='rush'&&g.waveT>50?1.06:1,low:g.state==='dying'||g.lowT>0||g.slowT>.2||g.has('slowmo')||g.has('still')&&g.still2<.35})}}
+  if(phase==='play'){input.mirror=g.has('mirror');poll();g.focus=input.focus;g.sync(beatNow());g.update(dt,input);if(tut&&g.state==='play'){tut.hold=(tut.hold||0)-dt;if(TS[tut.i].run(dt))next()}if(phase==='play'){hud();if(!g.fate)setMix({odd,intensity:Math.min(1,.18+(g.mult-1)/7*.7+(g.boss?.3:0)+(g.ev.length?.15:0)+Math.min(.22,g.k*.04)),rate:g.has('overdrive')?1.12:g.mode==='rush'&&g.waveT>50?1.06:1,low:g.state==='dying'||g.lowT>0||g.slowT>.2||g.has('slowmo')||g.has('still')&&g.still2<.35})}}
   else{pollMenu();if(phase==='menu'&&UI.screen()==='home'||phase==='results'){g.sync(beatNow());if(phase==='menu')g.update(dt,botInput(g));else g.fx(dt)}}
   if(phase!=='menu'||UI.screen()==='home')render(now/1000);UI.tickUI(now/1000);
   // drop resolution when a device cannot keep up

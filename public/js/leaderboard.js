@@ -19,7 +19,7 @@ export function saveLocal(run,mode,diff,day){
   const k=key(mode,diff,day),l=store.boards[k]=(store.boards[k]||[]);l.push({name:store.nick||'You',score:run.score,wave:run.wave,at:Date.now()});l.sort((a,b)=>b.score-a.score);l.length=Math.min(l.length,20);
   const ds=Object.keys(store.boards).filter(k=>k.startsWith('daily:')).sort();while(ds.length>14)delete store.boards[ds.shift()];save();
 }
-export const pack=run=>({score:run.score,time:run.time,waves:run.waves,wave:run.wave,grazes:run.grazes,echo:run.echo,phase:run.phase,events:run.events,upgrades:run.upgrades,...(run.curses?{curses:run.curses}:{}),...(run.fate?{fate:run.fate}:{}),log:run.log});
+export const pack=run=>({score:run.score,time:run.time,waves:run.waves,wave:run.wave,grazes:run.grazes,echo:run.echo,phase:run.phase,events:run.events,upgrades:run.upgrades,...(run.curses?{curses:run.curses}:{}),...(run.fate?{fate:run.fate}:{}),...(run.rule!==undefined?{rule:run.rule}:{}),log:run.log});
 export async function submit(run,mode,diff,ticket){
   if(!store.acct)return{why:'name'};if(!ticket)return{why:'offline'};
   const body={ticket,auth:store.acct,title:store.title,mode,diff:dOf(mode,diff),run:pack(run)};
@@ -30,5 +30,6 @@ export async function submit(run,mode,diff,ticket){
 const PK='echoskim.waiting',waiting=()=>{try{const l=JSON.parse(localStorage.getItem(PK));return Array.isArray(l)?l.filter(x=>x&&x.b&&Date.now()-x.at<6*36e5):[]}catch(e){return[]}},keepWaiting=l=>{try{l.length?localStorage.setItem(PK,JSON.stringify(l)):localStorage.removeItem(PK)}catch(e){}};let sending=null;
 export function sendWaiting(){return sending||=(async()=>{await null;let n=0;try{for(const x of waiting()){if(!store.acct||store.acct.id!==x.p)continue;try{await call('/api/submit',{...x.b,auth:store.acct},true);n++}catch(e){if(!e.status||e.status>=500)break}keepWaiting(waiting().filter(y=>y.b.ticket!==x.b.ticket))}}finally{sending=null}return n})()}
 export async function top(mode,diff,period,day){try{const r=await call(`/api/top?mode=${mode}&diff=${dOf(mode,diff)}&period=${period}&id=${id()}`);return{global:true,...r}}catch(e){return{global:false,rows:store.boards[key(mode,diff,day)]||[]}}}
+export const sendDecree=rule=>call('/api/decree',{auth:store.acct,rule});
 export const sendMessage=message=>call('/api/message',{auth:store.acct,message});
 export const report=message=>call('/api/report',{message});

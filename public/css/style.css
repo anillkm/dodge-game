@@ -198,6 +198,7 @@ input::placeholder{color:var(--dim)}.gsi{min-height:44px;margin:16px 0 0;color-s
 .shop2>:last-child:nth-child(odd){grid-column:1/-1}
 @media (min-width:701px) and (orientation:landscape){.cfg{min-width:0}.home .cfg .opts{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.home .opts .chip{flex:none}}
 /* a cursed card, and the two rare scenes */
+p.decree{font-size:14px;line-height:1.35;color:var(--dim);margin-top:8px}.decree:empty{display:none}.decree b{color:var(--text)}.dcard .way{width:100%}
 #fates{font-size:14px;color:var(--dim);margin-top:8px}#fates:empty{display:none}#fates b{color:var(--text)}
 .picks.four{grid-template-columns:repeat(4,1fr);width:min(100%,1120px)}
 .pick.curse{--t:#ff4f7d;background:#0a0410;color:#f3e9ff;border:2px solid #ff4f7d;border-top-width:6px;box-shadow:0 0 34px rgba(255,79,125,.28),inset 0 0 50px rgba(255,79,125,.14)}.pick.curse:hover,.pick.curse:focus-visible{background:#1a0716}

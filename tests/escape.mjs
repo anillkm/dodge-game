@@ -2,7 +2,7 @@
 // A flood tracks every place a careful player could have walked to since the wave began: no dash, no upgrade,
 // slowed by wind, currents, gravity and ice. The run fails if that set is ever empty.
 // Usage: node tests/escape.mjs [runs] [part] [parts]
-import {Game} from '../public/js/game.js';import {DIFFS} from '../public/js/content.js';import {CH,CH_IDS,PAIRS} from '../public/js/challenges.js';import {pace} from '../public/js/reach.js';import {botInput} from '../public/js/bot.js';import {S,Wall} from '../public/js/hazards.js';
+import {DECREE_IDS} from '../public/js/period.js';import {Game} from '../public/js/game.js';import {DIFFS} from '../public/js/content.js';import {CH,CH_IDS,PAIRS} from '../public/js/challenges.js';import {pace} from '../public/js/reach.js';import {botInput} from '../public/js/bot.js';import {S,Wall} from '../public/js/hazards.js';
 const N=40,C=S/N,ci=v=>Math.min(N-1,Math.max(0,Math.floor(v/C)));
 export function trace(g,secs,hooks={}){
   // Several floods: one from the start of the wave, and one from every spot where the bot carried on after a hit or a dash,
@@ -26,7 +26,7 @@ if(process.argv[1].endsWith('escape.mjs')){
   {const g=new Game({mode:'training',diff:DIFFS[1],seed:1,headless:true});g.direct=()=>{};g.admit=function(l){this.hazards.push(...l)};g.tut='noecho';g.hazards.push(new Wall({side:0,warn:.2,v:200,gaps:[]}));if(!trace(g,6).length)throw Error('control: a wall without a gap should fail')}
   const total=+process.argv[2]||400,only=+process.env.ONLY||-1,part=+process.argv[3]||0,parts=+process.argv[4]||1,modes=Object.keys(HP),tw=[...CH_IDS.map(i=>[i]),...PAIRS];let bad=0,n=0,secs=0,wait=0,drop=0,spawn=0;const by={};
   for(let i=part;i<total;i+=parts){if(only>=0&&i!==only)continue;
-    const mode=modes[i%6],d=i%5===4?4:(i*7>>1)%5,seed=(i*2654435761)>>>0,g=new Game({mode,diff:DIFFS[d],seed,headless:true,world:mode==='adventure'?i%5:0,mods:mode==='event'?[['overdrive'],['mirror'],['giant'],['zerog'],['dark'],['swarm'],['wind'],['still']][i%8]:[]});
+    const mode=modes[i%6],d=i%5===4?4:(i*7>>1)%5,seed=(i*2654435761)>>>0,g=new Game({mode,diff:DIFFS[d],seed,headless:true,world:mode==='adventure'?i%5:0,mods:mode==='daily'?[DECREE_IDS[(i/6|0)%9]]:mode==='event'?[['overdrive'],['mirror'],['giant'],['zerog'],['dark'],['swarm'],['wind'],['still']][i%8]:[]});
     while(g.state==='upgrade')g.choose(i%g.choices.length);if(mode!=='rush'){g.wave=mode==='bossrush'?i%5:mode==='adventure'?g.wave-1+i%5:(i*13)%32;g.nextWave()}
     const ids=tw[(i/6|0)%tw.length],ev=!g.boss&&mode!=='event';let done=false;const f=trace(g,g.boss?70:38,{step:(g,t)=>{if(ev&&!done&&t>3&&g.state==='play'){done=true;g.plan=[];g.inc=null;for(const e of g.ev)e.t=0;g.startChallenge(ids)}}});n++;secs+=g.t;wait+=g.waited;drop+=g.dropped;
     if(f.length){bad++;console.log('NO WAY OUT',i,mode,DIFFS[d].id,JSON.stringify(f[0]));const k=(f[0].boss||f[0].last)+'/'+f[0].ev;by[k]=(by[k]||0)+1}

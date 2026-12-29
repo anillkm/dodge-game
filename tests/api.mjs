@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';import w from '../worker/index.js';import {fakeD1} from './d1.mjs';import {checkMessage,checkName,nameKey} from '../public/js/names.js';
+import {decreeDefault,dayKey} from '../public/js/period.js';import assert from 'node:assert/strict';import w from '../worker/index.js';import {fakeD1} from './d1.mjs';import {checkMessage,checkName,nameKey} from '../public/js/names.js';
 const env={DB:fakeD1()},real=Date.now;let shift=36e5*3-real()%864e5;Date.now=()=>real()+shift;
 const call=async(p,b,ip='1')=>{const r=await w.fetch(new Request('http://x'+p,b?{method:'POST',headers:{'cf-connecting-ip':ip},body:typeof b==='string'?b:JSON.stringify(b)}:{}),env);return[r.status,await r.json()]};
 const RUN={score:20000,time:200,waves:4,wave:5,grazes:70,echo:8,phase:4,events:1,upgrades:2,log:[[40,2000,10],[80,5000,25],[120,9000,40],[170,16000,60]]},M={mode:'endless',diff:'hairline'};
@@ -20,7 +20,7 @@ assert.deepEqual((await go(tri,{score:21000}))[1],{day:1,week:1,all:1,champion:t
 await call('/api/message',{auth:tri,message:'Beat this'});for(let i=0;i<4;i++)await call('/api/report',{message:'Beat this'},'r'+i);await call('/api/report',{message:'Beat this'},'r0');assert.equal((await call('/api/home'))[1].champion.message,'Beat this','one person cannot hide it');
 await call('/api/report',{message:'Beat this'},'r9');assert.equal((await call('/api/home'))[1].champion.message,null,'hidden after five people');assert.equal((await call('/api/message',{auth:tri,message:'again'}))[0],403);
 let[,b]=await call('/api/top?mode=endless&diff=hairline&period=day&id='+neo.id);assert.deepEqual(b.rows.map(x=>[x.name,x.score,x.title,x.me]),[['Trinity',21000,'paper',0],['Neo One',20000,'paper',1]]);assert.equal(b.me.rank,2);assert.ok(!JSON.stringify(b).includes(tri.id));
-assert.equal((await go(neo,{},{mode:'daily',diff:'brutal'}))[0],200,'daily ignores difficulty');assert.equal((await call('/api/top?mode=daily&diff=calm&period=all'))[1].rows.length,1);
+assert.equal((await go(neo,{rule:decreeDefault(dayKey(Date.now()))},{mode:'daily',diff:'brutal'}))[0],200,'daily ignores difficulty');assert.equal((await call('/api/top?mode=daily&diff=calm&period=all'))[1].rows.length,1);
 shift+=864e5;assert.equal((await call('/api/home'))[1].champion,null,'resets at midnight');assert.equal((await call('/api/top?mode=endless&diff=hairline&period=all'))[1].rows.length,2);
 for(let i=0;i<130;i++){const a=await reg('Bot '+i,'b'+i);env.DB.prepare('INSERT INTO best VALUES(?,?,?,?,?,?,?)').bind('rush:calm','all',a.id,1000-i,1,'',1).run()}
 const last=env.DB.prepare('SELECT id FROM players WHERE name=?').bind('Bot 129');const L=await last.first();b=(await call('/api/top?mode=rush&diff=calm&period=all&id='+L.id))[1];assert.equal(b.rows.length,100);assert.equal(b.me.rank,130);assert.deepEqual(b.above.map(x=>x.name),['Bot 126','Bot 127','Bot 128']);

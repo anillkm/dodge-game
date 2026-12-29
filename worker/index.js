@@ -1,6 +1,6 @@
 // Cloudflare Worker: serves the site and keeps the worldwide rankings and the champion message in D1.
 import {checkName,checkMessage,nameKey} from '../public/js/names.js';
-import {dayKey,weekKey,lot} from '../public/js/period.js';
+import {dayKey,weekKey,lot,decreeChoices,decreeDefault} from '../public/js/period.js';
 import {account,tables as T1,userOf,wipe} from './account.js';
 import * as social from './social.js';
 import {TITLES} from '../public/js/titles.js';
@@ -34,6 +34,7 @@ async function setup(db){
     q('CREATE TABLE IF NOT EXISTS old_best(board TEXT,period TEXT,pid TEXT,score INTEGER,wave INTEGER,title TEXT,at INTEGER)'),
     q('CREATE TABLE IF NOT EXISTS old_champ(day TEXT,pid TEXT,msg TEXT,edits INTEGER,hidden INTEGER,at INTEGER)'),
     q('CREATE TABLE IF NOT EXISTS old_ghosts(day TEXT,pid TEXT,score INTEGER,path TEXT,at INTEGER)'),
+    q('CREATE TABLE IF NOT EXISTS decrees(day TEXT PRIMARY KEY,rule TEXT NOT NULL,pid TEXT NOT NULL,at INTEGER NOT NULL)'),
     q('CREATE TABLE IF NOT EXISTS fates(pid TEXT PRIMARY KEY,at INTEGER NOT NULL)'),
     ...T1.map(t=>q(t)),
     q('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)').bind('secret',crypto.randomUUID()+crypto.randomUUID()),
@@ -69,7 +70,12 @@ export function plausible(r,mode,diff,elapsed){
 const day0=now=>'d'+dayKey(now);
 async function champion(db,now){
   const p=day0(now),t=await db.prepare('SELECT b.pid,b.score,b.title,p.name FROM best b JOIN players p ON p.id=b.pid WHERE b.board=? AND b.period=? AND p.banned=0 ORDER BY b.score DESC,b.at ASC LIMIT 1').bind(CHAMP,p).first();if(!t)return null;
-  const m=await db.prepare('SELECT msg,hidden FROM champ WHERE day=? AND pid=?').bind(dayKey(now),t.pid).first();return{...t,message:m&&!m.hidden?m.msg:null,removed:!!(m&&m.hidden)};
+  const m=await db.prepare('SELECT msg,hidden FROM champ WHERE day=? AND pid=?').bind(dayKey(now),t.pid).first();return{...t,wrote:!!m,message:m&&!m.hidden?m.msg:null,removed:!!(m&&m.hidden)};
+}
+// The rule of a day's Daily Challenge. It can only change while that day has not begun.
+async function decree(db,day){
+  const l=decreeChoices(day);if(!l.length)return null;const r=await db.prepare('SELECT d.rule,d.pid,p.name FROM decrees d LEFT JOIN players p ON p.id=d.pid AND p.banned=0 WHERE d.day=?').bind(day).first();
+  return r&&l.includes(r.rule)?{day,rule:r.rule,by:r.name||'',chosen:true}:{day,rule:decreeDefault(day),by:'',chosen:false};
 }
 const pub=c=>c&&{name:c.name,score:c.score,title:c.title,message:c.message};
 async function rankOf(db,board,period,pid){
@@ -79,7 +85,7 @@ async function rankOf(db,board,period,pid){
 async function api(req,env,url){
   if(req.method==='OPTIONS')return new Response(null,{headers:H});const db=env.DB;if(!db)return no('No database',503);await setup(db);const now=Date.now(),path=url.pathname,sp=url.searchParams;
   if(req.method==='GET'){
-    if(path==='/api/home'){const c=await champion(db,now);const f=(await db.prepare('SELECT p.name FROM fates f JOIN players p ON p.id=f.pid WHERE f.at>? AND p.banned=0 ORDER BY f.at DESC LIMIT 3').bind(now-864e5).all()).results.map(x=>x.name);return out({now,champion:pub(c),mine:!!(c&&sp.get('id')===c.pid),fates:f})}
+    if(path==='/api/home'){const c=await champion(db,now);const f=(await db.prepare('SELECT p.name FROM fates f JOIN players p ON p.id=f.pid WHERE f.at>? AND p.banned=0 ORDER BY f.at DESC LIMIT 3').bind(now-864e5).all()).results.map(x=>x.name);const mine=!!(c&&sp.get('id')===c.pid),dy=await decree(db,dayKey(now)),x=mine&&c.wrote?await decree(db,dayKey(now+864e5)):null;return out({now,champion:pub(c),mine,fates:f,decree:dy&&{day:dy.day,rule:dy.rule,by:dy.by},...(x?{next:{options:decreeChoices(x.day),pick:x.chosen?x.rule:''}}:{})})}
     if(path==='/api/top'){
       const m=sp.get('mode'),d=FIXED[m]||sp.get('diff'),pr={__proto__:null,day:day0(now),week:weekKey(now),all:'all'}[sp.get('period')||'day'];if(!MODES[m]||!DIFF[d]||!pr)return no('Unknown board');const b=m+':'+d;
       const r=await db.prepare('SELECT p.name,b.score,b.wave,b.title,b.pid=? AS me FROM best b JOIN players p ON p.id=b.pid WHERE b.board=? AND b.period=? AND p.banned=0 ORDER BY b.score DESC,b.at ASC LIMIT 100').bind(sp.get('id')||'',b,pr).all();
@@ -109,6 +115,7 @@ async function api(req,env,url){
   if(path==='/api/submit'){
     const tk=await ticket(b.ticket);if(tk.error)return no(tk.error,403);const{id,at:ts,mode:m,diff:d}=tk;if(m!==b.mode||d!==(FIXED[m]||b.diff))return no('Ticket is for another mode',403);
     const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);if(!await limit(db,'r'+pl.id+dayKey(now),600,now))return no('Too many tries. Come back tomorrow.',429);const why=plausible(b.run,m,d,(now-ts)/1000);if(why)return no(why,422);
+    if(m==='daily'){const x=await decree(db,dayKey(+ts));if(x&&b.run.rule!==x.rule)return no('This run was played without the rule of the day, so it stays on this device. Reload the page for the next one.',409)}
     const first=await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run();if(!first.meta.changes)return no('This run was already submitted',409);
     // A run that began before the rankings were reset belongs to the old ones. It still counts for the league.
     const rs=await db.prepare("SELECT v FROM meta WHERE k='reset1'").first();if(rs&&+ts<+rs.v){await social.leagueRun(db,pl.id,Math.floor(b.run.score),now,+ts);return no('The rankings started over while you were playing. Your next run counts.',410)}
@@ -128,6 +135,11 @@ async function api(req,env,url){
     if(c.removed)return no('Your message for today was removed.',403);const m=checkMessage(b.message);if(!m.ok)return no(m.why);
     const r=await db.prepare('INSERT INTO champ(day,pid,msg,at) VALUES(?,?,?,?) ON CONFLICT(day,pid) DO UPDATE SET msg=excluded.msg,at=excluded.at,edits=edits+1 WHERE edits<5 AND hidden=0').bind(dayKey(now),pl.id,m.message,now).run();
     if(!r.meta.changes)return no('You have changed your message 5 times today. That is the limit.',429);await db.prepare('DELETE FROM reports WHERE day=? AND pid=?').bind(dayKey(now),pl.id).run();return out({message:m.message});
+  }
+  if(path==='/api/decree'){
+    const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);const c=await champion(db,now),day=dayKey(now+864e5);if(!c||c.pid!==pl.id)return no('Someone has beaten your score. Take the top spot back to choose.',403);if(!c.wrote)return no('Write your message first. Then you choose the rule.',403);
+    if(!decreeChoices(day).includes(b.rule))return no('Bad request');if(!await limit(db,'c'+pl.id+dayKey(now),20,now))return no('Too many tries. Come back tomorrow.',429);
+    await db.batch([db.prepare('INSERT INTO decrees(day,rule,pid,at) VALUES(?,?,?,?) ON CONFLICT(day) DO UPDATE SET rule=excluded.rule,pid=excluded.pid,at=excluded.at').bind(day,b.rule,pl.id,now),db.prepare('DELETE FROM decrees WHERE day<?').bind(dayKey(now-30*864e5))]);return out({ok:true});
   }
   if(path==='/api/report'){
     const c=await champion(db,now);if(!c||!c.message||c.message!==b.message)return out({ok:true});

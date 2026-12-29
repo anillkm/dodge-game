@@ -1,16 +1,16 @@
 import {store,save,reset,levelOf,missions,claim,ACH,achHave,unlocked,howText,buy,nextUnlock,refresh,today,mastery,MAST_MAX,titles,CHAPTERS,chapterNow,stepDone,chapterDone,season,tierReward,TIERS,TIER_XP,event,rested,setOwned,auraId,exportCode,importCode,bestKey,all,shop,price,featured,LEAGUES,LEAGUE_PAY,leagueClaim,goal,giftOpen,GIFTS,fitCheck} from './store.js';
-import {MODES,DIFFS,WORLDS,TAGS,SETS,UPGRADES,CURSES} from './content.js';
+import {MODES,DIFFS,WORLDS,TAGS,SETS,UPGRADES,CURSES,DECREES} from './content.js';
 import {DRILLS} from './patterns.js';
 import * as App from './app.js';
 import {COSMETICS,COLLECTIONS,RARITY,find,drawSkin,aura,drawTrail,drawBurst} from './cosmetics.js';
-import {themeOf} from './themes.js';
+import {themeOf} from './themes.js';import {negUI} from './themes.js';import {decreeDefault} from './period.js';
 import {backdrop} from './backdrop.js';
 import {tipFor} from './tips.js';
 import {TITLES} from './titles.js';
 import {T,fmt,setLang,lang} from './lang.js';
 import * as A from './cloud.js';
 import * as X from './friends.js';
-import {top,homeInfo,setName,sendMessage,report} from './leaderboard.js';
+import {top,homeInfo,setName,sendMessage,report,sendDecree} from './leaderboard.js';
 import {checkName,checkMessage,MSG_MAX} from './names.js';
 import {setVolume,sfx,initAudio} from './audio.js';
 import {captureKey} from './input.js';
@@ -28,24 +28,36 @@ export const screen=()=>cur;export function hide(){cur=null;anim=[];ui.innerHTML
 ui.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const[k,...v]=b.dataset.a.split(':');initAudio();sfx(k==='back'?'back':'ui');if(act[k])act[k](...v)});
 const left=ms=>{const h=Math.max(1,Math.ceil((ms-Date.now())/36e5));return h>=48?`${Math.floor(h/24)} days`:`${h} hour${h>1?'s':''}`};
 const bar=(f,c='')=>`<span class="bar" style="--p:${Math.max(0,Math.min(100,f*100))}%"><i${c?` style="background:${c}"`:''}></i></span>`;
-export function applyThemeUI(){const t=themeOf(store.eq.theme),u=t.ui,s=document.documentElement.style;for(const k in u)s.setProperty('--'+k,u[k]);document.documentElement.classList.toggle('light',!!t.light);document.querySelector('meta[name=theme-color]').content=u.ink}
+export function applyThemeUI(odd){const t=themeOf(store.eq.theme),u=odd?negUI(t.ui):t.ui,s=document.documentElement.style;for(const k in u)s.setProperty('--'+k,u[k]);document.documentElement.classList.toggle('light',!!t.light!==!!odd);document.querySelector('meta[name=theme-color]').content=u.ink}
 // ---------- champion ----------
 let champ={at:0,data:undefined};
 // The rule for the message, always next to it. Pressing it opens Endless on Hairline.
 const champRule='<button class="crule" data-a="chase">Want your message here? Get today\'s top score in Endless mode on Hairline difficulty.</button>';
-async function loadChamp(force){if(!force&&Date.now()-champ.at<25000)return;try{champ={at:Date.now(),data:await homeInfo()};if(champ.data.mine){store.stats.champion=1;refresh();save()}}catch(e){champ={at:Date.now()-15000,data:champ.data||null}}if(cur==='home')paintChamp()}
+async function loadChamp(force){if(!force&&Date.now()-champ.at<25000)return;try{champ={at:Date.now(),data:await homeInfo()};if(champ.data.decree)try{localStorage.setItem('decree',JSON.stringify(champ.data.decree))}catch(e){}if(champ.data.mine){store.stats.champion=1;refresh();save()}}catch(e){champ={at:Date.now()-15000,data:champ.data||null}}if(cur==='home')paintChamp()}
 function paintChamp(){
-  paintFates();  const b=$('#champ');if(!b)return;const d=champ.data;if(d===undefined){b.innerHTML='<p class="dimtxt">Loading today\'s top score</p>';return}if(!d){b.innerHTML='<p class="dimtxt">Today\'s top score shows up here when you are online.</p>';return}
+  paintFates();paintDecree();  const b=$('#champ');if(!b)return;const d=champ.data;if(d===undefined){b.innerHTML='<p class="dimtxt">Loading today\'s top score</p>';return}if(!d){b.innerHTML='<p class="dimtxt">Today\'s top score shows up here when you are online.</p>';return}
   const c=d.champion;if(!c){b.innerHTML='<p><b>Today\'s top score</b> is still open. The first message can be yours.</p>'+champRule;return}
-  b.innerHTML=`<p class="sel"><b>Today's top score (<span data-raw>${esc(c.name)}</span>):</b> ${c.message?`<q data-raw>${esc(c.message)}</q>`:d.mine?'You hold it. Leave everyone a message.':'no message yet.'}</p><div class="crow"><span class="num">${fmt(c.score)} points</span>${d.mine?`<button data-a="write">${c.message?'Change message':'Write a message'}</button>`:c.message?`<button data-a="report" ${store.reported===c.message?'disabled':''}>${store.reported===c.message?'Reported':'Report'}</button>`:''}</div>${d.mine?'':champRule}`;
+  b.innerHTML=`<p class="sel"><b>Today's top score (<span data-raw>${esc(c.name)}</span>):</b> ${c.message?`<q data-raw>${esc(c.message)}</q>`:d.mine?'You hold it. Leave everyone a message.':'no message yet.'}</p><div class="crow"><span class="num">${fmt(c.score)} points</span>${d.mine?`<button data-a="write">${c.message?'Change message':'Write a message'}</button>${d.next?`<button data-a="decree">${d.next.pick?'Tomorrow: '+DECREES[d.next.pick].name:'Choose tomorrow\'s decree'}</button>`:''}`:c.message?`<button data-a="report" ${store.reported===c.message?'disabled':''}>${store.reported===c.message?'Reported':'Report'}</button>`:''}</div>${d.mine?'':champRule}`;
+}
+// ---------- the Throne's Decree ----------
+const kept=()=>{try{return JSON.parse(localStorage.getItem('decree')||'null')}catch(e){return null}};
+// Today's rule: what the server said, else what it said earlier today, else the rule of a day nobody chose for.
+export function decree(){const day=today(),d=champ.data&&champ.data.decree,k=d&&d.day===day?d:kept(),r=k&&k.day===day&&DECREES[k.rule]?k:{day,rule:decreeDefault(day),by:''};return DECREES[r.rule]?{id:r.rule,by:r.by,known:r!==null&&!!(k&&k.day===day),...DECREES[r.rule]}:null}
+export const readyDecree=()=>{const d=decree();return!d||d.known?null:Promise.race([loadChamp(true),new Promise(r=>setTimeout(r,2500))])};
+const decreeLine=()=>{const d=decree();return d?`<b>${T("Today's decree:")}</b> ${T(d.name)}, ${d.by?T('chosen by')+' <b>'+esc(d.by)+'</b>':T('chosen by the game')}`:''};
+function paintDecree(){for(const e of document.querySelectorAll('.decree'))e.innerHTML=decreeLine();const r=$('.drule'),d=decree();if(r&&d)r.textContent=T(d.rule)}
+export function chooseDecree(done){
+  const n=champ.data&&champ.data.next;if(!n)return done();
+  show('form',`<div class="over"><div class="card dcard"><h2>Tomorrow's decree</h2><p style="margin:12px 0">You hold the top spot, so you set the rule. Everyone plays tomorrow's Daily Challenge with it. If someone takes your place before midnight UTC, the choice becomes theirs.</p><div class="ways">${n.options.map(i=>`<button class="way" data-a="rule:${i}" aria-pressed="${i===n.pick}"><b>${DECREES[i].name}</b><span>${DECREES[i].rule}</span></button>`).join('')}</div><p class="hint"><span id="ne" role="alert"></span></p><div class="row" style="margin-top:8px"><button class="btn" data-a="skip">${n.pick?'Keep it':'Not now'}</button></div></div></div>`,
+    {skip:done,rule:async i=>{try{await sendDecree(i);sfx('unlock');champ.at=0;await loadChamp(true);toast('Decided. Everyone plays it tomorrow.');done()}catch(x){const e=$('#ne');if(e)e.textContent=x.message}}});
 }
 function paintFates(){const e=$('#fates'),f=champ.data&&champ.data.fates;if(!e||!f||!f.length)return;e.innerHTML=T('Absolute Death came today for')+' '+f.map(x=>`<b>${esc(x)}</b>`).join(', ')+'.'}
-const champActs=back=>({write:()=>writeMessage(back),report:async()=>{const m=champ.data.champion.message;store.reported=m;save();paintChamp();try{await report(m);toast('Reported. Thank you.')}catch(e){store.reported='';toast(e.message)}}});
+const champActs=back=>({decree:()=>chooseDecree(back),write:()=>writeMessage(back),report:async()=>{const m=champ.data.champion.message;store.reported=m;save();paintChamp();try{await report(m);toast('Reported. Thank you.')}catch(e){store.reported='';toast(e.message)}}});
 export function writeMessage(done){
   const old=champ.data&&champ.data.champion&&champ.data.mine&&champ.data.champion.message||'';
   show('form',`<div class="over"><form class="card" id="nf"><h2>Your message</h2><p style="margin:12px 0">Every player sees it on the main menu until someone beats your score, or until midnight UTC.</p><input type="text" id="nm" maxlength="${MSG_MAX}" autocomplete="off" aria-label="Message" value="${esc(old)}"><p class="hint"><span id="nc" class="num"></span> <span id="ne" role="alert"></span></p><div class="row" style="margin-top:8px"><button class="btn sun" type="submit">Post message</button><button class="btn" type="button" data-a="skip">Not now</button></div></form></div>`,{skip:done});
   const f=$('#nm'),n=()=>$('#nc').textContent=`${MSG_MAX-[...f.value].length} left.`;f.oninput=n;n();f.focus();
-  $('#nf').onsubmit=async e=>{e.preventDefault();const r=checkMessage(f.value);if(!r.ok){$('#ne').textContent=r.why;return}const b=$('#nf [type=submit]');b.disabled=true;try{await sendMessage(r.message);sfx('unlock');champ.at=0;await loadChamp(true);toast('Posted. The whole world can see it.');done()}catch(x){if($('#ne'))$('#ne').textContent=x.message;b.disabled=false}};
+  $('#nf').onsubmit=async e=>{e.preventDefault();const r=checkMessage(f.value);if(!r.ok){$('#ne').textContent=r.why;return}const b=$('#nf [type=submit]');b.disabled=true;try{await sendMessage(r.message);sfx('unlock');champ.at=0;await loadChamp(true);toast('Posted. The whole world can see it.');champ.data&&champ.data.next&&!champ.data.next.pick?chooseDecree(done):done()}catch(x){if($('#ne'))$('#ne').textContent=x.message;b.disabled=false}};
 }
 // ---------- home ----------
 const appHint=()=>!store.set.app&&(store.stats.runs||0)>=3&&!App.installed()&&(App.canAsk()||App.ios);
@@ -60,13 +72,13 @@ export function home(go){
     const L=levelOf(store.xp),m=store.mode,df=store.diff,ms=missions(),dot=ms.some(x=>!x.claimed&&x.have>=x.goal),ev=event(),rs=rested(),gl=goal(),mo=MODES.find(x=>x.id===m);
     const keep=(ui.querySelector('.opts')||{}).scrollLeft||0,foc=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.a:null;
     const chips=(k,l,on)=>`<div class="opts" role="group">${l.map(([id,n,off])=>`<button class="chip" data-a="${k}:${id}" aria-pressed="${String(on)===String(id)}" ${off?'disabled':''}>${n}</button>`).join('')}</div>`;
-    const lower=m==='daily'?chips('ghost',[['world','Race the number one'],['mine','Race my best',!X.myGhost()],['off','No ghost']],store.ghost)
+    const dc=m==='daily'&&decree(),lower=m==='daily'?(dc?`<p class="hint evh"><span class="decree" data-raw></span><br><span class="drule" data-raw></span></p>`:'')+chips('ghost',[['world','Race the number one'],['mine','Race my best',!X.myGhost()],['off','No ghost']],store.ghost)
       :m==='event'?`<p class="hint evh"><b>${ev.name}</b><br><span>${ev.rule}</span> ${ev.won?`Reward won. Best ${fmt(ev.best)}.`:`Score ${fmt(ev.goal)} to win ${find(...ev.reward).name}.${ev.best?` Best ${fmt(ev.best)}.`:''}`} Ends in ${left(weekEnds())}.</p>`
       :m==='adventure'&&store.world?chips('world',WORLDS.map((w,i)=>[i,i>store.world?'Locked':w.name,i>store.world]),sel.world):m==='training'?chips('drill',Object.keys(DRILLS).map(d=>[d,d[0].toUpperCase()+d.slice(1)]),sel.drill):'';
     const fixed=m==='daily'||m==='event',D=DIFFS.find(d=>d.id===df),b0=store.best[bestKey(m,df)],fresh=(store.stats.runs||0)<2,touch=matchMedia('(pointer:coarse)').matches;
     const pk=(k,label,name,text,off)=>`<button class="pk" data-a="${k}" ${off?'disabled':''} aria-label="${label}: ${name}"><small>${label}</small><b>${name}</b><span>${text}</span></button>`;
     show('home',`<div class="home"><div class="top"><h1 class="logo" data-t="ECHOSKIM">ECHOSKIM</h1>
-      <div class="me"><span class="lv">Level ${L.level}</span>${bar(L.into/L.need).replace('<span',`<span role="img" aria-label="${L.into} of ${L.need} XP"`)}<button class="coin num" data-a="shop" aria-label="${store.coins} coins">${fmt(store.coins)}</button></div><div id="champ" aria-live="polite"></div><p id="fates" data-raw></p></div>
+      <div class="me"><span class="lv">Level ${L.level}</span>${bar(L.into/L.need).replace('<span',`<span role="img" aria-label="${L.into} of ${L.need} XP"`)}<button class="coin num" data-a="shop" aria-label="${store.coins} coins">${fmt(store.coins)}</button></div><div id="champ" aria-live="polite"></div>${m==='daily'?'':'<p class="decree" data-raw></p>'}<p id="fates" data-raw></p></div>
       <div class="stage-wrap"><div class="slot" id="slot-home"></div></div>
       <div class="cfg"><div class="pks">${pk('choose:mode','Mode',mo.name,mo.blurb)}${pk('choose:diff','Difficulty',fixed?'Standard':D.name,fixed?'The same for everyone':D.blurb,fixed)}</div>${lower}</div>
       <div class="go"><button class="play" data-a="play">Play</button>${fresh?`<p class="how"><b>Dodge everything. Passing close scores more.</b> <span>${touch?'Slide your thumb to move. Tap with a second finger to dash through danger.':'Move with WASD or the arrow keys. Space dashes through danger.'}</span></p>`:`${b0&&m!=='training'?`<span class="rec num">Your best: ${fmt(b0)}</span>`:''}${rs?`<span class="rest">Double XP and coins for your next ${rs>1?rs+' runs':'run'}</span>`:!gl&&giftOpen()?`<span class="gift">Finish a run for today's gift: ${GIFTS[store.gift.n%7]} coins</span>`:''}`}${gl?`<button class="goal" data-a="goal"><span>Goal: ${gl.c.name}</span><span class="num">${fmt(Math.min(store.coins,gl.p))} / ${fmt(gl.p)}</span>${bar(gl.f)}</button>`:''}</div>${appHint()?`<div class="apphint"><button data-a="app">Add ECHOSKIM to your home screen</button><button class="x" data-a="noapp" aria-label="Close">×</button></div>`:''}
@@ -75,7 +87,7 @@ export function home(go){
       {app:()=>addApp(()=>go.home()),noapp:()=>{store.set.app=1;save();draw()},choose:k=>choose(go,k),shop:()=>locker(go),ghost:x=>{store.ghost=x;save();draw();X.loadGhost()},world:i=>{sel.world=+i;draw();go.preview(+i)},drill:x=>{sel.drill=x;draw()},play:()=>go.play(),goal:()=>locker(go,gl.kind,gl.c.id),open:k=>open(k,go),lang:switchLang,chase:()=>{store.mode='endless';store.diff='hairline';save();draw();const p=ui.querySelector('.play');p&&p.focus({preventScroll:true});toast('Endless on Hairline is ready')},...champActs(()=>go.home())});
     paintChamp();const b=ui.querySelector('.opts');if(b)b.scrollLeft=keep;
     const q=b&&b.querySelector('[aria-pressed=true]');if(q&&b.scrollWidth>b.clientWidth&&(q.offsetLeft<b.scrollLeft||q.offsetLeft+q.offsetWidth>b.scrollLeft+b.clientWidth))b.scrollLeft=q.offsetLeft-16;
-    if(foc){const f=ui.querySelector(`[data-a="${foc}"]`);f&&f.focus({preventScroll:true})}go.placed&&go.placed();
+    if(foc){const f=ui.querySelector(`[data-a="${foc}"]`);f&&f.focus({preventScroll:true})}go.placed&&go.placed();paintDecree();
   };draw();
 }
 // One list with one sentence each: what the mode is, or how hard the difficulty is.

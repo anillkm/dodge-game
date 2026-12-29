@@ -39,3 +39,9 @@ export function applyTheme(id,w,cb){
   const t=themeOf(id),i={driftline:0,cinder:1,glasswater:2,undertow:3,hall:4}[w.id],q=cb?(t.light?CBL:CB):null;
   return{bg:t.bg||w.bg,bg2:t.bg2||w.bg2,accent:t.ac?t.ac[i]:w.accent,hz:q?q.hz:t.hz||w.hz,safe:q?q.safe:t.safe||w.safe,look:t.look,cb:!!q,theme:t};
 }
+
+// The negative of any theme. What must stay readable (hazards, safe openings) takes the tested colours of the other side.
+const inv=h=>'#'+[1,3,5].map(i=>(255-parseInt(h.slice(i,i+2),16)).toString(16).padStart(2,'0')).join('');
+export const negUI=u=>Object.fromEntries(Object.entries(u).map(([k,v])=>[k,inv(v)]));
+export const negStyle=t=>t.light?{core:'#ffffff',light:false}:{core:'#3a0010',light:true};
+export function negative(p){const l=p.theme.light;return{...p,bg:inv(p.bg),bg2:inv(p.bg2),accent:inv(p.accent),hz:p.cb?p.hz:l?'#ff0a48':'#c4003f',safe:p.cb?p.safe:l?'#8dffc0':'#0f7a4a',look:undefined,theme:{id:p.theme.id,light:!l,ui:negUI(p.theme.ui)},back:p}}

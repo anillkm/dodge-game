@@ -100,3 +100,14 @@ export const WEEKLY=[
  {id:'wind',name:'Storm Week',rule:'A strong wind keeps changing direction.',mods:['wind'],goal:12000,reward:['trail','gust']},
  {id:'still',name:'Stopwatch Week',rule:'Time moves when you move.',mods:['still'],goal:12000,reward:['burst','clock']},
 ];
+export const DECREES={
+ dark:{name:'Dark Arena',rule:'Only the glow around you stays on.'},
+ overdrive:{name:'Fast Bullets',rule:'Everything moves faster, music included.'},
+ swarm:{name:'Three Echoes',rule:'Three Echoes, all the time.'},
+ mirror:{name:'Reversed Controls',rule:'Your controls are flipped all run long.'},
+ giant:{name:'Giant Bullets',rule:'Every bullet, missile and comet is huge.'},
+ zerog:{name:'No Brakes',rule:'You drift. Nothing stops when you do.'},
+ wind:{name:'Storm Wind',rule:'A strong wind keeps changing direction.'},
+ still:{name:'Stopped Clock',rule:'Time moves when you move.'},
+ slowmo:{name:'Half Speed',rule:'Everything runs in slow motion.'},
+};

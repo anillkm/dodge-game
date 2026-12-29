@@ -38,3 +38,13 @@ export function frame(c,g,t,beat=0){
   c.strokeStyle=rgba(col,.10+.14*m);c.lineWidth=12+14*m+10*beat;c.strokeRect(-4,-4,S+8,S+8);c.strokeStyle=rgba(col,q);c.lineWidth=3+3*m;c.strokeRect(-1,-1,S+2,S+2);
   c.strokeStyle=th&&th.light?th.ui.text:'#fff';c.lineWidth=5+2*beat;c.globalAlpha=.9;for(const[x,y]of[[0,0],[1,0],[0,1],[1,1]]){const X=x*S+(x?2:-2),Y=y*S+(y?2:-2),l=22+34*m;c.beginPath();c.moveTo(X+(x?-l:l),Y);c.lineTo(X,Y);c.lineTo(X,Y+(y?-l:l));c.stroke()}c.globalAlpha=1;
 }
+
+// Midnight to one.
+export function hourClock(c,g,t){
+  const a=c.globalAlpha;c.save();c.translate(400,400);c.strokeStyle=c.fillStyle=g.pal.theme.light?'#1b1430':'#e9e2ff';c.lineCap='round';c.globalAlpha=.13;c.lineWidth=5;c.beginPath();c.arc(0,0,318,.35,TAU*.93);c.stroke();c.lineWidth=2;c.beginPath();c.arc(0,0,296,0,TAU);c.stroke();
+  for(let i=0;i<60;i++){if(i>21&&i<25)continue;c.save();c.rotate(i/60*TAU);if(i===20||i===26)c.translate(9,-6);const h=i%5===0;c.fillRect(h?-4:-1.5,-290,h?8:3,h?34:14);c.restore()}
+  const hand=(A,l,w,snap,o)=>{c.save();c.rotate(A);c.lineWidth=w;c.beginPath();c.moveTo(0,22);c.lineTo(0,-l*snap);c.lineTo(w*.7,-l*snap-9);c.stroke();c.translate(o,-l*snap-26+Math.sin(t*.8+l)*5);c.rotate(.5+Math.sin(t*.5+l)*.1);c.beginPath();c.moveTo(0,0);c.lineTo(0,-l*(1-snap)+14);c.lineTo(-5,-l*(1-snap)+4);c.stroke();c.restore()};
+  hand(.18,165,15,.62,20);hand(-.1,250,9,.55,-26);const n=Math.floor(t);c.save();c.rotate(-.5+(n%2?.105:0)*Math.exp(-(t-n)*3)*Math.cos((t-n)*26));c.lineWidth=2.5;c.beginPath();c.moveTo(0,46);c.lineTo(0,-262);c.stroke();c.restore();
+  c.beginPath();c.arc(0,0,13,0,TAU);c.fill();c.lineWidth=2;for(const[x,y,r]of[[-96,150,0],[150,-60,2.1],[60,205,4]]){c.save();c.translate(x,y);c.rotate(r);c.beginPath();c.moveTo(0,0);c.lineTo(34,14);c.lineTo(52,2);c.lineTo(96,30);c.moveTo(34,14);c.lineTo(40,44);c.stroke();c.restore()}
+  c.restore();c.globalAlpha=a;
+}

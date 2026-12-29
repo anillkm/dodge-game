@@ -1,4 +1,5 @@
 // Music and sound, synthesised in the browser. Instruments are rendered once into small buffers,
+let odd=false; // midnight to one: slower, lower and never quite in tune
 // then a lookahead scheduler plays them, so nothing is downloaded and nothing drifts.
 import {TRACKS,FORM} from './tracks.js';
 const D=c=>c==='.'?-1:parseInt(c,16),TAU=Math.PI*2,cl=(v,a,b)=>v<a?a:v>b?b:v;
@@ -41,9 +42,9 @@ export class Engine{
   }
   get tr(){return TRACKS[this.id]||TRACKS.menu}
   note(d,o=0){const s=this.tr.scale,l=s.length;return this.tr.root+12*o+12*Math.floor(d/l)+s[((d%l)+l)%l]}
-  buf(name,t,g,{rate=1,out=this.drums,off=0,dur}={}){const s=this.c.createBufferSource(),a=this.c.createGain();s.buffer=this.B[name];s.playbackRate.value=rate;a.gain.value=g;s.connect(a);a.connect(out);s.start(t,off,dur);s.onended=()=>{s.disconnect();a.disconnect()}}
+  buf(name,t,g,{rate=1,out=this.drums,off=0,dur}={}){const s=this.c.createBufferSource(),a=this.c.createGain();s.buffer=this.B[name];s.playbackRate.value=rate*(odd&&out===this.drums?.72:1);a.gain.value=g;s.connect(a);a.connect(out);s.start(t,off,dur);s.onended=()=>{s.disconnect();a.disconnect()}}
   tone(wave,midi,t,dur,g,{lp=6000,lpTo,q=1,att=.004,rel=.05,out=this.synth,send=0,to,glide,hz}={}){
-    const c=this.c,f=hz||440*Math.pow(2,(midi-69)/12),o=f<110?['1',55]:f<520?['3',220]:['5',880],s=c.createBufferSource(),a=c.createGain(),q0=c.createBiquadFilter();s.buffer=this.B[wave+o[0]];s.loop=true;const r=f/o[1];s.playbackRate.setValueAtTime(r,t);if(to)s.playbackRate.exponentialRampToValueAtTime(to/o[1],t+(glide||dur));
+    const c=this.c,f=(hz||440*Math.pow(2,(midi-69)/12))*(odd&&out===this.synth?.794*(1+.011*Math.sin(t*1.9)+.006*Math.sin(t*5.3)):1),o=f<110?['1',55]:f<520?['3',220]:['5',880],s=c.createBufferSource(),a=c.createGain(),q0=c.createBiquadFilter();s.buffer=this.B[wave+o[0]];s.loop=true;const r=f/o[1];s.playbackRate.setValueAtTime(r,t);if(to)s.playbackRate.exponentialRampToValueAtTime(to/o[1],t+(glide||dur));
     q0.type='lowpass';q0.Q.value=q;q0.frequency.setValueAtTime(Math.min(lp,18000),t);if(lpTo)q0.frequency.exponentialRampToValueAtTime(Math.max(60,lpTo),t+dur);
     a.gain.setValueAtTime(0,t);a.gain.linearRampToValueAtTime(g,t+att);a.gain.setValueAtTime(g,t+Math.max(att,dur-rel));a.gain.linearRampToValueAtTime(0,t+Math.max(att,dur-rel)+rel);
     s.connect(q0);q0.connect(a);a.connect(out);let sg;if(send){sg=c.createGain();sg.gain.value=send;a.connect(sg);sg.connect(out===this.synth?this.pre:this.fxRev)}
@@ -53,7 +54,7 @@ export class Engine{
   play(id,at){if((this.soon||this.id)===id)return;if(this.soon&&id===this.id){this.soon=null;const w=this.turn.gain,t=this.c.currentTime;w.cancelScheduledValues(t);w.setTargetAtTime(1,t,.08);return}if(this.id&&at==null&&this.c.state==='running'){this.soon=id;const w=this.turn.gain,t=this.c.currentTime;w.cancelScheduledValues(t);w.setValueAtTime(w.value,t);w.linearRampToValueAtTime(.4,t+this.step*6);return}this.start(id,at)}
   start(id,at){const first=!this.id;this.soon=null;this.id=id;this.pos=id==='menu'?START.drop*16:this.tr.dirty?START.build*16:0;if(first||at!=null)this.next=at??this.c.currentTime+.08;else this.n=Math.ceil(this.n/4)*4}
   duck(v,sec){const d=this.dip.gain,t=this.c.currentTime;d.cancelScheduledValues(t);d.setTargetAtTime(v,t,.012);d.setTargetAtTime(1,t+sec,.16)}
-  get step(){return 60/this.tr.bpm/4/this.rate}
+  get step(){return 60/this.tr.bpm/4/this.rate*(odd?1.3:1)}
   beat(){if(!this.id||this.c.state!=='running')return null;return(this.n-(this.next-this.c.currentTime)/this.step)/4}
   run(until){if(!this.id)return;const now=this.c.currentTime;if(this.next<now-.25)this.next=now+.05;while(this.next<until){if(this.soon&&this.n%8===0){this.start(this.soon,this.next);const w=this.turn.gain,t=Math.max(this.next,this.c.currentTime);w.cancelScheduledValues(t);w.setValueAtTime(.4,t);w.linearRampToValueAtTime(1,t+.5)}this.sixteenth(this.next);this.next+=this.step;this.pos++;this.n++}}
   cue(k,sec=2){
@@ -160,7 +161,7 @@ let pendingVoice=null;export function setVoice(v){pendingVoice=v||{};if(E)E.voic
 function applyVol(tc=.06){if(!E)return;const t=ac.currentTime,k=vol.mute?0:1,q=v=>k*v*v;E.music.gain.setTargetAtTime(q(vol.music)*.95*mix.duck,t,tc||.001);E.fx.gain.setTargetAtTime(q(vol.sfx)*1.05,t,.02);E.ui.gain.setTargetAtTime(q(vol.ui)*1.1,t,.02)}
 export function setVolume(v){vol={...vol,...v};applyVol()}
 export function setTrack(id){want=id;if(E)E.play(id)}
-export function setMix(m){if(!E)return;if(Number.isFinite(m.intensity))E.goal=cl(m.intensity,0,1);if(m.rate>0&&Math.abs(m.rate-E.rate)>.005)E.rate=m.rate;if(m.duck!=null&&m.duck!==mix.duck){mix.duck=m.duck;applyVol()}if(m.low!=null&&m.low!==mix.low){mix.low=m.low;E.lp.frequency.setTargetAtTime(m.low?650:20000,ac.currentTime,m.low?.08:.2)}}
+export function setMix(m){if(m.odd!=null)odd=m.odd;if(!E)return;if(Number.isFinite(m.intensity))E.goal=cl(m.intensity,0,1);if(m.rate>0&&Math.abs(m.rate-E.rate)>.005)E.rate=m.rate;if(m.duck!=null&&m.duck!==mix.duck){mix.duck=m.duck;applyVol()}if(m.low!=null&&m.low!==mix.low){mix.low=m.low;E.lp.frequency.setTargetAtTime(m.low?650:20000,ac.currentTime,m.low?.08:.2)}}
 export const cue=(k,s)=>{if(E&&ac.state==='running')E.cue(k,s)};
 export const sfx=(n,a)=>{if(E&&ac.state==='running'&&!vol.mute)E.sfx(n,a)};
 export const beatNow=()=>E?E.beat():null;
