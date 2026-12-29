@@ -13,7 +13,7 @@ export const homeInfo=()=>call('/api/home?id='+id());
 const session=()=>{try{const g=JSON.parse(localStorage.getItem('echoskim.google'));return g&&g.s?{s:g.s}:null}catch(e){return null}};
 export async function setName(name){let r;try{r=await call('/api/name',{name,auth:store.acct||session()||undefined})}catch(e){if(e.status!==403||!store.acct||store.acct.s)throw e;store.acct=null;r=await call('/api/name',{name})}store.nick=r.name;if(r.auth)store.acct=r.auth;save();return r.name}
 let lotNow=null;export const lotOf=()=>lotNow;
-export async function startRun(mode,diff){lotNow=null;if(mode==='training')return null;try{const r=await call('/api/start',{mode,diff:dOf(mode,diff)},true);lotNow=r.fate||null;return r.ticket}catch(e){return null}}
+export async function startRun(mode,diff){lotNow=null;if(mode==='training')return null;try{const r=await call('/api/start',{mode,diff:dOf(mode,diff),p:id()},true);lotNow=r.fate||null;return r.ticket}catch(e){return null}}
 const key=(m,d,day)=>m==='daily'?`daily:${day}`:m==='event'?'event:'+weekNo():`${m}:${dOf(m,d)}`;
 export function saveLocal(run,mode,diff,day){
   const k=key(mode,diff,day),l=store.boards[k]=(store.boards[k]||[]);l.push({name:store.nick||'You',score:run.score,wave:run.wave,at:Date.now()});l.sort((a,b)=>b.score-a.score);l.length=Math.min(l.length,20);

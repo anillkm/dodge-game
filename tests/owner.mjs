@@ -26,4 +26,9 @@ mem.x=JSON.parse(mem[K]).s;await post('/api/account/out',{auth:{s:mem.x}});await
 await login('333333');assert.equal(has(),base);const x3=JSON.parse(mem[K]).uid;await C.signOut();await login('444444');const x4=JSON.parse(mem[K]).uid;await C.signOut();env.EXTRA_UIDS=x3+','+x4;
 for(const n of['333333','444444','111111']){await login(n);assert.equal(has(),total(),'listed account '+n);await C.signOut();assert.equal(has(),base)}
 await login('222222');assert.equal(has(),base,'not on the list');await C.signOut();env.EXTRA_UIDS='';await login('333333');assert.equal(has(),base,'off the list');await C.signOut();
+// one look at Absolute Death: the owner only, until it has been seen, and never on the menu
+{const q=x=>env.DB.prepare(x),go=p=>post('/api/start',{mode:'endless',diff:'standard',p}),mk=async(n,g)=>{const a=(await post('/api/name',{name:n})).auth;if(g)await q('UPDATE users SET pid=? WHERE uid=?').bind(a.id,uid).run();return a},A=await mk('Sahip',1),B=await mk('Baska',0);
+ await q("INSERT INTO meta(k,v) VALUES('scene',?)").bind(String(Date.now()+1e6)).run();const f=(await go(A.id)).fate;assert.ok(f.doom>=10&&f.doom<=20);for(let i=0;i<20;i++){const x=(await go(B.id)).fate;assert.ok(!x||!(x.doom<15))}assert.ok((await go(A.id)).fate.doom,'still there if the run was left early');
+ const t=(await go(A.id)).ticket,n0=Date.now;Date.now=()=>n0()+3e4;const r=await post('/api/submit',{ticket:t,mode:'endless',diff:'standard',auth:A,run:{score:200,time:14,waves:0,wave:1,grazes:2,echo:0,phase:0,events:0,upgrades:0,log:[],fate:'death'}});assert.equal(r.all,1);Date.now=n0;
+ assert.equal((await q("SELECT COUNT(*) AS n FROM meta WHERE k='scene'").first()).n,0);assert.deepEqual((await(await fetch('/api/home')).json()).fates,[])}
 console.log('owner checks ok');process.exit(0);
