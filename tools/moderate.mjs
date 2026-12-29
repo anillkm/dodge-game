@@ -14,5 +14,5 @@ if(a)console.log({
  'restore-message':`UPDATE champ SET hidden=0 WHERE day=${day}; DELETE FROM reports WHERE day=${day}`,
  'ban-player':`UPDATE players SET banned=1 WHERE key=${q(nameKey(p))}`,
  'unban-player':`UPDATE players SET banned=0 WHERE key=${q(nameKey(p))}`,
- 'delete-player':`DELETE FROM best WHERE pid=${who}; DELETE FROM champ WHERE pid=${who}; DELETE FROM reports WHERE pid=${who}; DELETE FROM lg WHERE pid=${who}; DELETE FROM ghosts WHERE pid=${who}; DELETE FROM old_best WHERE pid=${who}; DELETE FROM old_champ WHERE pid=${who}; DELETE FROM old_ghosts WHERE pid=${who}; DELETE FROM duels WHERE pid=${who}; DELETE FROM duel_runs WHERE pid=${who} OR duel NOT IN (SELECT id FROM duels); UPDATE users SET pid=NULL WHERE pid=${who}; DELETE FROM players WHERE key=${q(nameKey(p))}`,
+ 'delete-player':`DELETE FROM best WHERE pid=${who}; DELETE FROM champ WHERE pid=${who}; DELETE FROM reports WHERE pid=${who}; DELETE FROM fates WHERE pid=${who}; DELETE FROM lg WHERE pid=${who}; DELETE FROM ghosts WHERE pid=${who}; DELETE FROM old_best WHERE pid=${who}; DELETE FROM old_champ WHERE pid=${who}; DELETE FROM old_ghosts WHERE pid=${who}; DELETE FROM duels WHERE pid=${who}; DELETE FROM duel_runs WHERE pid=${who} OR duel NOT IN (SELECT id FROM duels); UPDATE users SET pid=NULL WHERE pid=${who}; DELETE FROM players WHERE key=${q(nameKey(p))}`,
 }[a]);

@@ -75,7 +75,20 @@ export const UPGRADES=[
  {id:'edgew',tag:'risk',name:'Last Breath',desc:'Points +50% while you have one heart',max:1,ok:g=>g.s.maxHp>1,u:s=>s.edgew=1},
  {id:'dd',tag:'risk',name:'Double Down',desc:'Waves without a hit pay 60% more clear bonus',max:2,u:s=>s.dd+=.6},
 ];
-export const baseStats=hp=>({maxHp:hp,speed:330,hit:7,dashCd:1.7,dashLen:1,dashClear:0,charges:1,phaseMul:1,graze:34,perfect:9,gain:1,slip:0,static:0,echoMul:1,echoDelay:2.6,echoDur:1,kindred:0,resonance:0,patch:0,inv:1.5,loss:.5,bubble:0,breath:0,haz:1,score:1,finish:1,chain:0,twin:0,mend:0,onbeat:0,kickb:0,idle:5,back:0,pulse:1,dare:0,edgew:0,dd:0});
+// Cursed cards: far stronger than an upgrade, and the price is real. One of each per run.
+export const CURSES=[
+ {id:'c_pact',name:'Echo Pact',desc:'Double score, but your Echo never leaves',mul:2,u:s=>{s.score*=2;s.stay=1}},
+ {id:'c_glass',name:'Glass Crown',desc:'2.2 times the score, but you are left with one heart',mul:2.2,ok:g=>g.s.maxHp>1,u:(s,g)=>{s.score*=2.2;s.maxHp=1;g.hp=1}},
+ {id:'c_wrong',name:'Wrong Way Round',desc:'Triple score, but your controls stay reversed',mul:3,ok:g=>!g.perm.has('mirror'),u:(s,g)=>{s.score*=3;g.perm.add('mirror')}},
+ {id:'c_night',name:'Tunnel Vision',desc:'Grazes pay double, but the arena stays dark',mul:2,ok:g=>!g.perm.has('dark'),u:(s,g)=>{s.grazeMul*=2;g.perm.add('dark')}},
+ {id:'c_restless',name:'Restless',desc:'Two more dashes, but every dash costs half a point of multiplier',mul:1,u:s=>{s.charges+=2;s.dashTax=.5}},
+ {id:'c_heavy',name:'Heavy Heart',desc:'Two more hearts, but your hitbox grows by 40%',mul:1,u:(s,g)=>{s.maxHp+=2;s.hit*=1.4;g.heal(2)}},
+ {id:'c_ice',name:'Thin Ice',desc:'Your multiplier grows twice as fast, but any hit resets it',mul:1.5,u:s=>{s.gain*=2;s.reset=1}},
+ {id:'c_debt',name:'Borrowed Time',desc:'Your dash recharges three times as fast, but hazards move 12% faster',mul:1,u:s=>{s.dashCd*=.34;s.haz+=.12}},
+ {id:'c_blood',name:'Blood Price',desc:'Every wave without a hit heals a heart, but a hit costs two',mul:1,ok:g=>g.s.maxHp>1,u:s=>{s.cleanHeal=1;s.toll=2}},
+ {id:'c_needle',name:'Eye of the Needle',desc:'Perfect grazes clear the bullets around you, but you graze at half the range',mul:1,u:s=>{s.needle=1;s.graze=Math.max(s.perfect+6,s.graze*.55)}},
+];
+export const baseStats=hp=>({maxHp:hp,speed:330,hit:7,dashCd:1.7,dashLen:1,dashClear:0,charges:1,phaseMul:1,graze:34,perfect:9,gain:1,slip:0,static:0,echoMul:1,echoDelay:2.6,echoDur:1,kindred:0,resonance:0,patch:0,inv:1.5,loss:.5,bubble:0,breath:0,haz:1,score:1,finish:1,chain:0,twin:0,mend:0,onbeat:0,kickb:0,idle:5,back:0,pulse:1,dare:0,edgew:0,dd:0,stay:0,grazeMul:1,dashTax:0,reset:0,cleanHeal:0,toll:1,needle:0});
 // Weekly events rotate, so every reward comes back.
 export const WEEKLY=[
  {id:'overdrive',name:'Overdrive Week',rule:'Everything moves faster, music included.',mods:['overdrive'],goal:15000,reward:['skin','racer']},

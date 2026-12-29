@@ -2,6 +2,7 @@ import {TAU,glow,rgba,style,soft,prepare} from './draw.js';
 import {THEMES} from './themes.js';
 import * as P from './premium.js';
 import * as X from './eternal.js';
+import {TRAILS as FATED} from './special-themes.js';
 const calmR=R=>style.fx>1?R:{...REST,under:R.under,...(style.fx?{beat:R.beat*.25,graze:R.graze*.4,dash:R.dash*.4,mult:Math.min(.27,R.mult*.4)}:{})},pace=t=>t*[.25,.55,1][style.fx];
 const REST={graze:0,dash:0,mult:0,beat:0},INK='#160f2b';
 const poly=(c,n,r,a=0)=>{c.beginPath();for(let i=0;i<n;i++)c.lineTo(Math.cos(a+i/n*TAU)*r,Math.sin(a+i/n*TAU)*r);c.closePath()};
@@ -126,7 +127,7 @@ export const COLORS=[
  {id:'coral',name:'Coral',hex:'#ff8f7a',how:['coins',100]},{id:'peach',name:'Peach',hex:'#ffc9a0',how:['coins',100]},{id:'teal',name:'Teal',hex:'#2fe0d0',how:['coins',120]},{id:'orchid',name:'Orchid',hex:'#e58bff',how:['coins',120]},{id:'leaf',name:'Leaf',hex:'#8ef06a',how:['level',14]},
  {id:'cobalt',name:'Cobalt',hex:'#5f7dff',how:['coins',160]},{id:'honey',name:'Honey',hex:'#ffb52e',how:['level',18]},{id:'pearl',name:'Pearl',hex:'#ffe9f4',how:['coins',200]},{id:'neon',name:'Neon',hex:'#39ff9c',how:['season',0]},{id:'plasma',name:'Plasma',hex:'#ff6bff',how:['season',1]},
 ];
-SKINS.push(...P.SKINS,...X.SKINS);TRAILS.push(...P.TRAILS,...X.TRAILS);BURSTS.push(...P.BURSTS,...X.BURSTS);
+SKINS.push(...P.SKINS,...X.SKINS);TRAILS.push(...P.TRAILS,...X.TRAILS,...FATED.filter(x=>x.id!=='titanash'));BURSTS.push(...P.BURSTS,...X.BURSTS);
 // Collections: own all four parts for the title, wear them together for the aura.
 export const COLLECTIONS=[['paper','Paper Cut','origami','scraps','crumple'],['arcade','Coin-Op','pixel','bits','gameover'],['blueprint','Blueprint','compass','dashed','exploded'],['sakura','Petal Night','petal','petals','bloom'],['abyssal','Deep End','jelly','bubbles','splash'],['solar','Solar Court','sunny','rays','flare'],['toxic','Lab Accident','flask','spill','meltdown'],['candy','Sugar Rush','lolly','sprinkles','pinata'],['haunt','Closing Time','lanternjack','wisps','spooked'],['aurora','North Lights','polaris','curtain','skyfall'],...P.SETS,...X.SETS].map(([id,name,skin,trail,burst])=>({id,name,parts:{skin,trail,burst,theme:id}}));
 export const COSMETICS={skin:SKINS,trail:TRAILS,burst:BURSTS,color:COLORS,theme:THEMES};

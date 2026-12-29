@@ -12,13 +12,14 @@ const FIX={daily:1,event:1},dOf=(m,d)=>FIX[m]?'standard':d,id=()=>store.acct?sto
 export const homeInfo=()=>call('/api/home?id='+id());
 const session=()=>{try{const g=JSON.parse(localStorage.getItem('echoskim.google'));return g&&g.s?{s:g.s}:null}catch(e){return null}};
 export async function setName(name){let r;try{r=await call('/api/name',{name,auth:store.acct||session()||undefined})}catch(e){if(e.status!==403||!store.acct||store.acct.s)throw e;store.acct=null;r=await call('/api/name',{name})}store.nick=r.name;if(r.auth)store.acct=r.auth;save();return r.name}
-export async function startRun(mode,diff){if(mode==='training')return null;try{return(await call('/api/start',{mode,diff:dOf(mode,diff)},true)).ticket}catch(e){return null}}
+let lotNow=null;export const lotOf=()=>lotNow;
+export async function startRun(mode,diff){lotNow=null;if(mode==='training')return null;try{const r=await call('/api/start',{mode,diff:dOf(mode,diff)},true);lotNow=r.fate||null;return r.ticket}catch(e){return null}}
 const key=(m,d,day)=>m==='daily'?`daily:${day}`:m==='event'?'event:'+weekNo():`${m}:${d}`;
 export function saveLocal(run,mode,diff,day){
   const k=key(mode,diff,day),l=store.boards[k]=(store.boards[k]||[]);l.push({name:store.nick||'You',score:run.score,wave:run.wave,at:Date.now()});l.sort((a,b)=>b.score-a.score);l.length=Math.min(l.length,20);
   const ds=Object.keys(store.boards).filter(k=>k.startsWith('daily:')).sort();while(ds.length>14)delete store.boards[ds.shift()];save();
 }
-export const pack=run=>({score:run.score,time:run.time,waves:run.waves,wave:run.wave,grazes:run.grazes,echo:run.echo,phase:run.phase,events:run.events,upgrades:run.upgrades,log:run.log});
+export const pack=run=>({score:run.score,time:run.time,waves:run.waves,wave:run.wave,grazes:run.grazes,echo:run.echo,phase:run.phase,events:run.events,upgrades:run.upgrades,...(run.curses?{curses:run.curses}:{}),...(run.fate?{fate:run.fate}:{}),log:run.log});
 export async function submit(run,mode,diff,ticket){
   if(!store.acct)return{why:'name'};if(!ticket)return{why:'offline'};
   const body={ticket,auth:store.acct,title:store.title,mode,diff:dOf(mode,diff),run:pack(run)};

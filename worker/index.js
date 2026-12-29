@@ -1,6 +1,6 @@
 // Cloudflare Worker: serves the site and keeps the worldwide rankings and the champion message in D1.
 import {checkName,checkMessage,nameKey} from '../public/js/names.js';
-import {dayKey,weekKey} from '../public/js/period.js';
+import {dayKey,weekKey,lot} from '../public/js/period.js';
 import {account,tables as T1,userOf,wipe} from './account.js';
 import * as social from './social.js';
 import {TITLES} from '../public/js/titles.js';
@@ -34,11 +34,14 @@ async function setup(db){
     q('CREATE TABLE IF NOT EXISTS old_best(board TEXT,period TEXT,pid TEXT,score INTEGER,wave INTEGER,title TEXT,at INTEGER)'),
     q('CREATE TABLE IF NOT EXISTS old_champ(day TEXT,pid TEXT,msg TEXT,edits INTEGER,hidden INTEGER,at INTEGER)'),
     q('CREATE TABLE IF NOT EXISTS old_ghosts(day TEXT,pid TEXT,score INTEGER,path TEXT,at INTEGER)'),
+    q('CREATE TABLE IF NOT EXISTS fates(pid TEXT PRIMARY KEY,at INTEGER NOT NULL)'),
     ...T1.map(t=>q(t)),
     q('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)').bind('secret',crypto.randomUUID()+crypto.randomUUID()),
   ]);
   secret=(await q('SELECT v FROM meta WHERE k=?').bind('secret').first()).v;
 }
+// 1 run in 1,000 meets Absolute Death, 1 in 1,000 Absolute Life. Drawn from the ticket's own number, so it can be checked when the run comes back.
+async function fateOf(id,m){const h=await sha(secret+'fate'+id);return lot(parseInt(h.slice(0,8),16),parseInt(h.slice(8,14),16),m)}
 async function sign(t){const k=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);return hex(await crypto.subtle.sign('HMAC',k,enc.encode(t)))}
 const same=(a,b)=>{if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0};
 // Addresses are only ever stored as a salted hash that changes daily.
@@ -53,7 +56,7 @@ export function plausible(r,mode,diff,elapsed){
   if(r.grazes>r.time*9+20||r.phase>r.time*8+20||r.echo>r.grazes)return'Too many grazes for the time played';
   if(r.waves>r.time/8+2||mode==='rush'&&(r.time>80||r.waves>1)||mode==='bossrush'&&r.waves>5||mode==='adventure'&&r.wave>25)return'Too many waves for the time played';
   if(r.upgrades>r.waves*.75+9||r.events>r.time/7+2)return'Bad run data';
-  const mul=FIXED[mode]?1:DIFF[diff],F=mul*3.4*Math.min(2.8,Math.pow(1.25,r.upgrades));
+  const mul=FIXED[mode]?1:DIFF[diff],F=mul*3.4*Math.min(2.8,Math.pow(1.25,r.upgrades))*(r.curses>0?Math.min(6,Math.pow(2.2,Math.min(r.curses,r.upgrades,4))):1);
   const cap=(t,g,e,p,ev,wv,w)=>F*10*(10*t+600*Math.max(0,g-e)+4500*e+900*p)+mul*3.4*ev*42000+mul*3.4*wv*(2500+60*(w+1))*9+1500;
   if(r.score>cap(r.time,r.grazes,r.echo,r.phase,r.events,r.waves,r.wave))return'Score is too high for this run';
   const l=r.log;if(!Array.isArray(l)||l.length<Math.min(r.waves,300)||l.length>400)return'Bad run data';
@@ -76,7 +79,7 @@ async function rankOf(db,board,period,pid){
 async function api(req,env,url){
   if(req.method==='OPTIONS')return new Response(null,{headers:H});const db=env.DB;if(!db)return no('No database',503);await setup(db);const now=Date.now(),path=url.pathname,sp=url.searchParams;
   if(req.method==='GET'){
-    if(path==='/api/home'){const c=await champion(db,now);return out({now,champion:pub(c),mine:!!(c&&sp.get('id')===c.pid)})}
+    if(path==='/api/home'){const c=await champion(db,now);const f=(await db.prepare('SELECT p.name FROM fates f JOIN players p ON p.id=f.pid WHERE f.at>? AND p.banned=0 ORDER BY f.at DESC LIMIT 3').bind(now-864e5).all()).results.map(x=>x.name);return out({now,champion:pub(c),mine:!!(c&&sp.get('id')===c.pid),fates:f})}
     if(path==='/api/top'){
       const m=sp.get('mode'),d=FIXED[m]||sp.get('diff'),pr={__proto__:null,day:day0(now),week:weekKey(now),all:'all'}[sp.get('period')||'day'];if(!MODES[m]||!DIFF[d]||!pr)return no('Unknown board');const b=m+':'+d;
       const r=await db.prepare('SELECT p.name,b.score,b.wave,b.title,b.pid=? AS me FROM best b JOIN players p ON p.id=b.pid WHERE b.board=? AND b.period=? AND p.banned=0 ORDER BY b.score DESC,b.at ASC LIMIT 100').bind(sp.get('id')||'',b,pr).all();
@@ -101,7 +104,7 @@ async function api(req,env,url){
     if(r.meta.changes&&u)await db.prepare('UPDATE users SET pid=? WHERE uid=?').bind(id,u.uid).run();
     return r.meta.changes?out({name:nm.name,auth:u?{id,s:b.auth.s}:{id,key:k}}):no('That nickname is taken.',409);
   }
-  if(path==='/api/start'){const d=FIXED[b.mode]||b.diff;if(!MODES[b.mode]||!DIFF[d])return no('Unknown mode');const t=[crypto.randomUUID(),now,b.mode,d].join('.');return out({ticket:t+'.'+await sign(t)})}
+  if(path==='/api/start'){const d=FIXED[b.mode]||b.diff;if(!MODES[b.mode]||!DIFF[d])return no('Unknown mode');const t=[crypto.randomUUID(),now,b.mode,d].join('.'),f=await fateOf(t.slice(0,36),b.mode);return out({ticket:t+'.'+await sign(t),...(f?{fate:f}:{})})}
   const ticket=async v=>{const p=String(v||'').split('.');if(p.length!==5||!same(await sign(p.slice(0,4).join('.')),p[4]))return{error:'Bad ticket'};if(now-p[1]>6*36e5)return{error:'Ticket expired'};return{id:p[0],at:+p[1],mode:p[2],diff:p[3]}},take=async id=>(await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run()).meta.changes;
   if(path==='/api/submit'){
     const tk=await ticket(b.ticket);if(tk.error)return no(tk.error,403);const{id,at:ts,mode:m,diff:d}=tk;if(m!==b.mode||d!==(FIXED[m]||b.diff))return no('Ticket is for another mode',403);
@@ -114,6 +117,7 @@ async function api(req,env,url){
     await db.batch([...P.map(q=>db.prepare('INSERT INTO best(board,period,pid,score,wave,title,at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(board,period,pid) DO UPDATE SET score=excluded.score,wave=excluded.wave,title=excluded.title,at=excluded.at WHERE excluded.score>best.score').bind(bd,q,pl.id,s,w,ti,now)),
       db.prepare('DELETE FROM used WHERE at<?').bind(now-12*36e5),db.prepare('DELETE FROM rate WHERE at<?').bind(now-2*864e5)]);
     if(crypto.getRandomValues(new Uint8Array(1))[0]<4)await db.batch([db.prepare("DELETE FROM best WHERE period LIKE 'd%' AND at<?").bind(now-10*864e5),db.prepare("DELETE FROM best WHERE period LIKE 'w%' AND at<?").bind(now-60*864e5),db.prepare('DELETE FROM reports WHERE day<?').bind(dayKey(now-10*864e5))]);
+    if(b.run.fate==='death'){const f=await fateOf(id,m);if(f&&f.doom&&b.run.time>=f.doom-1)await db.prepare('INSERT INTO fates(pid,at) VALUES(?,?) ON CONFLICT(pid) DO UPDATE SET at=excluded.at').bind(pl.id,now).run()}
     await social.leagueRun(db,pl.id,s,now,+ts);
     const r=[];for(const q of P)r.push(await rankOf(db,bd,q,pl.id));let champ=false;if(bd===CHAMP){const c=await champion(db,now);champ=!!c&&c.pid===pl.id}
     const ghost=m==='daily'&&r[0]&&r[0].rank===1&&r[0].score===s&&day0(now)===day0(+ts);

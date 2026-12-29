@@ -6,3 +6,5 @@ export const seasonNo=(t=Date.now())=>Math.floor((weekNo(t)-2)/6); // a season l
 export const seasonEnds=(t=Date.now())=>(((seasonNo(t)+1)*6+2)*7-3)*864e5;
 export const weekEnds=(t=Date.now())=>((weekNo(t)+1)*7-3)*864e5;
 export const dayEnds=(t=Date.now())=>(Math.floor(t/864e5)+1)*864e5;
+// The two rare scenes (fate.js): 1 run in 1,000 each. n and m are two even draws. Rush lasts a minute, so its moment comes sooner.
+export const lot=(n,m,mode)=>mode==='training'?null:n%1000===0?{doom:15+m%(mode==='rush'?40:76)}:n%1000===1?{grace:1}:null;

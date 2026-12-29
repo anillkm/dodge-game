@@ -16,5 +16,6 @@ const TIPS={
  tide:['Tide','Watch where the edge stops and wait just behind it.'],
  echo:['Your Echo','It walks where you walked a moment ago. Never turn straight back.'],
  boss:['The boss','Touching the boss hurts too. Keep some distance while you dodge.'],
+ fate:['Absolute Death','1 run in 1,000 ends like this, whatever you do. Nothing could have saved you.'],
  other:['A hazard','Dash through danger. During a dash nothing can hurt you.']};
 export const tipFor=k=>TIPS[String(k||'').split('+')[0]]||TIPS.other;

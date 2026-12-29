@@ -25,7 +25,7 @@ function instruments(ctx){
   return B;
 }
 // How much a sound matters: 0 background, 1 the world, 2 the player, 3 must be heard.
-const PRIO={shoot:0,tick:0,tile:0,crack:0,pop:0,bounce:0,spin:0,w_marker:1,laser:1,shock:1,blast:1,wall:1,zone:1,missile:1,ready:1,wave:1,clear:2,hit:3,die:3,shield:3,boss:3,bosshit:3,chalwarn:3,heart:2};
+const PRIO={shoot:0,tick:0,tile:0,crack:0,pop:0,bounce:0,spin:0,w_marker:1,laser:1,shock:1,blast:1,wall:1,zone:1,missile:1,ready:1,wave:1,clear:2,hit:3,die:3,shield:3,boss:3,bosshit:3,chalwarn:3,heart:2,doom:3,thump:3,crack2:3,eye:3,life:3,lifeheart:3,curse:3};
 const DUCK={hit:[.42,.22],die:[.3,.7],boss:[.45,.8],bosshit:[.5,.3],shield:[.6,.15],chalwarn:[.62,.35],record:[.55,.5],win:[.45,.7],chalwin:[.7,.25],echoin:[.7,.3]};
 export class Engine{
   constructor(ctx){
@@ -123,6 +123,13 @@ export class Engine{
       case'echoin':T('tri',N(7,3),0,.7,.16,{to:hz(N(0,2)),att:.2,send:1});T('tri',N(9,3),.05,.7,.1,{to:hz(N(2,2)),att:.25,send:1});break;
       case'boss':for(const i of[0,1,2])T('saw',N([0,1,0][i],-1),i*.3,.4,.42,{lp:1400,lpTo:200,q:5});B('boom',.7,.7);break;
       case'bosshit':B('boom',.9,1);B('crash',.4,.8);T('saw',N(7,1),0,.6,.24,{to:hz(N(0,-1)),lp:4000,lpTo:300});break;
+      case'doom':T('warm',0,0,6.4,.5,{hz:52,to:29,lp:420,lpTo:120});T('tri',0,0,6.2,.42,{hz:55,to:30});B('boom',.9,.6);Z(5.5,.16,'bandpass',190,{to:90,q:.8});break;
+      case'crack2':B('snare',.5,.5);B('boom',.8,.8);Z(.9,.5,'highpass',1800,{to:500});for(const i of[0,1,2,3])T('sq',0,i*.07+.02,.03,.12,{hz:900-i*170,lp:2600});break;
+      case'eye':T('warm',0,0,3.2,.34,{hz:98,to:61,lp:700,lpTo:200,send:.8});T('warm',0,.05,3.1,.3,{hz:104,to:64,lp:700,lpTo:200,send:.8});break;
+      case'thump':T('tri',0,0,.16,.95,{hz:72,to:38});T('tri',0,.17,.2,.7,{hz:62,to:33});break;
+      case'life':[0,2,4,7,9,11,14,16,18,21].forEach((d,i)=>T('ep',N(d,1),i*.13,1.1,.24,{send:.9}));for(const d of[0,4,7])T('warm',N(d,0),0,3.4,.16,{lp:1500,lpTo:600,send:.7});break;
+      case'lifeheart':T('ep',N([0,2,4,7,9,11][a%6],2),0,.5,.34,{send:.8});T('tri',N([0,2,4,7,9,11][a%6],1),0,.4,.2,{send:.5});break;
+      case'curse':T('warm',N(0,0),0,.7,.34,{lp:1300,lpTo:200,send:.6});T('warm',N(0,0)+1,0,.7,.3,{lp:1300,lpTo:200,send:.6});B('boom',.5,.8);break;
       case'heart':T('tri',N(0,0),0,.12,.3);T('tri',N(0,0),.16,.12,.2);break;
       case'orb':T('tri',N(4+a*1,2),0,.12,.26,{send:.5});T('tri',N(8+a,2),.05,.16,.2,{send:.5});break;
       case'chalwarn':for(const i of[0,1,2])T('ep',N([4,4,7][i],2),i*.13,.11,.16,{send:.3});break;
