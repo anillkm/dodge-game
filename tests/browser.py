@@ -53,7 +53,7 @@ async def main():
         await p.click('[data-a="open:ranks"]');await p.click('[data-a="m:endless"]');await p.click('[data-a="d:hairline"]');await p.wait_for_timeout(500);ok('ranking lists the player',NICK in await p.inner_text('#rk'));await shot(p,'d_ranks2')
         # ---- finish a run in each mode through the real flow ----
         for m in['adventure','rush','bossrush','daily','event','rival','training']:
-            await begin(p,m);await p.wait_for_timeout(300);await p.evaluate("()=>{const g=__t.g;g.hp=1;g.s.maxHp=1;g.phoenix=false;g.inv=0;g.dashT=0;if(g.mode==='rush'||g.mode==='training')g.finish(true);else g.hit({kind:'bullet'})}");await p.wait_for_timeout(1900);ok('results after '+m,await p.evaluate('__t.UI.screen()')=='results')
+            await begin(p,m);await p.wait_for_timeout(300);await p.evaluate("()=>{const g=__t.g;while(g.state==='upgrade')g.choose(0);__t.UI.hide();g.hp=1;g.s.maxHp=1;g.phoenix=false;g.inv=0;g.dashT=0;if(g.mode==='rush'||g.mode==='training')g.finish(true);else g.hit({kind:'bullet'})}");await p.wait_for_timeout(1900);ok('results after '+m,await p.evaluate('__t.UI.screen()')=='results')
         ok('desktop has no errors',not p.errs,p.errs[:4])
         # ---- touch ----
         for nm,w,h in(('phone',390,780),('phone_side',844,390),('tablet',820,1180),('tablet_side',1180,820)):
