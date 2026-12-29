@@ -7,6 +7,7 @@ import {P,LIGHT,HARD,MAIN,DRILLS} from './patterns.js';
 import {Death,Life} from './fate.js';
 import {TUNE,WORLDS,DIFFS,UPGRADES,CURSES,SETS,TAGS,baseStats} from './content.js';
 import {Boss,BOSS_IDS,bossInfo} from './bosses.js';
+import {Rival,RIVALS} from './rivals.js';
 import {makeRng} from './rng.js';
 import {edge,guarded,TAU,rgba,glow,style} from './draw.js';
 import {T} from './lang.js';
@@ -22,7 +23,7 @@ class Echo{ // the player's own path, replayed late
 }
 export class Game{
   constructor(o){
-    this.o=o;this.mode=o.mode;this.diff=o.mode==='daily'||o.mode==='event'?DIFFS[1]:o.diff||DIFFS[1];this.hooks=o.hooks||{};this.head=!!o.headless;this.set=o.settings||{};
+    this.o=o;this.mode=o.mode;this.diff=['daily','event','rival'].includes(o.mode)?DIFFS[1]:o.diff||DIFFS[1];this.hooks=o.hooks||{};this.head=!!o.headless;this.set=o.settings||{};
     this.seed=(o.seed??Math.floor(Math.random()*4294967296))>>>0;this.rng=makeRng(this.seed);this.upRng=makeRng(this.seed^0x5bd1e995);this.pc=0;this.chRng=makeRng(this.seed^0x2545f491);this.rngFx=makeRng(this.seed^0x1b873593);this.perm=new Set(o.mods||[]);this.ev=[];this.inc=null;this.inset=0;this.bt=0;this.beatN=0;this.sinceHit=0;this.lowT=0;this.chain=0;
     this.order=(o.mode==='adventure'||o.mode==='bossrush')?[0,1,2,3,4]:[0,...this.rng.shuffle([1,2,3,4])];
     this.s=baseStats(this.diff.hp);this.hp=this.s.maxHp;this.up={};this.sets=new Set();
@@ -33,7 +34,7 @@ export class Game{
     this.run={score:0,time:0,waves:0,grazes:0,close:0,great:0,perfect:0,phase:0,echo:0,dashes:0,hits:0,challenges:0,flawless:0,log:[],bosses:0,bossIds:[],maxMult:1,events:0,clean:0,upgrades:0,sets:0,worlds:0,win:false};
     this.wave=0;this.world=WORLDS[0];this.startWorld=o.world||0;this.wave=o.mode==='adventure'?this.startWorld*5:0;this.beat=0;this.still=false;
     this.drill=o.drill||'lasers';this.drillK=o.drillK??1;this.tut=o.tutorial||false;
-    this.pendingPicks=o.mode==='adventure'?this.startWorld*2:0;
+    this.pendingPicks=o.mode==='adventure'?this.startWorld*2:o.mode==='rival'?3:0;
     this.path=o.record?{w:[],b:[]}:null;this.pt=0;this.wt=0;
     this.doom=o.doom||0;this.grace=!!o.grace;this.fate=null;this.offers=0; // see fate.js
     this.setWorld(0);
@@ -77,6 +78,7 @@ export class Game{
     let n=(this.wave-1)%5+1,wi,boss=false;
     if(m==='rush'){this.setWorld(this.order[Math.floor(this.rng()*5)]);this.waveDur=60;this.k0=1.2;this.banner('60 seconds','Hits cost multiplier, not hearts')}
     else if(m==='training'){this.setWorld(0);this.waveDur=1e9;this.k0=this.drillK;this.gap=.7}
+    else if(m==='rival'){wi=4;boss=true;this.setWorld(wi);const v=this.o.rival||(this.o.rival={kind:0,hp:1000,max:1000,rage:0});this.k0=3+Math.min(1.2,v.rage*.3);this.waveDur=1e9}
     else if(m==='bossrush'){wi=(this.wave-1)%5;boss=true;this.setWorld(wi);this.k0=1+this.wave*.5;this.waveDur=1e9}
     else{
       const seq=Math.floor((this.wave-1)/5);wi=this.order[seq%5];if(this.wi!==wi||n===1)this.setWorld(wi);boss=n===5;
@@ -85,16 +87,17 @@ export class Game{
     }
     this.k=Math.max(0,this.k0-(boss&&this.wave===5&&this.mode!=='bossrush'?TUNE.first:0)+(this.diff.dens>1?this.diff.dens*(m==='bossrush'?TUNE.bosses[this.wave-1]??1:m==='rush'||m==='training'?(this.hard?.9:TUNE.ramp):this.hard?TUNE.open[this.wave-1]??1:Math.min(1,TUNE.ramp+(this.wave-1)*(1-TUNE.ramp)/3)):this.diff.dens));
     if(this.hard)this.k=Math.min(11,this.k+Math.max(0,this.wave-2)*TUNE.hairline.climb); // Hairline keeps getting tighter
-    if(boss){const id=WORLDS[wi].boss;this.boss=new Boss(id,this.k,makeRng(this.seed+this.wave*977));this.waveDur=1e9;this.banner(bossInfo(id).name,bossInfo(id).title,2.4);this.track=TRACKS[id];this.sfx('boss');this.hooks.track&&this.hooks.track(id,true)}else if(m!=='training')this.hooks.track&&this.hooks.track(this.world.id);
+    if(m==='rival'){const v=this.o.rival,d=RIVALS[v.kind%RIVALS.length];this.boss=new Rival(v,this.k,makeRng(this.seed+977));this.banner(d.name,d.title,2.6);this.track=TRACKS[d.track];this.sfx('boss');this.hooks.track&&this.hooks.track(d.track,true)}
+    else if(boss){const id=WORLDS[wi].boss;this.boss=new Boss(id,this.k,makeRng(this.seed+this.wave*977));this.waveDur=1e9;this.banner(bossInfo(id).name,bossInfo(id).title,2.4);this.track=TRACKS[id];this.sfx('boss');this.hooks.track&&this.hooks.track(id,true)}else if(m!=='training')this.hooks.track&&this.hooks.track(this.world.id);
     this.sfx('wave');this.hooks.wave&&this.hooks.wave(this);
   }
   endWave(){
     const r=this.run,b=!!this.boss;r.waves++;if(!this.hitWave)r.clean++;this.gain((b?2500:400+60*this.wave)*this.s.finish*(this.hitWave?1:1+this.s.dd),false);if(r.log.length<390)r.log.push([Math.round(this.t*10)/10,Math.floor(this.score),r.grazes]);this.endChallenges(false);this.pop(b?'BOSS DOWN':'WAVE CLEAR',400,360,this.pal.accent,30);
-    if(b){r.bosses++;r.bossIds.push(this.boss.id);this.burst(this.boss.x,this.boss.y,'#ffffff',60,380);this.boss=null;this.sfx('win');this.heal(1);if((this.wave%5)===0&&this.mode!=='bossrush'||this.mode==='bossrush')r.worlds++}
+    this.tally();if(b){r.bosses++;r.bossIds.push(this.boss.id);this.burst(this.boss.x,this.boss.y,'#ffffff',60,380);this.boss=null;this.sfx('win');this.heal(1);if((this.wave%5)===0&&this.mode!=='bossrush'||this.mode==='bossrush')r.worlds++}
     this.clearHazards(true);this.main=this.light=null;this.echoes=[];this.echoOn=0;this.echoClock=this.s.stay?6:-5;
     if(this.s.patch&&r.waves%this.s.patch===0)this.heal(1);if(this.s.cleanHeal&&!this.hitWave)this.heal(1);
     const n=(this.wave-1)%5+1;this.state='clear';this.clearT=1.15;this.inc=null;this.sfx('clear');
-    this.after=this.mode==='rush'?'win':this.mode==='adventure'&&this.wave>=25||this.mode==='bossrush'&&this.wave>=5?'win':(b||n===2||n===4)?'offer':'next';
+    this.after=this.mode==='rush'?'win':this.mode==='adventure'&&this.wave>=25||this.mode==='rival'||this.mode==='bossrush'&&this.wave>=5?'win':(b||n===2||n===4)?'offer':'next';
   }
   offer(){
     const pool=UPGRADES.filter(u=>(this.up[u.id]||0)<u.max&&(!u.ok||u.ok(this))),r=this.upRng,out=[];
@@ -111,12 +114,13 @@ export class Game{
     if(u.tag&&this.tagCount(u.tag)>=3&&!this.sets.has(u.tag)){this.sets.add(u.tag);this.run.sets++;if(u.tag==='guard')this.phoenix=true;this.banner(TAGS[u.tag]+' complete',SETS[u.tag],2.6)}
     if(this.pendingPicks>1){this.pendingPicks--;this.offer();return}this.pendingPicks=0;this.inv=Math.max(this.inv,1);this.nextWave();
   }
-  finish(win){this.state='over';if(this.o.odd&&this.mode!=='training')this.run.hour=1;this.run.win=win;this.run.score=Math.floor(this.score);this.run.time=Math.round(this.t*10)/10;this.run.maxMult=Math.round(this.run.maxMult*10)/10;this.run.wave=this.wave;this.run.world=this.world.id;this.hooks.over&&this.hooks.over(this.run,this)}
+  tally(){const b=this.boss;if(b&&b.rival)Object.assign(this.run,{dmg:Math.round(b.dealt*10)/10,lures:b.lures,through:b.through})}
+  finish(win){this.tally();this.state='over';if(this.o.odd&&this.mode!=='training')this.run.hour=1;this.run.win=win;this.run.score=Math.floor(this.score);this.run.time=Math.round(this.t*10)/10;this.run.maxMult=Math.round(this.run.maxMult*10)/10;this.run.wave=this.wave;this.run.world=this.world.id;this.hooks.over&&this.hooks.over(this.run,this)}
   // ---- scoring ----
   gain(n,m=true){const v=n*(m?this.mult:1)*this.diff.mul*this.s.score*(this.has('slowmo')?2:1)*(this.has('big')?1.5:1)*(this.s.edgew&&this.hp===1?1.5:1);this.score+=v;return v}
   // ---- challenges ----
   planChallenge(){ // when, and which, is fixed by the seed: rare early, usual later
-    this.plan=[];if(this.mode==='training'||this.mode==='bossrush'||this.tut)return;const r=this.chRng,w=this.mode==='rush'?6:this.wave,b=(this.wave-1)%5===4&&this.mode!=='rush';
+    this.plan=[];if(['training','bossrush','rival'].includes(this.mode)||this.tut)return;const r=this.chRng,w=this.mode==='rush'?6:this.wave,b=(this.wave-1)%5===4&&this.mode!=='rush';
     const a=r(),c=r(),d=r(),e=r(),f=r();if(b)return;const id=(q,not)=>{const l=CH_IDS.filter(i=>FROM[i]<=w&&!this.perm.has(i)&&i!==this.lastCh&&i!==not);return l[Math.floor(q*l.length)]};
     if(this.mode==='rush'){const i=id(c),j=id(d,i);this.plan=[{at:9+a*9,ids:[i]},{at:34+e*9,ids:[j]}];return}
     if(w<2||a>Math.min(.9,.3+w*.055))return;let ids=[id(c)];if(w>=11&&d<.35){const p=PAIRS.filter(q=>!q.some(i=>this.perm.has(i)||i===this.lastCh));ids=p[Math.floor(e*p.length)]}
@@ -205,7 +209,7 @@ export class Game{
   check(h,dt){
     if(h.cool>0)h.cool-=dt;const p=this.player,s=this.s,d=h.dead?Infinity:h.dist(p.x,p.y)-this.hitR;
     if(d<=0){
-      if(this.dashT>0){if(h.phased!==this.dashN){h.phased=this.dashN;h.near=Infinity;h.cool=h.rearm;this.run.phase++;const v=this.gain(150*s.phaseMul);this.addMult(.25);this.pop('PHASED +'+Math.round(v),p.x,p.y-24,'#fff',17);this.sfx('phase');if(this.boss)this.boss.damage(1.8)}}
+      if(this.dashT>0){if(h.phased!==this.dashN){h.phased=this.dashN;h.near=Infinity;h.cool=h.rearm;this.run.phase++;const v=this.gain(150*s.phaseMul);this.addMult(.25);this.pop('PHASED +'+Math.round(v),p.x,p.y-24,'#fff',17);this.sfx('phase');if(this.boss){if(!this.boss.rival)this.boss.damage(1.8);else if(h===this.boss&&this.boss.hurt(7)>0)this.boss.through++}}}
       else if(this.inv<=0)this.hit(h);return;
     }
     if(h.cool>0||this.inv>0||this.dashT>0){h.near=Infinity;return}

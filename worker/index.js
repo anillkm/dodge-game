@@ -3,9 +3,10 @@ import {checkName,checkMessage,nameKey} from '../public/js/names.js';
 import {dayKey,weekKey,lot,decreeChoices,decreeDefault} from '../public/js/period.js';
 import {account,tables as T1,userOf,wipe} from './account.js';
 import * as social from './social.js';
+import * as rival from './rival.js';
 import {TITLES} from '../public/js/titles.js';
 const N0=o=>Object.assign(Object.create(null),o); // no inherited names, so odd input is simply unknown
-const MODES=N0({adventure:1,endless:1,rush:1,bossrush:1,daily:1,event:1}),DIFF=N0({calm:.6,standard:1,sharp:1.5,brutal:2.2,hairline:3.2}),FIXED=N0({daily:'standard',event:'standard'});
+const MODES=N0({adventure:1,endless:1,rush:1,bossrush:1,daily:1,event:1,rival:1}),DIFF=N0({calm:.6,standard:1,sharp:1.5,brutal:2.2,hairline:3.2}),FIXED=N0({daily:'standard',event:'standard',rival:'standard'});
 const CHAMP='endless:hairline',HIDE_AT=5;
 const H={'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'};
 const out=(o,s=200)=>new Response(JSON.stringify(o),{status:s,headers:H}),no=(e,s=400)=>out({error:e},s);
@@ -36,6 +37,7 @@ async function setup(db){
     q('CREATE TABLE IF NOT EXISTS old_ghosts(day TEXT,pid TEXT,score INTEGER,path TEXT,at INTEGER)'),
     q('CREATE TABLE IF NOT EXISTS decrees(day TEXT PRIMARY KEY,rule TEXT NOT NULL,pid TEXT NOT NULL,at INTEGER NOT NULL)'),
     q('CREATE TABLE IF NOT EXISTS fates(pid TEXT PRIMARY KEY,at INTEGER NOT NULL)'),
+    ...rival.tables.map(t=>q(t)),
     ...T1.map(t=>q(t)),
     q('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)').bind('secret',crypto.randomUUID()+crypto.randomUUID()),
   ]);
@@ -55,14 +57,14 @@ export function plausible(r,mode,diff,elapsed){
   const f=['score','time','waves','wave','grazes','echo','phase','events','upgrades'];if(!r||f.some(k=>!Number.isFinite(r[k])||r[k]<0))return'Bad run data';
   if(r.time>elapsed+10)return'Run is longer than the time since it started';
   if(r.grazes>r.time*9+20||r.phase>r.time*8+20||r.echo>r.grazes)return'Too many grazes for the time played';
-  if(r.waves>r.time/8+2||mode==='rush'&&(r.time>80||r.waves>1)||mode==='bossrush'&&r.waves>5||mode==='adventure'&&r.wave>25)return'Too many waves for the time played';
+  if(r.waves>r.time/8+2||mode==='rush'&&(r.time>80||r.waves>1)||mode==='bossrush'&&r.waves>5||mode==='rival'&&r.waves>1||mode==='adventure'&&r.wave>25)return'Too many waves for the time played';
   if(r.upgrades>r.waves*.75+9||r.events>r.time/7+2)return'Bad run data';
   const mul=FIXED[mode]?1:DIFF[diff],F=mul*3.4*Math.min(2.8,Math.pow(1.25,r.upgrades))*(r.curses>0?Math.min(6,Math.pow(2.2,Math.min(r.curses,r.upgrades,4))):1);
   const cap=(t,g,e,p,ev,wv,w)=>F*10*(10*t+600*Math.max(0,g-e)+4500*e+900*p)+mul*3.4*ev*42000+mul*3.4*wv*(2500+60*(w+1))*9+1500;
   if(r.score>cap(r.time,r.grazes,r.echo,r.phase,r.events,r.waves,r.wave))return'Score is too high for this run';
   const l=r.log;if(!Array.isArray(l)||l.length<Math.min(r.waves,300)||l.length>400)return'Bad run data';
   // A normal wave lasts at least 17 seconds, and only every fifth one is a boss that can end sooner.
-  const first=r.wave-r.waves+(r.time&&r.wave>r.waves?0:1),waves=!['rush','bossrush'].includes(mode);let i=0;
+  const first=r.wave-r.waves+(r.time&&r.wave>r.waves?0:1),waves=!['rush','bossrush','rival'].includes(mode);let i=0;
   let q=[0,0,0];for(const x of l){const wn=first+i++;if(!Array.isArray(x)||x.length!==3||x.some(v=>!Number.isFinite(v)))return'Bad run data';const dt=x[0]-q[0],ds=x[1]-q[1],dg=x[2]-q[2];if(dt<(mode==='rush'?50:waves&&wn%5?16.5:5)||ds<0||dg<0||dg>dt*9+15)return'Waves do not add up';if(ds>cap(dt,dg,dg,dt*3,3,1,r.wave))return'Score is too high for this run';q=x}
   if(l.length&&(q[0]>r.time+1||q[1]>r.score+1||q[2]>r.grazes))return'Waves do not add up';
   return null;
@@ -92,6 +94,8 @@ async function api(req,env,url){
       let me=null,above=[];if(sp.get('id')){me=await rankOf(db,b,pr,sp.get('id'));if(me&&me.rank>100)above=(await db.prepare('SELECT p.name,b.score,b.wave,b.title FROM best b JOIN players p ON p.id=b.pid WHERE b.board=? AND b.period=? AND p.banned=0 ORDER BY b.score DESC,b.at ASC LIMIT 3 OFFSET ?').bind(b,pr,me.rank-4).all()).results}
       return out({rows:r.results,me,above});
     }
+    if(path==='/api/rival')return out(await rival.state(db,now,sp.get('id')||''));
+    if(path==='/api/monuments')return out(await rival.monuments(db,now,sp.get('id')||''));
     return await social.get(path,sp,{db,now,out,no,sha})||no('Not found',404);
   }
   if(req.method!=='POST')return no('Not found',404);
@@ -115,7 +119,7 @@ async function api(req,env,url){
   if(path==='/api/submit'){
     const tk=await ticket(b.ticket);if(tk.error)return no(tk.error,403);const{id,at:ts,mode:m,diff:d}=tk;if(m!==b.mode||d!==(FIXED[m]||b.diff))return no('Ticket is for another mode',403);
     const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);if(!await limit(db,'r'+pl.id+dayKey(now),600,now))return no('Too many tries. Come back tomorrow.',429);const why=plausible(b.run,m,d,(now-ts)/1000);if(why)return no(why,422);
-    if(m==='daily'){const x=await decree(db,dayKey(+ts));if(x&&b.run.rule!==x.rule)return no('This run was played without the rule of the day, so it stays on this device. Reload the page for the next one.',409)}
+    if(m==='daily'){const x=await decree(db,dayKey(+ts));if(x&&b.run.rule!==x.rule)return no('This run was played without the rule of the day, so it stays on this device. Reload the page for the next one.',412)}
     const first=await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run();if(!first.meta.changes)return no('This run was already submitted',409);
     // A run that began before the rankings were reset belongs to the old ones. It still counts for the league.
     const rs=await db.prepare("SELECT v FROM meta WHERE k='reset1'").first();if(rs&&+ts<+rs.v){await social.leagueRun(db,pl.id,Math.floor(b.run.score),now,+ts);return no('The rankings started over while you were playing. Your next run counts.',410)}
@@ -127,8 +131,9 @@ async function api(req,env,url){
     if(b.run.fate==='death'){const f=await fateOf(id,m);if(f&&f.doom&&b.run.time>=f.doom-1)await db.prepare('INSERT INTO fates(pid,at) VALUES(?,?) ON CONFLICT(pid) DO UPDATE SET at=excluded.at').bind(pl.id,now).run()}
     await social.leagueRun(db,pl.id,s,now,+ts);
     const r=[];for(const q of P)r.push(await rankOf(db,bd,q,pl.id));let champ=false;if(bd===CHAMP){const c=await champion(db,now);champ=!!c&&c.pid===pl.id}
+    const rv=m==='rival'?await rival.strike(db,b.run,pl.id,now,+ts):null;
     const ghost=m==='daily'&&r[0]&&r[0].rank===1&&r[0].score===s&&day0(now)===day0(+ts);
-    return out({...(ghost?{ghost}:{}),day:r[0]&&r[0].rank,week:r[1]&&r[1].rank,all:r[2]&&r[2].rank,champion:champ});
+    return out({...(ghost?{ghost}:{}),...(rv?{rival:rv}:{}),day:r[0]&&r[0].rank,week:r[1]&&r[1].rank,all:r[2]&&r[2].rank,champion:champ});
   }
   if(path==='/api/message'){
     const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);const c=await champion(db,now);if(!c||c.pid!==pl.id)return no('Someone has beaten your score. Take the top spot back to write.',403);
@@ -136,6 +141,7 @@ async function api(req,env,url){
     const r=await db.prepare('INSERT INTO champ(day,pid,msg,at) VALUES(?,?,?,?) ON CONFLICT(day,pid) DO UPDATE SET msg=excluded.msg,at=excluded.at,edits=edits+1 WHERE edits<5 AND hidden=0').bind(dayKey(now),pl.id,m.message,now).run();
     if(!r.meta.changes)return no('You have changed your message 5 times today. That is the limit.',429);await db.prepare('DELETE FROM reports WHERE day=? AND pid=?').bind(dayKey(now),pl.id).run();return out({message:m.message});
   }
+  if(path==='/api/word'){const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);if(!await limit(db,'w'+pl.id+dayKey(now),20,now))return no('Too many tries. Come back tomorrow.',429);const e=await rival.say(db,now,pl.id,b.week,b.words);return e?no(e,403):out({ok:true})}
   if(path==='/api/decree'){
     const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);const c=await champion(db,now),day=dayKey(now+864e5);if(!c||c.pid!==pl.id)return no('Someone has beaten your score. Take the top spot back to choose.',403);if(!c.wrote)return no('Write your message first. Then you choose the rule.',403);
     if(!decreeChoices(day).includes(b.rule))return no('Bad request');if(!await limit(db,'c'+pl.id+dayKey(now),20,now))return no('Too many tries. Come back tomorrow.',429);

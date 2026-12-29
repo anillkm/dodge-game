@@ -13,7 +13,7 @@ async def main():
                 if f:print(n,k,'does not fit:',f)
                 await g.screenshot(path=f'{OUT}/{n}_{k}.png')
             await g.wait_for_timeout(500);await g.evaluate("async()=>{const s=__t.store;s.coins=9000;s.xp=9000;s.world=4;s.stats.runs=3;s.asked=99;s.own.push('skin:origami','trail:scraps','burst:crumple','theme:paper');__t.go.home()}")
-            for m in ['adventure','endless','rush','bossrush','daily','event','training']:
+            for m in ['adventure','endless','rush','bossrush','daily','event','rival','training']:
                 await g.evaluate("m=>{__t.store.mode=m;__t.go.home()}",m);await snap('home_'+m)
             for s,tabs in {'locker':['shop','set','skin','color','trail','burst','theme','fit'],'season':[],'missions':['now','story'],'profile':['me','records','awards','account'],'settings':[]}.items():
                 await g.evaluate("s=>__t.UI.open(s,__t.go)",s);await snap(s)

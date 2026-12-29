@@ -124,7 +124,7 @@ export function nextUnlock(){
   if(lv){let tot=0,prev=0;for(let i=1;i<lv.c.how[1];i++)tot+=need(i);for(let i=1;i<L.level;i++)prev+=need(i);c.push({...lv,f:(store.xp-prev)/(tot-prev),text:`Level ${lv.c.how[1]}`})}
   if(co)c.push({...co,f:Math.min(1,store.coins/co.c.how[1]),text:`${Math.min(store.coins,co.c.how[1])} / ${co.c.how[1]} coins`});return c.sort((a,b)=>b.f-a.f)[0]||null;
 }
-export const bestKey=(mode,diff,day=today())=>mode==='daily'?'daily:'+day:mode==='event'?'event:'+weekNo():mode+':'+diff;
+export const bestKey=(mode,diff,day=today())=>mode==='daily'?'daily:'+day:mode==='event'?'event:'+weekNo():mode+':'+(mode==='rival'?'standard':diff);
 // Fold a finished run into the save. Returns what changed, for the results screen.
 export function record(run,mode,diff,day,duel=false){
   const before=new Set(all().filter(x=>unlocked(x.kind,x.c)).map(x=>x.kind+x.c.id)),L0=levelOf(store.xp),st=store.stats;

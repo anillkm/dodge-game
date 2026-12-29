@@ -28,6 +28,7 @@ export const MODES=[
  {id:'bossrush',name:'Boss Rush',blurb:'Fight all five bosses in a row'},
  {id:'daily',name:'Daily Challenge',blurb:'The same run for everyone, new every day'},
  {id:'event',name:'Weekly Event',blurb:'A special rule and a reward, new every week'},
+ {id:'rival',name:'Rival Boss',blurb:'One boss, one pool of health, everyone against it'},
  {id:'training',name:'Training',blurb:'Practice one hazard. You cannot lose'},
 ];
 export const TAGS={dash:'Blur',edge:'Knife Dancer',echo:'Duet',guard:'Phoenix',flux:'Tempo',beat:'Metronome',risk:'High Roller'};

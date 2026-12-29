@@ -52,7 +52,7 @@ async def main():
         o=await page(b,390,780,True);await o.wait_for_timeout(500);ok('another player sees it','Hello from the top' in await o.inner_text('#champ'));await shot(o,'m_champ');await o.click('[data-a=report]');await o.wait_for_timeout(300);ok('report works','Reported' in await o.inner_text('#champ'))
         await p.click('[data-a="open:ranks"]');await p.click('[data-a="m:endless"]');await p.click('[data-a="d:hairline"]');await p.wait_for_timeout(500);ok('ranking lists the player',NICK in await p.inner_text('#rk'));await shot(p,'d_ranks2')
         # ---- finish a run in each mode through the real flow ----
-        for m in['adventure','rush','bossrush','daily','event','training']:
+        for m in['adventure','rush','bossrush','daily','event','rival','training']:
             await begin(p,m);await p.wait_for_timeout(300);await p.evaluate("()=>{const g=__t.g;g.hp=1;g.s.maxHp=1;g.phoenix=false;g.inv=0;g.dashT=0;if(g.mode==='rush'||g.mode==='training')g.finish(true);else g.hit({kind:'bullet'})}");await p.wait_for_timeout(1900);ok('results after '+m,await p.evaluate('__t.UI.screen()')=='results')
         ok('desktop has no errors',not p.errs,p.errs[:4])
         # ---- touch ----

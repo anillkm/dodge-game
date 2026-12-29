@@ -10,7 +10,7 @@ await call('/api/message',{auth:A,message:'Merhaba'});assert.deepEqual((await ho
 assert.equal((await call('/api/decree',{auth:A,rule:opt[1]}))[0],200);assert.equal((await home(A)).next.pick,opt[1]);
 await play(B,H,{score:21000});assert.equal((await call('/api/decree',{auth:A,rule:opt[2]}))[0],403,'the right moved on');assert.equal((await home(A)).next,undefined);await call('/api/message',{auth:B,message:'Selam'});assert.equal((await call('/api/decree',{auth:B,rule:opt[2]}))[0],200);
 now+=864e5;const h=await home(A);assert.deepEqual(h.decree,{day:T,rule:opt[2],by:'Bora'});assert.equal(h.champion,null);
-assert.equal((await play(A,{mode:'daily',diff:'standard'}))[0],409,'without the rule');assert.equal((await play(A,{mode:'daily',diff:'standard'},{rule:opt[2]}))[0],200);
+assert.equal((await play(A,{mode:'daily',diff:'standard'}))[0],412,'without the rule');assert.equal((await play(A,{mode:'daily',diff:'standard'},{rule:opt[2]}))[0],200);
 now+=864e5;const d=(await home(A)).decree;assert.equal(d.rule,decreeDefault(dayKey(now)));assert.equal(d.by,'');
 for(const r of DECREE_IDS){const g=new Game({mode:'daily',diff:DIFFS[1],seed:11,mods:[r],headless:true});let i=0;while(g.state!=='over'&&i++<60*240){if(g.state==='upgrade')g.choose(0);else g.update(1/60,botInput(g))}console.log(r,g.wave,Math.round(g.score))}
 console.log('decree ok');

@@ -37,14 +37,14 @@ export async function get(path,sp,{db,now,out,no,sha}){
 }
 export async function post(path,b,{db,now,out,no,sha,auth,limit,me,ticket,plausible,take,champPid}){
   if(path==='/api/stat'||path==='/api/end'){
-    const M=['adventure','endless','rush','bossrush','daily','event'],D=['calm','standard','sharp','brutal','hairline'],W=['driftline','cinder','glasswater','undertow','hall'];
+    const M=['adventure','endless','rush','bossrush','daily','event','rival'],D=['calm','standard','sharp','brutal','hairline'],W=['driftline','cinder','glasswater','undertow','hall'];
     if(!M.includes(b.mode)||!D.includes(b.diff)||!W.includes(b.world)||!Number.isInteger(b.wave)||b.wave<1||!CAUSE.test(b.cause||'')||!(b.secs>=0&&b.secs<14400))return no('Bad request');if(!await limit('s'+me,300))return out({ok:true});
     await db.prepare('INSERT INTO ends(week,mode,diff,world,wave,cause,n,secs) VALUES(?,?,?,?,?,?,1,?) ON CONFLICT DO UPDATE SET n=n+1,secs=secs+excluded.secs').bind(weekNo(now),b.mode,b.diff,b.world,Math.min(60,b.wave),b.cause,Math.round(b.secs)).run();return out({ok:true});
   }
   if(path==='/api/ghost'){const p=await auth(b.auth);if(!p)return no('Pick a nickname first',403);const top=await champPid();if(!top||top.pid!==p.id)return no('Only the number one of the day leaves a ghost.',403);if(badPath(b.path,null))return no('Bad request');
     await db.batch([db.prepare('INSERT INTO ghosts(day,pid,score,path,at) VALUES(?,?,?,?,?) ON CONFLICT(day) DO UPDATE SET pid=excluded.pid,score=excluded.score,path=excluded.path,at=excluded.at').bind(dayKey(now),p.id,top.score,JSON.stringify({w:b.path.w,p:b.path.p}),now),db.prepare('DELETE FROM ghosts WHERE day<?').bind(dayKey(now-3*864e5))]);return out({ok:true})}
   if(path==='/api/duel'||path==='/api/duel/run'){
-    const t=await ticket(b.ticket);if(t.error)return no(t.error,403);const why=plausible(b.run,t.mode,t.diff,(now-t.at)/1000);if(why)return no(why,422);if(!await limit('d'+me,120))return no('Too many tries. Come back tomorrow.',429);
+    const t=await ticket(b.ticket);if(t.error)return no(t.error,403);if(t.mode==='rival')return no('Bad request');const why=plausible(b.run,t.mode,t.diff,(now-t.at)/1000);if(why)return no(why,422);if(!await limit('d'+me,120))return no('Too many tries. Come back tomorrow.',429);
     const p=b.auth?await auth(b.auth):null,pid=p?p.id:typeof b.guest==='string'&&/^[a-f0-9]{16,64}$/.test(b.guest)?'g'+(await sha('guest'+b.guest)).slice(0,20):null;if(!pid)return no('Bad request');let id=b.id;
     if(path==='/api/duel'){
       const w=b.world|0,mods=Array.isArray(b.mods)?b.mods:[];if(!Number.isInteger(b.seed)||b.seed<0||b.seed>4294967295||w<0||w>4||mods.length>3||mods.some(m=>!/^[a-z]{2,12}$/.test(m)))return no('Bad request');if(!await take('d'+t.id))return no('This run already has a challenge link.',409);id=code();

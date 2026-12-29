@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Test
-        run: node tests/api.mjs && node tests/save.mjs && node tests/account.mjs && node tests/owner.mjs && node tests/social.mjs && node tests/fate.mjs && node tests/decree.mjs && node tests/lang.mjs && node tests/update.mjs && node tests/escape.mjs 120 && node tests/curve.mjs 16 endless 0,1,2,3,4 10 --check
+        run: node tests/api.mjs && node tests/save.mjs && node tests/account.mjs && node tests/owner.mjs && node tests/social.mjs && node tests/fate.mjs && node tests/decree.mjs && node tests/rival.mjs && node tests/lang.mjs && node tests/update.mjs && node tests/escape.mjs 120 && node tests/curve.mjs 16 endless 0,1,2,3,4 10 --check
       - name: Install tools outside the site folder
         run: |
           npm install --prefix "$RUNNER_TEMP/wr" wrangler@4 esbuild playwright --no-audit --no-fund
