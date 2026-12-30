@@ -1,0 +1,9 @@
+name: Try
+on: { push: { branches: [try] } }
+permissions: { contents: read }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: for u in https://echoskim.pages.dev https://echoskim.echoskim.workers.dev; do curl -s $u/api/home | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log("LIVE maker:",JSON.stringify(JSON.parse(s).maker)))'; done
