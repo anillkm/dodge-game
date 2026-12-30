@@ -38,7 +38,7 @@ jobs:
         with: { node-version: 22 }
       - run: |
           npm install --prefix "$RUNNER_TEMP/wr" esbuild playwright deno --no-audit --no-fund
-          cd "$RUNNER_TEMP/wr" && ./node_modules/.bin/playwright install --with-deps webkit firefox chromium > /dev/null
+          cd "$RUNNER_TEMP/wr"; for i in 1 2 3; do timeout 240 ./node_modules/.bin/playwright install --with-deps webkit firefox chromium > /dev/null && break; [ $i = 3 ] && exit 1; done # a download can hang
       - run: |
           export SITE="$RUNNER_TEMP/site" PW="$RUNNER_TEMP/wr/package.json" DENO="$RUNNER_TEMP/wr/node_modules/.bin/deno"
           node tools/release.mjs "$SITE" "$RUNNER_TEMP/wr/node_modules/.bin/esbuild"
@@ -53,7 +53,7 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      WORKERS_NAME: ${{ vars.WORKERS_NAME }}
+      WORKERS_NAME: '1'
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -62,7 +62,7 @@ jobs:
       - name: Install tools outside the site folder
         run: |
           npm install --prefix "$RUNNER_TEMP/wr" wrangler@4 esbuild playwright --no-audit --no-fund
-          cd "$RUNNER_TEMP/wr" && ./node_modules/.bin/playwright install --with-deps webkit firefox chromium > /dev/null
+          cd "$RUNNER_TEMP/wr"; for i in 1 2 3; do timeout 240 ./node_modules/.bin/playwright install --with-deps webkit firefox chromium > /dev/null && break; [ $i = 3 ] && exit 1; done # a download can hang
       - name: Build
         run: node tools/release.mjs "$RUNNER_TEMP/site" "$RUNNER_TEMP/wr/node_modules/.bin/esbuild"
       - name: Publish, then check the live site
