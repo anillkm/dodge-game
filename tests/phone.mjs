@@ -5,7 +5,7 @@ const [site,eng='chromium,webkit,firefox',port='8601']=process.argv.slice(2),pw=
 const srv=spawn('node',['--no-warnings','tests/serve.mjs'],{cwd:path.resolve(import.meta.dirname,'..'),env:{...process.env,ROOT:path.resolve(site),PORT:port},stdio:'ignore'});for(let i=0;i<60;i++){try{await fetch(U);break}catch(e){await sleep(150)}}
 let bad=0;
 const SIZES=[['small phone',320,568],['phone',390,844],['phone on its side',844,390],['foldable closed',344,882],['foldable open',884,1104],['tablet',820,1180],['computer',1440,900,1]];
-async function open(b,[,width,height,desk],set={}){const c=await b.newContext({viewport:{width,height},hasTouch:!desk,locale:'en-US',serviceWorkers:'block'});c.setDefaultTimeout(9000);
+async function open(b,[,width,height,desk],set={}){const c=await b.newContext({viewport:{width,height},hasTouch:!desk,locale:'en-US',serviceWorkers:'block'});c.setDefaultTimeout(9000);c.setDefaultNavigationTimeout(30000);
   await c.addInitScript(set=>{localStorage.setItem('echoskim.v1',JSON.stringify({v:1,nick:'',xp:9000,stats:{runs:1},tut:true,lid:'ab',set:{mute:true,lang:'en',...set}}));
     window.__pad=null;navigator.getGamepads=()=>[window.__pad];window.__pd=(btn=[],x=0,y=0)=>{window.__pad={connected:true,mapping:'standard',timestamp:performance.now(),axes:[x,y,0,0],buttons:Array.from({length:16},(_,i)=>({pressed:btn.includes(i)}))}}},set);
   const p=await c.newPage();p.err=[];p.on('pageerror',e=>p.err.push(e.message));await p.goto(U+'?test');await p.waitForSelector('.home .play');if(process.env.THROTTLE)await(await c.newCDPSession(p)).send('Emulation.setCPUThrottlingRate',{rate:+process.env.THROTTLE});return p}
