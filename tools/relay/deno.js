@@ -1,4 +1,4 @@
-// The spare address on Deno Deploy: the same game files, and the way through to the server for /api, live connections included.
+// The local stand-in for a spare address, used by the tests (Deno Deploy itself closes in 2027): the same game files, and the way through to the server for /api, live connections included.
 import {pass,protocols,refuse,allowed} from './core.js';
 const env=k=>Deno.env.get(k)||'',UP=env('UPSTREAM')||'https://echoskim.pages.dev',KEY=env('RELAY_KEY'),ROOT=new URL(env('SITE_DIR')||'../../site/',import.meta.url);if(env('RELAY_TEST'))globalThis.__relayTest=1;
 const T={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',png:'image/png',woff:'font/woff',webmanifest:'application/manifest+json',txt:'text/plain; charset=utf-8',xml:'text/xml; charset=utf-8',json:'application/json'};
