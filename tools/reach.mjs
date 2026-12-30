@@ -16,7 +16,7 @@ if(process.argv[1].endsWith('reach.mjs')){
   for(const t of list){let l;try{l=await reach(t)}catch(e){blind++;console.log(`\n## ${t}: not measured (${e.message})`);continue}
     if(!l.length){blind++;console.log(`\n## ${t}: not measured (no answer)`);continue}
     const by={};for(const x of l){const k=who(x),ok=x.code>0&&x.code<500&&!x.blocked;(by[k]??=[0,0])[ok?0:1]++;seen[k]=1;if(ok)open[k]=1}
-    console.log(`\n## ${t}: open for ${l.filter(x=>x.code&&!x.blocked).length} of ${l.length} connections`);for(const k in by)console.log(`   ${by[k][1]?by[k][0]?'PARTLY':'CLOSED':'open  '} ${k}: ${by[k][0]} open, ${by[k][1]} closed`);
+    console.log(`\n## ${t}: open for ${l.filter(x=>x.code&&!x.blocked).length} of ${l.length} connections`);for(const k in by)console.log(`   ${by[k][1]?by[k][0]?'PARTLY':'CLOSED':'open  '} ${k}: ${by[k][0]} open, ${by[k][1]} closed`);for(const x of l)if(!x.code||x.blocked)console.log(`      ${who(x)} in ${x.city}: address ${x.ip||'none'}, code ${x.code}, ${x.err}`);
     for(const d of['8.8.8.8','1.1.1.1','9.9.9.9'])try{const r=await names(t.split('/')[0],d);console.log(`   name server ${d}: right for ${r.filter(x=>x.ok).length} of ${r.length}`)}catch(e){console.log(`   name server ${d}: not measured`)}}
   const none=Object.keys(seen).filter(k=>!open[k]);console.log('\nmeasured networks:',Object.keys(seen).join(', ')||'none');for(const v of['Vodafone','Turkcell mobile'])if(!Object.keys(seen).some(k=>k.startsWith(v)))console.log(`not measured: ${v} (no measuring point there today)`);
   if(none.length)console.log(`::warning::No address opens on: ${none.join(', ')}`);
