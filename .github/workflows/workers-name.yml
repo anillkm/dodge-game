@@ -1,0 +1,13 @@
+name: Neutral workers.dev name
+on: { push: { branches: [workers-name] } }
+permissions: { contents: read }
+jobs:
+  name:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - env: { T: '${{ secrets.CLOUDFLARE_API_TOKEN }}', A: '${{ secrets.CLOUDFLARE_ACCOUNT_ID }}' }
+        run: node tools/workers-name.mjs
