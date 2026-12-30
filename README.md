@@ -1,6 +1,6 @@
 # ECHOSKIM
 
-Dodge everything, including yourself. A free browser dodge game: https://echoskim.pages.dev
+Dodge everything, including yourself. A free browser dodge game: https://echoskim-game.web.app
 
 ![ECHOSKIM](public/og.png)
 
@@ -24,7 +24,7 @@ The output appears in the public log of the run. A message also hides itself aft
 
 ## Balance
 
-https://echoskim.pages.dev/numbers shows where runs end, as anonymous totals. The knobs are in `TUNE` at the top of `public/js/content.js`.
+https://echoskim-game.web.app/numbers shows where runs end, as anonymous totals. The knobs are in `TUNE` at the top of `public/js/content.js`.
 
 ## Fairness and balance tests
 
