@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Test
-        run: node tests/api.mjs && node tests/save.mjs && node tests/account.mjs && node tests/owner.mjs && node tests/social.mjs && node tests/fate.mjs && node tests/decree.mjs && node tests/rival.mjs && node tests/lang.mjs && node tests/update.mjs && node tests/escape.mjs 120 && node tests/curve.mjs 16 endless 0,1,2,3,4 10 --check
+        run: node tests/api.mjs && node tests/save.mjs && node tests/account.mjs && node tests/owner.mjs && node tests/social.mjs && node tests/fate.mjs && node tests/decree.mjs && node tests/rival.mjs && node tests/online.mjs && node tests/net.mjs && node tests/lang.mjs && node tests/update.mjs && node tests/escape.mjs 120 && node tests/curve.mjs 16 endless 0,1,2,3,4 10 --check
       - name: Install tools outside the site folder
         run: |
           npm install --prefix "$RUNNER_TEMP/wr" wrangler@4 esbuild playwright --no-audit --no-fund
@@ -39,18 +39,24 @@ jobs:
           W="$RUNNER_TEMP/wr/node_modules/.bin/wrangler"
           ID=$(cd "$RUNNER_TEMP" && "$W" d1 list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const l=JSON.parse(s.slice(s.indexOf("[")));console.log((l.find(d=>d.name==="echoskim-scores")||{}).uuid||"")})')
           test -n "$ID"
+          # The rooms are a Worker of their own. Without the right to publish it the site goes out as before, with online closed.
+          O="$RUNNER_TEMP/online"; mkdir -p "$O/public"; cp -r worker "$O/worker"; cp -r public/js "$O/public/js"; cp tools/online.wrangler.json "$O/wrangler.json"; ROOMS=""
+          if (cd "$O" && "$W" deploy > deploy.log 2>&1); then ROOMS=1; tail -3 "$O/deploy.log"; else echo "::warning::Online rooms were not published. The Cloudflare key needs Workers Scripts: Edit."; grep -iE "error|code:|permission" "$O/deploy.log" | head -5; fi
           publish() { # $1 = source folder
             B="$RUNNER_TEMP/build"; rm -rf "$B"; mkdir -p "$B/public"
             (cd "$1" && node tools/release.mjs "$B/site" "$RUNNER_TEMP/wr/node_modules/.bin/esbuild")
             cp -r "$1/public/js" "$B/public/js"; cp -r "$1/worker" "$B/worker"
             echo 'export {default} from "../worker/index.js";' > "$B/site/_worker.js"
             sed "s/DATABASE_ID/$ID/" "$1/tools/pages.wrangler.json" > "$B/wrangler.json"
+            if [ -n "$ROOMS" ] && [ -f "$1/tools/online.wrangler.json" ]; then node -e 'const f=process.argv[1],fs=require("fs"),j=JSON.parse(fs.readFileSync(f));j.durable_objects={bindings:[["ROOMS","Room"],["HUB","Hub"]].map(([name,class_name])=>({name,class_name,script_name:"echoskim-online"}))};fs.writeFileSync(f,JSON.stringify(j))' "$B/wrangler.json"; fi
             (cd "$B" && "$W" pages deploy --branch main --commit-dirty=true)
           }
           check() { sleep 12; PW="$RUNNER_TEMP/wr/package.json" node tests/smoke.mjs https://echoskim.pages.dev/ || { sleep 25; PW="$RUNNER_TEMP/wr/package.json" node tests/smoke.mjs https://echoskim.pages.dev/; }; }
           (cd "$RUNNER_TEMP" && "$W" d1 time-travel info echoskim-scores 2>&1 | grep -io "bookmark.*" | head -1) || true
           publish "$PWD"
-          if check; then git tag -f live-ok && git push -qf origin live-ok; exit 0; fi
+          if check; then git tag -f live-ok && git push -qf origin live-ok
+            if [ -n "$ROOMS" ]; then node tests/online.live.mjs https://echoskim.pages.dev || { sleep 20; node tests/online.live.mjs https://echoskim.pages.dev; } || { echo "Two live players could not finish a duel. Closing online, the rest of the game stays up."; (cd "$RUNNER_TEMP" && ACTION=online-off node "$GITHUB_WORKSPACE/tools/moderate.mjs" > off.sql && "$W" d1 execute echoskim-scores --remote --yes --command "$(cat off.sql)" > /dev/null); exit 1; }; fi
+            exit 0; fi
           echo "The live check failed. Going back to the last working version."
           if git rev-parse -q --verify live-ok; then git worktree add -q "$RUNNER_TEMP/last" live-ok && publish "$RUNNER_TEMP/last"; fi
           exit 1

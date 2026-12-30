@@ -1,5 +1,6 @@
 import {S,Laser,Marker,Shockwave,Wall,Spinner,Homing,Blast,Collapse,Tiles,Orbiter} from './hazards.js';
 import {P,LIGHT,aim,shoot,ring} from './patterns.js';
+import {makeRng} from './rng.js';
 import {glow,rgba,TAU,style} from './draw.js';
 const PI=Math.PI;
 // Each boss: three phases, each a list of attacks run in turn. b = boss entity (moves, has b.x/b.y).
@@ -45,16 +46,18 @@ export class Boss{
     this.near=Infinity;this.cool=0;this.rearm=1.2;this.kind='boss'}
   to(x,y){this.tx=x;this.ty=y}
   dist(x,y,a=0){return this.t+a<2.4?Infinity:Math.hypot(x-this.x,y-this.y)-this.r}
-  damage(n){if(this.t<2.4||this.stun>0)return;this.hp-=n;this.flash=1}
+  // Online every attack rolls its own dice and all damage goes through the room, so the boss is the same for everyone.
+  dice(g,j=0){return g.net?makeRng((g.seed^0x51ed270b)+g.wave*977+this.phase*131+this.i*17+j*7001):this.rng}
+  damage(n){if(this.t<2.4||this.stun>0)return;if(this.net){this.net(n);this.flash=1;return}this.hp-=n;this.flash=1}
   update(dt,g){
     this.t+=dt;this.flash=Math.max(0,this.flash-dt*5);const q=1-Math.exp(-dt*3.2);this.x+=(this.tx-this.x)*q;this.y+=(this.ty-this.y)*q;
     if(this.stun>0){this.stun-=dt;return}
     if(this.t>2.4)this.hp-=dt*1.15;
     const ph=this.hp<=0?3:Math.min(2,Math.floor((1-this.hp/this.max)*3));
     if(ph>this.phase){this.phase=ph;this.co=null;this.i=0;g.clearHazards(true);g.sfx('bosshit');g.shake(16);g.hitStop(.12);
-      if(ph===3){this.dead=true;return}this.stun=1.5;this.wait=.2;this.to(...this.d.home);g.banner(['','PHASE 2','FINAL PHASE'][ph],this.d.name,1.6);return}
+      if(ph===3){this.dead=true;return}this.stun=g.net?g.catchUp(1.5):1.5;this.wait=.2;this.to(...this.d.home);g.banner(['','PHASE 2','FINAL PHASE'][ph],this.d.name,1.6);return}
     this.wait-=dt;if(this.wait>0)return;
-    if(!this.co){const l=this.d.phases[this.phase];this.co=l[this.i++%l.length](g,this.rng,this.k,this)}
+    if(!this.co){const l=this.d.phases[this.phase];const r=this.dice(g);this.co=l[this.i++%l.length](g,r,this.k,this)}
     const n=this.co.next();if(n.done){this.co=null;this.wait=g.qz(.55*g.warn)}else this.wait+=g.qz(n.value);
   }
   draw(c,g){

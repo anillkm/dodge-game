@@ -22,20 +22,20 @@ export class Rival extends Boss{
     const d=RIVALS[o.kind%RIVALS.length];super('prism',k,rng);this.id='rival';this.rival=true;this.d={...d,phases:[0,1,2,3].map(p=>d.attacks.slice(0,p+1))};
     this.k0=k;this.rage=o.rage||0;this.max=o.max;this.hp=Math.min(o.max,o.hp);this.x=this.tx=d.home[0];this.ty=d.home[1];this.r=54;this.phase=this.at();this.i=this.phase;this.dealt=this.lures=this.through=0;this.co2=null;this.w2=0;this.mad=false}
   at(){const s=share(this);return this.hp<=0?4:s>.75?0:s>.5?1:s>.25?2:3}
-  hurt(n){if(this.t<2.4||this.stun>0||this.dead)return 0;const v=Math.min(n,this.hp);this.hp-=v;this.dealt+=v;this.flash=1;return v}
+  hurt(n){if(this.t<2.4||this.stun>0||this.dead)return 0;if(this.net){this.net(n);this.dealt+=n;this.flash=1;return n}const v=Math.min(n,this.hp);this.hp-=v;this.dealt+=v;this.flash=1;return v}
   damage(n){this.hurt(n)}
   update(dt,g){
     this.t+=dt;this.flash=Math.max(0,this.flash-dt*5);const q=1-Math.exp(-dt*3.2);this.x+=(this.tx-this.x)*q;this.y+=(this.ty-this.y)*q;if(this.stun>0){this.stun-=dt;return}
     // The longer a run lasts, the harder it presses.
     this.k=Math.min(10,this.k0+this.t/32);const late=Math.max(.6,1-this.t/420);const ph=this.at();
-    if(ph>this.phase){this.phase=ph;this.co=this.co2=null;this.w2=3;this.i=ph;g.clearHazards(true);g.sfx('bosshit');g.shake(16);g.hitStop(.12);if(ph===4){this.dead=true;return}this.stun=1.5;this.wait=.2;this.to(...this.d.home);g.banner(PH[ph],this.d.name,1.6);return}
+    if(ph>this.phase){this.phase=ph;this.co=this.co2=null;this.w2=3;this.i=ph;g.clearHazards(true);g.sfx('bosshit');g.shake(16);g.hitStop(.12);if(ph===4){this.dead=true;return}this.stun=g.net?g.catchUp(1.5):1.5;this.wait=.2;this.to(...this.d.home);g.banner(PH[ph],this.d.name,1.6);return}
     if(!this.mad&&share(this)<=.1&&this.t>2.6){this.mad=true;g.perm.add('dark');g.s.haz+=.14;g.sfx('eye');g.shake(14);g.banner('It is almost over','And it knows',2.4)}
     // An Echo that walks into it hurts it badly.
     for(const e of g.echoes)if(e.live&&!e.grace&&this.t>2.4&&Math.hypot(e.x-this.x,e.y-this.y)<this.r+16&&!(e.struck>g.t)){e.struck=g.t+2.4;const v=this.hurt(9);if(v>0){this.lures++;g.gain(300);g.pop('ECHO STRIKE',this.x,this.y-70,'#c9adff',22);g.burst(e.x,e.y,'#b18cff',26,300);g.shake(8);g.sfx('phase');g.sfx('echo')}}
     // After the first minute smaller attacks run beside the big ones, closer and closer together.
-    if(this.t>55&&(this.w2-=dt)<=0){if(!this.co2){const l=Object.values(LIGHT);this.co2=l[Math.floor(this.rng()*l.length)](g,this.rng,Math.min(6,this.k*.6))}const n=this.co2.next();if(n.done){this.co2=null;this.w2=g.qz(Math.max(1.6,6.5-this.t/45))}else this.w2=g.qz(n.value)}
+    if(this.t>55&&(this.w2-=dt)<=0){if(!this.co2){const l=Object.values(LIGHT),r=this.dice(g,this.j2=(this.j2||0)+1);this.co2=l[Math.floor(r()*l.length)](g,r,Math.min(6,this.k*.6))}const n=this.co2.next();if(n.done){this.co2=null;this.w2=g.qz(Math.max(1.6,6.5-this.t/45))}else this.w2=g.qz(n.value)}
     this.wait-=dt;if(this.wait>0)return;
-    if(!this.co){const l=this.d.phases[this.phase];this.co=l[this.i++%l.length](g,this.rng,this.k,this)}
+    if(!this.co){const l=this.d.phases[this.phase];const r=this.dice(g);this.co=l[this.i++%l.length](g,r,this.k,this)}
     const n=this.co.next(),f=late*(this.mad?.8:1-.03*Math.min(4,this.rage));if(n.done){this.co=null;this.wait=g.qz(.55*g.warn*f)}else this.wait+=g.qz(n.value*(n.value>2?1:f));
   }
   draw(c,g){

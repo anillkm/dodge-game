@@ -126,13 +126,14 @@ export function nextUnlock(){
 }
 export const bestKey=(mode,diff,day=today())=>mode==='daily'?'daily:'+day:mode==='event'?'event:'+weekNo():mode+':'+(mode==='rival'?'standard':diff);
 // Fold a finished run into the save. Returns what changed, for the results screen.
-export function record(run,mode,diff,day,duel=false){
+// net: an online run pays like any other run, but never touches a best score.
+export function record(run,mode,diff,day,duel=false,net=false){
   const before=new Set(all().filter(x=>unlocked(x.kind,x.c)).map(x=>x.kind+x.c.id)),L0=levelOf(store.xp),st=store.stats;
   const k=bestKey(mode,diff,day),old=store.best[k]||0,pb=!duel&&run.score>old;if(pb)store.best[k]=run.score;
   const dbl=rested()>0;if(dbl)store.rest.n--;const m0=mastery(mode).level;const soft=run.score>30000?30000+Math.pow(run.score-30000,.82):run.score;let xp=Math.round(soft/30+run.waves*18+run.bosses*80+run.challenges*25+run.time*.5),coins=Math.floor(soft/600)+run.waves*4+run.bosses*20+run.challenges*6;if(dbl){xp*=2;coins*=2}store.xp+=xp;store.coins+=coins;
   add('runs',1);add('coinsTotal',coins);add('score',run.score);for(const s of['time','waves','grazes','close','great','perfect','phase','echo','dashes','hits','bosses','events','clean','upgrades','sets'])add(s,run[s]||0);add('challenges',run.challenges);add('flawless',run.flawless||0);
   if(run.fate==='death')add('fate_death',1);if(run.life)add('fate_life',1);if(run.hour)add('fate_hour',1);
-  for(const b of run.bossIds)add('boss_'+b,1);mx('maxMult',run.maxMult);mx('runGrazes',run.grazes);mx('runClean',run.clean);mx('runSets',run.sets);mx('best_'+mode,run.score);mx('bestAny',run.score);mx('longest',run.time);
+  for(const b of run.bossIds)add('boss_'+b,1);mx('maxMult',run.maxMult);mx('runGrazes',run.grazes);mx('runClean',run.clean);mx('runSets',run.sets);if(!net){mx('best_'+mode,run.score);mx('bestAny',run.score)}mx('longest',run.time);
   if(mode==='endless')mx('endlessWave',run.wave);if(diff==='hairline'&&mode==='endless')mx('hairlineWave',run.wave);
   if(run.win){add('win_'+mode,1);if(mode==='adventure'&&['sharp','brutal','hairline'].includes(diff))add('win_adventure_hard',1)}
   store.mast[mode]=(store.mast[mode]||0)+Math.round(soft/90+run.waves*9+run.bosses*30+10);const m1=mastery(mode).level;for(let l=m0+1;l<=m1;l++)pay(25*l);const sea=seasonGain(xp);let evWin=null;

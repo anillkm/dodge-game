@@ -3,7 +3,7 @@ import {call,pack} from './leaderboard.js';
 import {store,today} from './store.js';
 import {SITE} from './config.js';
 const LS=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){}return null};
-const guest=()=>{let g=LS('echoskim.guest');if(!/^[a-f0-9]{32}$/.test(g||'')){const a=new Uint8Array(16);crypto.getRandomValues(a);g=[...a].map(x=>x.toString(16).padStart(2,'0')).join('');LS('echoskim.guest',g)}return g};
+export const guest=()=>{let g=LS('echoskim.guest');if(!/^[a-f0-9]{32}$/.test(g||'')){const a=new Uint8Array(16);crypto.getRandomValues(a);g=[...a].map(x=>x.toString(16).padStart(2,'0')).join('');LS('echoskim.guest',g)}return g};
 const meNow=()=>store.acct?{auth:store.acct}:{guest:guest()};
 // ---- friend challenges ----
 export const duelList=()=>(LS('echoskim.duels')||[]).filter(d=>d&&/^\w{10}$/.test(d.id)&&Date.now()-d.at<60*864e5);

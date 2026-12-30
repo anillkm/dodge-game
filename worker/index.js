@@ -4,6 +4,7 @@ import {dayKey,weekKey,lot,decreeChoices,decreeDefault} from '../public/js/perio
 import {account,tables as T1,userOf,wipe} from './account.js';
 import * as social from './social.js';
 import * as rival from './rival.js';
+import * as friends from './friends.js';
 import {TITLES} from '../public/js/titles.js';
 const N0=o=>Object.assign(Object.create(null),o); // no inherited names, so odd input is simply unknown
 const MODES=N0({adventure:1,endless:1,rush:1,bossrush:1,daily:1,event:1,rival:1}),DIFF=N0({calm:.6,standard:1,sharp:1.5,brutal:2.2,hairline:3.2}),FIXED=N0({daily:'standard',event:'standard',rival:'standard'});
@@ -38,6 +39,7 @@ async function setup(db){
     q('CREATE TABLE IF NOT EXISTS decrees(day TEXT PRIMARY KEY,rule TEXT NOT NULL,pid TEXT NOT NULL,at INTEGER NOT NULL)'),
     q('CREATE TABLE IF NOT EXISTS fates(pid TEXT PRIMARY KEY,at INTEGER NOT NULL)'),
     ...rival.tables.map(t=>q(t)),
+    ...friends.tables.map(t=>q(t)),
     ...T1.map(t=>q(t)),
     q('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)').bind('secret',crypto.randomUUID()+crypto.randomUUID()),
   ]);
@@ -98,6 +100,7 @@ async function api(req,env,url){
       let me=null,above=[];if(sp.get('id')){me=await rankOf(db,b,pr,sp.get('id'));if(me&&me.rank>100)above=(await db.prepare('SELECT p.name,b.score,b.wave,b.title FROM best b JOIN players p ON p.id=b.pid WHERE b.board=? AND b.period=? AND p.banned=0 ORDER BY b.score DESC,b.at ASC LIMIT 3 OFFSET ?').bind(b,pr,me.rank-4).all()).results}
       return out({rows:r.results,me,above});
     }
+    if(path.startsWith('/api/online/'))return friends.online(path,sp,req,{db,env,now,out,no,sha:s=>sha(secret+s),auth:a=>auth(db,a),limit:async(k,n)=>limit(db,k+await who(req,now),n,now)});
     if(path==='/api/rival')return out(await rival.state(db,now,sp.get('id')||''));
     if(path==='/api/monuments')return out(await rival.monuments(db,now,sp.get('id')||''));
     return await social.get(path,sp,{db,now,out,no,sha})||no('Not found',404);
@@ -151,6 +154,7 @@ async function api(req,env,url){
     if(!decreeChoices(day).includes(b.rule))return no('Bad request');if(!await limit(db,'c'+pl.id+dayKey(now),20,now))return no('Too many tries. Come back tomorrow.',429);
     await db.batch([db.prepare('INSERT INTO decrees(day,rule,pid,at) VALUES(?,?,?,?) ON CONFLICT(day) DO UPDATE SET rule=excluded.rule,pid=excluded.pid,at=excluded.at').bind(day,b.rule,pl.id,now),db.prepare('DELETE FROM decrees WHERE day<?').bind(dayKey(now-30*864e5))]);return out({ok:true});
   }
+  if(path==='/api/friends'){const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);if(!await limit(db,'q'+pl.id+dayKey(now),600,now))return no('Too many tries. Come back tomorrow.',429);return friends.post(b,pl,{db,env,now,out,no,sha:s=>sha(secret+s),limit:(k,n)=>limit(db,k+pl.id+dayKey(now),n,now)})}
   if(path==='/api/report'){
     const c=await champion(db,now);if(!c||!c.message||c.message!==b.message)return out({ok:true});
     await db.prepare('INSERT OR IGNORE INTO reports(day,pid,who) VALUES(?,?,?)').bind(dayKey(now),c.pid,await who(req,now)).run();

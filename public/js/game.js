@@ -23,8 +23,8 @@ class Echo{ // the player's own path, replayed late
 }
 export class Game{
   constructor(o){
-    this.o=o;this.mode=o.mode;this.diff=['daily','event','rival'].includes(o.mode)?DIFFS[1]:o.diff||DIFFS[1];this.hooks=o.hooks||{};this.head=!!o.headless;this.set=o.settings||{};
-    this.seed=(o.seed??Math.floor(Math.random()*4294967296))>>>0;this.rng=makeRng(this.seed);this.upRng=makeRng(this.seed^0x5bd1e995);this.pc=0;this.chRng=makeRng(this.seed^0x2545f491);this.rngFx=makeRng(this.seed^0x1b873593);this.perm=new Set(o.mods||[]);this.ev=[];this.inc=null;this.inset=0;this.bt=0;this.beatN=0;this.sinceHit=0;this.lowT=0;this.chain=0;
+    this.o=o;this.net=o.net||null;this.mode=o.mode;this.diff=!this.net&&['daily','event','rival'].includes(o.mode)?DIFFS[1]:o.diff||DIFFS[1];this.hooks=o.hooks||{};this.head=!!o.headless;this.set=o.settings||{};
+    this.seed=(o.seed??Math.floor(Math.random()*4294967296))>>>0;this.rng=makeRng(this.seed);this.upRng=makeRng(this.seed^0x5bd1e995);this.pc=0;this.chRng=makeRng(this.seed^0x2545f491);this.rngFx=makeRng(this.seed^0x1b873593);this.perm=new Set(o.mods||[]);if(this.net)this.netInit();this.ev=[];this.inc=null;this.inset=0;this.bt=0;this.beatN=0;this.sinceHit=0;this.lowT=0;this.chain=0;
     this.order=(o.mode==='adventure'||o.mode==='bossrush')?[0,1,2,3,4]:[0,...this.rng.shuffle([1,2,3,4])];
     this.s=baseStats(this.diff.hp);this.hp=this.s.maxHp;this.up={};this.sets=new Set();
     this.player={x:400,y:560,vx:0,vy:0,fx:0,fy:-1};this.hist=new Float32Array(HN*2);this.hi=0;for(let i=0;i<HN;i++){this.hist[i*2]=400;this.hist[i*2+1]=560}
@@ -112,8 +112,9 @@ export class Game{
   choose(i){
     const u=this.choices[i];if(!u||this.state!=='upgrade')return;this.up[u.id]=(this.up[u.id]||0)+1;u.u(this.s,this);this.run.upgrades++;this.dashes=this.s.charges;if(!u.tag)this.run.curses=(this.run.curses||0)+1;this.sfx(u.tag?'pick':'curse');
     if(u.tag&&this.tagCount(u.tag)>=3&&!this.sets.has(u.tag)){this.sets.add(u.tag);this.run.sets++;if(u.tag==='guard')this.phoenix=true;this.banner(TAGS[u.tag]+' complete',SETS[u.tag],2.6)}
-    if(this.pendingPicks>1){this.pendingPicks--;this.offer();return}this.pendingPicks=0;this.inv=Math.max(this.inv,1);this.nextWave();
+    if(this.pendingPicks>1){this.pendingPicks--;this.offer();return}this.pendingPicks=0;this.inv=Math.max(this.inv,1);this.picked();
   }
+  picked(){this.nextWave()}
   tally(){const b=this.boss;if(b&&b.rival)Object.assign(this.run,{dmg:Math.round(b.dealt*10)/10,lures:b.lures,through:b.through})}
   finish(win){this.tally();this.state='over';if(this.o.odd&&this.mode!=='training')this.run.hour=1;this.run.win=win;this.run.score=Math.floor(this.score);this.run.time=Math.round(this.t*10)/10;this.run.maxMult=Math.round(this.run.maxMult*10)/10;this.run.wave=this.wave;this.run.world=this.world.id;this.hooks.over&&this.hooks.over(this.run,this)}
   // ---- scoring ----
@@ -130,8 +131,8 @@ export class Game{
     if(this.plan.length&&!this.ev.length&&!this.inc&&this.waveT>=this.plan[0].at&&this.waveT<this.waveDur-6){const p=this.plan.shift();this.lastCh=p.ids[0];this.inc={ids:p.ids,t:60/this.bpm*4};this.need0=this.need;const h=CH[p.ids[0]];
       this.hooks.banner&&this.hooks.banner(p.ids.map(i=>CH[i].name).join(' + '),typeof h.hint==='function'?h.hint(this):h.hint,2.4,'ch');this.sfx('chalwarn');this.hooks.cue&&this.hooks.cue('build',this.inc.t)}
     if(this.inc&&(this.inc.t-=dt)<=0){const ids=this.inc.ids;this.inc=null;this.startChallenge(ids)}
-    for(const e of this.ev){e.t-=dt;const h=CH[e.id];h.step&&h.step(this,e,dt);if(e.need&&e.have>=e.need||e.t<=0||e.fail)e.end=true}
-    if(this.ev.some(e=>e.end)){const d=this.ev.filter(e=>e.end);this.ev=this.ev.filter(e=>!e.end);for(const e of d)this.finishChallenge(e)}
+    for(const e of this.ev){e.t-=dt;if(e.over){e.end=e.t<=0;continue}const h=CH[e.id];h.step&&h.step(this,e,dt);if(e.need&&e.have>=e.need||e.t<=0||e.fail){if(this.net&&e.t>0){this.finishChallenge(e);e.over=true}else e.end=true}} // online a twist keeps its place until its time is up, so attacks stay the same for everyone
+    if(this.ev.some(e=>e.end)){const d=this.ev.filter(e=>e.end);this.ev=this.ev.filter(e=>!e.end);for(const e of d)if(!e.over)this.finishChallenge(e)}
     const sh=this.ev.find(e=>e.id==='shrink'),goal=this.perm.has('shrink')?150:sh?150*Math.min(1,(sh.dur-sh.t)/1.6,sh.t/1.2):0;this.inset+=(goal-this.inset)*Math.min(1,dt*8);if(this.inset<.3&&!goal)this.inset=0;
   }
   startChallenge(ids){for(const id of ids){const h=CH[id],e={id,t:h.dur,dur:h.dur,hits:this.run.hits};h.start&&h.start(this,e);this.ev.push(e);if(h.ban==='*')this.main=null;if(h.gen)this.chGen={g:h.gen(this,makeRng(this.seed^(this.wave*7919)^this.pc++)),w:0,sync:!!h.beat,id}}this.hooks.cue&&this.hooks.cue('drop');this.shake(8);this.waveDur=Math.max(this.waveDur,this.waveT+ids.reduce((m,i)=>Math.max(m,CH[i].dur),0)+1.5)}
@@ -140,7 +141,7 @@ export class Game{
     if(!ok){this.pop('MISSED',400,300,this.pal.accent,26);this.sfx('chalfail');return}
     const clean=this.run.hits===e.hits;this.run.challenges++;if(clean)this.run.flawless++;this.run.events++;const v=this.gain((700+45*this.wave)*(clean?2:1)*(1+this.s.dare)*(this.sets.has('risk')?2:1),false);this.pop((clean?'FLAWLESS +':'SURVIVED +')+Math.round(v),400,300,'#ffe14d',28);this.sfx('chalwin');this.addMult(.5);if(this.s.mend)this.heal(1);this.hooks.challenge&&this.hooks.challenge(e.id,clean);
   }
-  endChallenges(){for(const e of this.ev)if(!CH[e.id].goal)this.finishChallenge(e);this.ev=[];this.inc=null;this.chGen=null}
+  endChallenges(){for(const e of this.ev)if(!CH[e.id].goal&&!e.over)this.finishChallenge(e);this.ev=[];this.inc=null;this.chGen=null}
   banned(n){for(const e of this.ev){const b=CH[e.id].ban;if(b==='*'||b&&b.includes(n))return true}for(const i of this.perm){const b=CH[i].ban;if(b&&b!=='*'&&b.includes(n))return true}return false}
   addMult(n){this.mult=Math.min(10,this.mult+n*this.s.gain);this.multIdle=0;this.run.maxMult=Math.max(this.run.maxMult,this.mult)}
   graze(h,d){
@@ -194,8 +195,8 @@ export class Game{
     this.waveT+=dt;this.inv-=dt;this.lowT-=dt;this.slipT-=dt;if(this.bub>0)this.bub-=dt;
     this.move(dt,inp,first);
     // hazards run on their own clock so slow motion never slows the player
-    let ts=s.haz;if(this.slowT>0){this.slowT-=dt;ts*=.45}if(this.has('slowmo'))ts*=.5;if(this.has('overdrive'))ts*=1.27;if(this.has('warp'))ts*=.92+.33*Math.sin(this.t*2.4);if(this.has('still')){const v=Math.hypot(p.vx,p.vy);this.still2=(this.still2??1)+(Math.min(1,v/200)-(this.still2??1))*Math.min(1,dt*14);ts*=.12+.88*this.still2}const hd=dt*ts;this.ts=ts;
-    this.updateChallenges(dt);this.direct(hd);if(this.boss){this.boss.update(hd,this);if(this.boss.dead){this.endWave();return}}
+    let ts=s.haz;if(this.slowT>0){this.slowT-=dt;ts*=.45}if(this.has('slowmo'))ts*=.5;if(this.has('overdrive'))ts*=1.27;if(this.has('warp'))ts*=.92+.33*Math.sin(this.t*2.4);if(this.has('still')){const v=Math.hypot(p.vx,p.vy);this.still2=(this.still2??1)+(Math.min(1,v/200)-(this.still2??1))*Math.min(1,dt*14);ts*=.12+.88*this.still2}const hd=dt*ts,sd=this.net?dt*this.pace():hd;this.ts=ts;
+    this.updateChallenges(dt);this.direct(sd);if(this.boss){this.boss.update(sd,this);if(this.boss.dead){this.endWave();return}}
     for(const h of this.hazards)h.update(hd,this);
     if(this.q.length||this.held.length){const l=this.q;this.q=[];this.admit(l,hd)}
     this.updateEcho(dt);
@@ -281,13 +282,13 @@ export class Game{
   paint(c){
     this.drawGhost(c);const p=this.player,pal=this.pal,cos=this.cos,R={...this.react,under:true,enter:style.calm?0:Math.max(0,1-this.t/1.5)},skin=x=>skinCopy(x,cos.skin,cos.color,this.t,R);
     if(this.inset>1){const i=this.inset;c.fillStyle=rgba(pal.hz,.16);c.beginPath();c.rect(-10,-10,S+20,S+20);c.rect(i,S-i,S-2*i,2*i-S);c.fill('evenodd');c.strokeStyle=pal.accent;c.lineWidth=4;c.strokeRect(i,i,S-2*i,S-2*i)}
-    for(const e of this.ev)CH[e.id].draw&&CH[e.id].draw(c,this,e);if(this.perm.has('wind'))CH.wind.draw(c,this,{dir:Math.floor(this.t/6)*2.4});
+    for(const e of this.ev)!e.over&&CH[e.id].draw&&CH[e.id].draw(c,this,e);if(this.perm.has('wind'))CH.wind.draw(c,this,{dir:Math.floor(this.t/6)*2.4});
     if(this.well){const w=this.well;for(let i=0;i<4;i++){c.strokeStyle=rgba(pal.accent,.16);c.lineWidth=2;const q=1-((this.t*.35+i/4)%1);c.beginPath();c.arc(w.x,w.y,20+210*q,0,TAU);c.stroke()}glow(c,w.x,w.y,70,pal.accent,.5)}
     // Everything the player wears goes under every hazard and warning, in colours that cannot pass for danger.
-    const alive=this.state!=='dying'&&this.state!=='over',ang=Math.atan2(p.fy,p.fx),body=()=>{
+    const alive=this.state!=='dying'&&this.state!=='over'&&!this.out,ang=Math.atan2(p.fy,p.fx),body=()=>{
       if(this.inv>0&&this.t%.16<.08&&this.dashT<=0)c.globalAlpha=.35;drawSkin(c,cos.skin,p.x,p.y,cos.color,this.t,ang,(this.dashT>0?.8:1)*(this.has('big')?1.5:1)*(1+.07*R.beat+.12*R.graze),R);c.globalAlpha=1};
     guarded(c,pal.hz,()=>{
-      if(this.state!=='over'&&!this.o.headless)skinMantle(c,cos.skin,p.x,p.y,cos.color,this.t,ang,R);
+      if(this.state!=='over'&&!this.out&&!this.o.headless)skinMantle(c,cos.skin,p.x,p.y,cos.color,this.t,ang,R);
       if(alive){const n=Math.min(this.hi,46);drawTrail(c,cos.trail,q=>q*46>n?null:this.past(q*46/120),cos.color,this.t,skin,R);if(cos.aura)aura(c,p.x,p.y,cos.aura,cos.color,this.t,R);body()}
       else if(this.dieT<1.1){c.save();c.translate(p.x,p.y);drawBurst(c,cos.burst,Math.min(1,this.dieT/1.1),cos.color);c.restore();c.globalAlpha=1}
     });

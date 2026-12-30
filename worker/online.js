@@ -1,0 +1,153 @@
+// Online rooms and presence, as Durable Objects in a Worker of their own (echoskim-online). Only the site's Worker can reach it.
+// Each room is one object. It hands out the seed, the start time and the order of the finish. It never moves anybody: every player does that alone.
+import {lot,weekNo,dayKey,decreeDefault,DECREE_IDS} from '../public/js/period.js';
+import {WEEKLY,MODES,DIFFS} from '../public/js/content.js';
+import {plausible} from './index.js';
+const J=JSON.stringify,own=(o,k)=>Object.hasOwn(o,k),MODE=new Set(MODES.map(m=>m.id)),DIFF=new Set(DIFFS.map(d=>d.id)),DRILL=new Set(['lasers','bullets','shockwaves','walls','spinners','missiles','zones','pendulums','nets','boomerangs','shears','fuses','tides','echo']);
+export const CAP={duel:2,group:8},MIN={duel:2,group:3},WAIT=4500,GRACE=1e4,AWAY=1e4,SILENT=15e3;
+const WINS={adventure:300,rush:58,bossrush:40,rival:15,training:58}; // modes with an end, and the seconds it takes at the very least
+// Finishers first, the earlier the better, then the higher score. Then whoever lived longest. The same moment is the same place.
+export function ranks(l){
+  const k=o=>o.win?[2,-o.tick,o.score]:[o.last?1:0,o.tick,0],cmp=(a,b)=>{const x=k(a),y=k(b);for(let i=0;i<3;i++)if(x[i]!==y[i])return y[i]-x[i];return 0},s=l.slice().sort((a,b)=>cmp(a,b)||a.slot-b.slot);
+  s.forEach((o,i)=>o.rank=i&&!cmp(s[i-1],o)?s[i-1].rank:i+1);return s}
+export const look=l=>{l=l&&typeof l==='object'?l:{};return{skin:/^[a-z0-9_-]{1,24}$/i.test(l.skin)?l.skin:'spark',color:/^#[0-9a-f]{6}$/i.test(l.color)?l.color:'#ffe14d'}};
+const sane=(r,m,d,secs)=>!plausible(r,['daily','event','training'].includes(m)?'endless':m==='rival'?'bossrush':m,d,secs);
+// The rules of a room without any network in them. io: now, send(id,data), cut(id,code), save(state), wake(ms|null).
+export class RoomCore{
+  constructor(io,s){this.io=io;this.s=s||null;this.mem={};this.lf=0;this.pend=0;this.boot=io.now()}
+  list(){return Object.values(this.s.pl).sort((a,b)=>a.slot-b.slot)}
+  all(m,not){const d=typeof m==='object'&&!(m instanceof Uint8Array)?J(m):m;for(const p of this.list())if(p.on&&p.id!==not)this.io.send(p.id,d)}
+  get tick(){return(this.io.now()-this.s.m.at)*.12}
+  state(){const s=this.s;for(const p of this.list())if(p.on)this.io.send(p.id,J({t:'room',code:s.code,kind:s.kind,cap:CAP[s.kind],min:MIN[s.kind],mode:s.mode,diff:s.diff,drill:s.drill,phase:s.phase,you:p.slot,pl:this.list().map(q=>({slot:q.slot,name:q.name,guest:!!q.guest,look:q.look,ready:!!q.ready,on:!!q.on,ms:q.ms||0,host:q.id===s.host}))}))}
+  keep(){this.io.save(this.s);this.plan()}
+  // Why somebody cannot come in, or null.
+  deny(id){const s=this.s;if(!s)return'gone';if(s.no.includes(id))return'removed';if(own(s.pl,id))return null;return s.phase==='play'?'playing':this.list().length>=CAP[s.kind]?'full':null}
+  join(p,make){
+    if(!this.s){if(!make)return'gone';this.s={code:make.code,kind:own(CAP,make.kind)?make.kind:'duel',mode:MODE.has(make.mode)?make.mode:'endless',diff:DIFF.has(make.diff)?make.diff:'standard',drill:'bullets',host:p.id,phase:'lobby',pl:{},no:[],m:null}}
+    const why=this.deny(p.id);if(why)return why;const s=this.s,old=own(s.pl,p.id)?s.pl[p.id]:null;
+    if(old)Object.assign(old,{on:1,gone:0,name:p.name,look:p.look});else{let i=0;while(this.list().some(q=>q.slot===i))i++;s.pl[p.id]={id:p.id,slot:i,name:p.name,guest:p.guest?1:0,look:p.look,ready:0,on:1,gone:0,ms:0}}
+    this.mem[p.id]={...this.mem[p.id],seen:this.io.now()};this.state();
+    if(s.phase==='play'&&s.m.ids.includes(p.id)){this.io.send(p.id,J(this.start(p.id,1)));for(const l of s.m.led||[])this.io.send(p.id,J(l));if(s.m.go)this.io.send(p.id,J(s.m.go));for(const[id,o]of Object.entries(s.m.out))this.io.send(p.id,J({t:'dead',slot:s.m.sl[id],tick:o.tick,win:o.win}));this.settle()}
+    this.keep();return null}
+  start(id,back){const m=this.s.m;return{t:'go',back:!!back,no:m.no,now:this.io.now(),at:m.at,seed:m.seed,mode:m.mode,diff:m.diff,drill:m.drill,mods:m.mods,kind:m.kind,n:m.ids.length,slots:m.ids.map(i=>m.sl[i]),out:!!m.out[id],lot:m.lots[id]||null}}
+  begin(o){
+    const s=this.s,on=this.list().filter(p=>p.on);if(on.length<MIN[s.kind])return s.kind==='group'?'A group game needs at least 3 players.':'Waiting for a second player.';if(on.some(p=>!p.ready&&p.id!==s.host))return'Not everyone is ready yet.';
+    const now=this.io.now(),r=n=>crypto.getRandomValues(new Uint32Array(n)),ids=on.map(p=>p.id),d=dayKey(now),rule=DECREE_IDS.includes(o.rule)?o.rule:decreeDefault(d),lots={};
+    for(const i of ids){const q=r(2),l=lot(q[0],q[1],s.mode);if(l)lots[i]=l} // the same 1 in 1,000 as anywhere else, drawn for each player
+    s.m={no:(s.m?s.m.no:0)+1,at:now+WAIT,seed:r(1)[0],mode:s.mode,diff:s.diff,drill:s.drill,mods:s.mode==='daily'&&rule?[rule]:s.mode==='event'?WEEKLY[weekNo(now)%WEEKLY.length].mods:[],kind:Number.isInteger(o.boss)&&o.boss>=0&&o.boss<4?o.boss:weekNo(now)%4,ids,sl:Object.fromEntries(on.map(p=>[p.id,p.slot])),nm:Object.fromEntries(on.map(p=>[p.id,p.name])),gu:on.filter(p=>p.guest).map(p=>p.id),lots,out:{},pick:{},led:[],go:null};
+    s.phase='play';this.pend=0;this.lf=now;for(const p of this.list()){p.ready=0;if(p.hid)p.hid=now;this.mem[p.id]={seen:now,dmg:0,bad:0}}for(const p of on)this.io.send(p.id,J(this.start(p.id)));this.keep();return null}
+  // ---- a run ends ----
+  drop(id,o){
+    const m=this.s.m;if(!m||m.out[id]||!m.ids.includes(id))return;const q=this.mem[id]||{},now=Math.max(0,this.tick),low=q.tick||0,secs=now/120+WAIT/1000,run=o.run&&typeof o.run==='object'?o.run:null,ok=run&&sane(run,m.mode,m.diff,secs);
+    let tick=Number.isFinite(o.tick)?Math.floor(o.tick):Math.floor(low);tick=Math.max(low,Math.min(tick,Math.ceil(now)+12));
+    const win=!!o.win&&ok&&own(WINS,m.mode)&&run.time>=WINS[m.mode]&&tick/120>=WINS[m.mode];
+    m.out[id]={tick,win,last:!!o.last&&!o.win,score:ok?Math.floor(run.score):0,time:ok?Math.min(run.time,Math.round(tick/12)/10):Math.round(tick/12)/10,wave:ok?Math.floor(run.wave):0,left:!!o.left};
+    this.all({t:'dead',slot:m.sl[id],tick,win});this.settle();if(this.s&&this.s.phase==='play')this.keep()}
+  settle(){
+    const s=this.s,m=s.m;if(s.phase!=='play')return;const live=m.ids.filter(i=>!m.out[i]),outs=Object.values(m.out);
+    if(!live.length)return this.end();
+    // One left: that player has won once their own clock has passed the moment of the last death.
+    if(live.length===1&&!outs.some(o=>o.win)){const T=Math.max(...outs.map(o=>o.tick));this.io.send(live[0],J({t:'check',tick:T}));m.chk=T}
+    else this.picks()}
+  end(){
+    const s=this.s,m=s.m,rows=ranks(Object.entries(m.out).map(([id,o])=>({slot:m.sl[id],name:m.nm[id],guest:m.gu.includes(id),...o})));
+    s.phase='lobby';m.led=[];this.all({t:'over',no:m.no,rows});for(const p of this.list())if(!p.on)delete s.pl[p.id];this.crown();this.state();this.keep()}
+  crown(){const s=this.s;if(!own(s.pl,s.host)){const n=this.list().find(p=>p.on)||this.list()[0];if(n)s.host=n.id}}
+  leave(id){
+    const s=this.s;if(!s||!own(s.pl,id))return;const play=s.phase==='play'&&s.m.ids.includes(id);s.pl[id].on=0;if(play)this.drop(id,{left:1});if(!own(s.pl,id))return;delete s.pl[id];this.crown();
+    if(!this.list().length){this.s=null;this.io.save(null);this.io.wake(null);return}this.state();this.keep()}
+  gone(id){const s=this.s;if(!s||!own(s.pl,id)||!s.pl[id].on)return;s.pl[id].on=0;s.pl[id].gone=this.io.now();if(s.phase==='lobby')this.state();this.keep()}
+  // The next moment something has to happen without anybody sending a message.
+  plan(){
+    const s=this.s;if(!s)return;let t=Infinity;const now=this.io.now();for(const p of this.list()){if(!p.on)t=Math.min(t,p.gone+GRACE);if(p.hid&&s.phase==='play'&&!s.m.out[p.id])t=Math.min(t,p.hid+AWAY)}
+    if(s.phase==='play')t=Math.min(t,Math.max(now,s.m.at)+SILENT*2);if(t===Infinity)return;if(this.due&&this.due<=t&&this.due>now)return;this.due=t;this.io.wake(Math.max(now+50,t))}
+  alarm(){
+    this.due=0;const s=this.s;if(!s)return;const now=this.io.now();
+    for(const p of this.list()){if(!p.on&&now>=p.gone+GRACE-50){this.leave(p.id);if(!this.s)return;continue}
+      if(this.s.phase==='play'&&this.s.m.ids.includes(p.id)&&!this.s.m.out[p.id]){const q=this.mem[p.id]||{};if(p.hid&&now>=p.hid+AWAY-50||now>Math.max(q.seen||0,s.m.at,this.boot)+SILENT)this.lost(p.id)}}
+    if(this.s)this.plan()}
+  lost(id){this.io.send(id,J({t:'lost'}));this.drop(id,{left:1})}
+  // ---- what players send ----
+  bytes(id,b){
+    const v=new DataView(b.buffer||b,b.byteOffset||0,b.byteLength),now=this.io.now(),q=this.mem[id]||(this.mem[id]={dmg:0,bad:0});q.seen=now;
+    if(v.byteLength===9&&v.getUint8(0)===3){const o=new Uint8Array(17);o.set(new Uint8Array(v.buffer,v.byteOffset,9));new DataView(o.buffer).setFloat64(9,now);this.io.send(id,o);return}
+    const s=this.s,m=s&&s.m;if(v.byteLength!==16||v.getUint8(0)!==1||!m||s.phase!=='play'||m.out[id]||!m.ids.includes(id))return;
+    const tick=v.getUint8(1)<<16|v.getUint16(2),x=v.getUint16(4)/80,y=v.getUint16(6)/80,wave=v.getUint8(13),dmg=v.getUint16(14)/10,T=this.tick;
+    if(tick>T+60||tick<(q.tick||0)||x>800||y>800){if(++q.bad>40)this.lost(id);return}
+    if(q.x!==undefined&&Math.hypot(x-q.x,y-q.y)>(tick-q.tick)/120*2000+70&&++q.bad>12)return this.lost(id); // faster than any dash
+    if(q.tick===undefined&&tick>240)q.dmg=dmg; // the room slept or moved: what was dealt before is already counted
+    const span=q.tick===undefined?tick:tick-q.tick;q.tick=tick;q.x=x;q.y=y;
+    const o=new Uint8Array(15);o[0]=2;o[1]=m.sl[id];o.set(new Uint8Array(v.buffer,v.byteOffset+1,12),2);this.all(o,id);
+    if(dmg>q.dmg){const d=Math.min(dmg-q.dmg,span/120*30+12);q.dmg=dmg;if(q.w!==wave)q.w=wave;if(this.pw!==wave){this.pw=wave;this.pend=0;m.led=[]}this.pend+=d/m.ids.length}
+    if(this.pend>.05&&now-this.lf>=400){this.lf=now;const e={t:'hp',w:this.pw,tick:Math.ceil(T)+60,d:Math.round(this.pend*100)/100};this.pend=0;m.led.push(e);if(m.led.length>400)m.led=m.led.slice(-400);this.all(e)}
+    if(m.chk&&Object.keys(m.out).length===m.ids.length-1&&!q.asked){q.asked=1;this.io.send(id,J({t:'check',tick:m.chk}))}}
+  picks(){const m=this.s.m,live=m.ids.filter(i=>!m.out[i]);if(!live.length)return;const o=Math.max(0,...live.map(i=>m.pick[i]||0));if(o&&(!m.go||m.go.no<o)&&live.every(i=>m.pick[i]===o)){m.go={t:'pick',no:o,tick:Math.ceil(this.tick)+60};this.all(m.go)}}
+  text(id,raw){
+    let b;try{b=JSON.parse(raw)}catch(e){return}const s=this.s;if(!b||typeof b!=='object'||!s||!own(s.pl,id))return;const p=s.pl[id],host=s.host===id,lobby=s.phase==='lobby',m=s.m;if(this.mem[id])this.mem[id].seen=this.io.now();else this.mem[id]={seen:this.io.now(),dmg:0,bad:0};
+    const say=e=>this.io.send(id,J({t:'no',e})),show=()=>{this.state();this.keep()};
+    switch(b.t){
+      case'ready':if(lobby){p.ready=b.v?1:0;show()}break;
+      case'look':p.look=look(b.look);show();break;
+      case'ms':{const v=Math.max(0,Math.min(9999,b.v|0));if(Math.abs(v-(p.ms||0))>15&&lobby){p.ms=v;show()}break}
+      case'set':if(host&&lobby){if(MODE.has(b.mode))s.mode=b.mode;if(DIFF.has(b.diff))s.diff=b.diff;if(DRILL.has(b.drill))s.drill=b.drill;if(own(CAP,b.kind)&&this.list().length<=CAP[b.kind])s.kind=b.kind;for(const q of this.list())q.ready=0;show()}break;
+      case'start':if(host&&lobby){const e=this.begin(b);if(e)say(e)}break;
+      case'kick':if(host&&lobby){const q=this.list().find(x=>x.slot===b.slot);if(q&&q.id!==id){s.no=[...s.no,q.id].slice(-50);this.io.send(q.id,J({t:'bye',why:'removed'}));this.io.cut(q.id,4003);this.leave(q.id)}}break;
+      case'leave':this.leave(id);this.io.cut(id,4000);break;
+      case'hide':p.hid=b.v?this.io.now():0;if(!lobby)this.keep();break;
+      case'picked':if(!lobby&&m.ids.includes(id)&&!m.out[id]&&Number.isInteger(b.no)&&b.no>0&&b.no<200){m.pick[id]=b.no;this.picks()}break;
+      case'out':if(!lobby&&b.no===m.no)this.drop(id,b);break;
+      case'at':if(!lobby&&b.no===m.no&&m.chk!==undefined&&b.tick>=m.chk&&Object.keys(m.out).length===m.ids.length-1&&!Object.values(m.out).some(o=>o.win)&&Math.max(...Object.values(m.out).map(o=>o.tick))<=b.tick)this.drop(id,{tick:b.tick,run:b.run,last:1});break;
+    }}
+}
+// ---------- who is online, and invitations. One object that sleeps between messages. ----------
+export class HubCore{
+  // io: now, conns() -> [{id,get(),set(a),send(data)}]
+  constructor(io){this.io=io}
+  of(ref){return this.io.conns().filter(c=>c.get().ref===ref)}
+  tell(ref,m){for(const c of this.of(ref))c.send(J(m))}
+  join(c){const a=c.get(),on=new Set(this.io.conns().map(x=>x.get().ref));if(this.of(a.ref).length===1)for(const f of a.fr)if(on.has(f))this.tell(f,{t:'on',ref:a.ref,v:1});c.send(J({t:'who',on:a.fr.filter(f=>on.has(f))}))}
+  left(c){const a=c.get();if(this.of(a.ref).some(x=>x!==c&&x.ws!==c.ws))return;for(const f of a.fr)this.tell(f,{t:'on',ref:a.ref,v:0})}
+  // The site's Worker changed somebody's friends.
+  set(ref,fr){const on=new Set(this.io.conns().map(x=>x.get().ref));for(const c of this.of(ref)){const a=c.get(),lost=a.fr.filter(f=>!fr.includes(f));c.set({...a,fr});for(const f of fr)if(!a.fr.includes(f)&&on.has(f))this.tell(f,{t:'on',ref,v:1});for(const f of lost)this.tell(f,{t:'on',ref,v:0});c.send(J({t:'who',on:fr.filter(f=>on.has(f))}));c.send(J({t:'friends'}))}}
+  text(c,raw){
+    let b;try{b=JSON.parse(raw)}catch(e){return}if(!b||typeof b!=='object')return;const a=c.get(),now=this.io.now();if(typeof b.to!=='string'||!a.fr.includes(b.to))return;const to=this.of(b.to);
+    if(b.t==='ask'){
+      if(!/^[A-Z0-9]{6}$/.test(b.code||'')||!own(CAP,b.kind)||!MODE.has(b.mode)||!DIFF.has(b.diff))return;
+      const l=(a.sent||[]).filter(t=>now-t<36e5);if(l.length>=30||l.filter(t=>now-t<2e4).length>=5)return c.send(J({t:'no',to:b.to,e:'Too many requests. Wait a moment.'}));
+      if(!to.length)return c.send(J({t:'no',to:b.to,e:'Your friend just went offline.'}));c.set({...a,sent:[...l,now]});
+      for(const x of to)x.send(J({t:'ask',ref:a.ref,name:a.name,code:b.code,kind:b.kind,mode:b.mode,diff:b.diff}));c.send(J({t:'sent',to:b.to}))}
+    else if(b.t==='ans')for(const x of to)x.send(J({t:'ans',ref:a.ref,name:a.name,v:!!b.v}))}
+}
+// ---------- the Durable Objects around them ----------
+const player=req=>JSON.parse(decodeURIComponent(req.headers.get('x-p')||'{}')),up=(client,why)=>new Response(null,{status:101,webSocket:client,headers:{'sec-websocket-protocol':'echoskim'}});
+const pair=()=>{const p=new WebSocketPair();return[p[0],p[1]]};
+export class Room{
+  constructor(ctx){this.ctx=ctx;this.busy=new Map();
+    ctx.blockConcurrencyWhile(async()=>{const s=await ctx.storage.get('s');this.map=new Map();for(const w of ctx.getWebSockets()){const a=w.deserializeAttachment();if(a&&w.readyState===1)this.map.set(a.id,w)}
+      this.core=new RoomCore({now:()=>Date.now(),send:(id,d)=>{const w=this.map.get(id);if(w)try{w.send(d)}catch(e){}},cut:(id,c)=>{const w=this.map.get(id);if(w){this.map.delete(id);try{w.close(c,'')}catch(e){}}},save:s=>{s?ctx.storage.put('s',s):ctx.storage.deleteAll()},wake:t=>{t===null?ctx.storage.deleteAlarm():ctx.storage.setAlarm(t)}},s);
+      ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping','pong'))})}
+  async fetch(req){
+    const u=new URL(req.url),p=player(req);if(u.pathname==='/look')return Response.json({why:this.core.deny(p.id||'')});
+    const make=u.searchParams.get('make');if(make&&this.core.s)return new Response('taken',{status:409});
+    const[c,s]=pair(),why=make?null:this.core.deny(p.id);this.ctx.acceptWebSocket(s,[p.id]);
+    if(why){s.send(J({t:'bye',why}));s.close(4004,why);return up(c)}
+    const old=this.map.get(p.id);s.serializeAttachment({id:p.id});this.map.set(p.id,s);if(old)try{old.close(4001,'')}catch(e){}
+    this.core.join(p,make?{code:make,kind:u.searchParams.get('kind'),mode:u.searchParams.get('mode'),diff:u.searchParams.get('diff')}:null);return up(c)}
+  webSocketMessage(w,m){
+    const a=w.deserializeAttachment();if(!a||this.map.get(a.id)!==w)return;const n=Date.now(),b=this.busy.get(a.id)||{t:n,n:0};if(n-b.t>1e3){b.t=n;b.n=0}this.busy.set(a.id,b);if(++b.n>60)return;
+    if(typeof m==='string'){if(m.length<2e4)this.core.text(a.id,m)}else if(m.byteLength<64)this.core.bytes(a.id,new Uint8Array(m))}
+  webSocketClose(w,code){const a=w.deserializeAttachment();try{w.close(1000,'')}catch(e){}if(!a||this.map.get(a.id)!==w)return;this.map.delete(a.id);this.core.gone(a.id)}
+  webSocketError(w){this.webSocketClose(w)}
+  alarm(){this.core.alarm()}
+}
+export class Hub{
+  constructor(ctx){this.ctx=ctx;const wrap=w=>({ws:w,get:()=>w.deserializeAttachment()||{ref:'',fr:[]},set:a=>w.serializeAttachment(a),send:d=>{try{w.send(d)}catch(e){}}});this.wrap=wrap;
+    this.core=new HubCore({now:()=>Date.now(),conns:()=>ctx.getWebSockets().filter(w=>w.readyState===1).map(wrap)});ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping','pong'))}
+  async fetch(req){
+    const u=new URL(req.url);if(u.pathname==='/ok')return Response.json({ok:true});if(u.pathname==='/set'){for(const x of await req.json())this.core.set(x.ref,x.fr);return Response.json({ok:true})}if(u.pathname==='/tell'){const x=await req.json();this.core.tell(x.ref,x.m);return Response.json({ok:true})}
+    const p=player(req),[c,s]=pair();this.ctx.acceptWebSocket(s);s.serializeAttachment({ref:p.ref,name:p.name,fr:p.fr,sent:[]});this.core.join(this.wrap(s));return up(c)}
+  webSocketMessage(w,m){if(typeof m==='string'&&m.length<2e3)this.core.text(this.wrap(w),m)}
+  webSocketClose(w){this.core.left(this.wrap(w));try{w.close(1000,'')}catch(e){}}
+  webSocketError(w){this.core.left(this.wrap(w))}
+}
+export default{fetch:()=>new Response('Not found',{status:404})};

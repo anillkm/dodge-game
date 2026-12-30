@@ -1,13 +1,16 @@
 // Attack patterns as generators: `yield n` waits n seconds of game time.
 // g = game, r = seeded rng, k = intensity (0 = first wave, about 6 = brutal).
 import {S,Laser,Bullet,Marker,Shockwave,Wall,Spinner,Homing,Blast,Collapse,Tiles,Comet,Orbiter} from './hazards.js';
+import {makeRng} from './rng.js';
 import {Pendulum,Lattice,Boomerang,Shears,Fuse,Tide} from './hazards2.js';
 const TAU=Math.PI*2,cl=(v,a,b)=>v<a?a:v>b?b:v,mn=Math.min;
 export const aim=(g,x,y,lead=0)=>Math.atan2(g.player.y+g.player.vy*lead-y,g.player.x+g.player.vx*lead-x);
 export const shoot=(g,x,y,a,v,o={})=>g.add(new Bullet({x,y,vx:Math.cos(a)*v*g.spd,vy:Math.sin(a)*v*g.spd,...o}));
 export const ring=(g,x,y,n,v,off=0,o={})=>{for(let i=0;i<n;i++)shoot(g,x,y,off+i/n*TAU,v,o);g.sfx('shoot')};
-const far=(g,r,min=250,lo=90,hi=S-90)=>{let x,y,i=0;do{x=r.range(lo,hi);y=r.range(lo,hi)}while(Math.hypot(x-g.player.x,y-g.player.y)<min&&++i<30);return[x,y]};
-const edge=(g,r)=>{let p,i=0;do{const s=r.int(0,3),q=r.range(80,S-80);p=[[8,q],[S-8,q],[q,8],[q,S-8]][s]}while(Math.hypot(p[0]-g.player.x,p[1]-g.player.y)<260&&++i<20);return p};
+// Online the tries that depend on where a player stands use their own dice, so the next attack stays the same for everyone.
+const own=(g,r)=>g.net?makeRng(r()*4294967296>>>0):r;
+const far=(g,r,min=250,lo=90,hi=S-90)=>{r=own(g,r);let x,y,i=0;do{x=r.range(lo,hi);y=r.range(lo,hi)}while(Math.hypot(x-g.player.x,y-g.player.y)<min&&++i<30);return[x,y]};
+const edge=(g,r)=>{r=own(g,r);let p,i=0;do{const s=r.int(0,3),q=r.range(80,S-80);p=[[8,q],[S-8,q],[q,8],[q,S-8]][s]}while(Math.hypot(p[0]-g.player.x,p[1]-g.player.y)<260&&++i<20);return p};
 
 export const P={
   *lanes(g,r,k){ // parallel beams, then the lanes between them

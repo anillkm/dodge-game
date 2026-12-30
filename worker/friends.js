@@ -1,0 +1,61 @@
+// Friends, blocks and the door to the online rooms. Rooms and presence themselves live in worker/online.js.
+import {nameKey} from '../public/js/names.js';
+import {look,CAP} from './online.js';
+export const tables=[
+  // One row says "pid asked fid". Two rows, both ok, are a friendship.
+  'CREATE TABLE IF NOT EXISTS friends(pid TEXT NOT NULL,fid TEXT NOT NULL,ok INTEGER NOT NULL DEFAULT 0,at INTEGER NOT NULL,PRIMARY KEY(pid,fid)) WITHOUT ROWID','CREATE INDEX IF NOT EXISTS friends_fid ON friends(fid)',
+  'CREATE TABLE IF NOT EXISTS blocks(pid TEXT NOT NULL,fid TEXT NOT NULL,at INTEGER NOT NULL,PRIMARY KEY(pid,fid)) WITHOUT ROWID','CREATE INDEX IF NOT EXISTS blocks_fid ON blocks(fid)'];
+const MAX=100,A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',code=()=>[...crypto.getRandomValues(new Uint8Array(6))].map(x=>A[x%32]).join('');
+// Other players only ever see this short mark, never an account number.
+const mark=async(sha,pid)=>(await sha('friend'+pid)).slice(0,12);
+const marked=(sha,l)=>Promise.all(l.map(async x=>({id:x.id,name:x.name,ref:await mark(sha,x.id)})));
+const mates=async(db,pid)=>(await db.prepare('SELECT p.id,p.name FROM friends f JOIN players p ON p.id=f.fid WHERE f.pid=? AND f.ok=1 AND p.banned=0 ORDER BY p.name LIMIT 100').bind(pid).all()).results;
+async function lists(db,sha,pid){
+  const q=async(s)=>marked(sha,(await db.prepare(s).bind(pid).all()).results),bare=l=>l.map(({ref,name})=>({ref,name}));
+  return{friends:bare(await marked(sha,await mates(db,pid))),asks:bare(await q('SELECT p.id,p.name FROM friends f JOIN players p ON p.id=f.pid WHERE f.fid=? AND f.ok=0 AND p.banned=0 ORDER BY f.at DESC LIMIT 50')),sent:bare(await q('SELECT p.id,p.name FROM friends f JOIN players p ON p.id=f.fid WHERE f.pid=? AND f.ok=0 ORDER BY f.at DESC LIMIT 50')),blocked:bare(await q('SELECT p.id,p.name FROM blocks b JOIN players p ON p.id=b.fid WHERE b.pid=? ORDER BY b.at DESC LIMIT 100'))}}
+const hub=env=>env.HUB&&env.HUB.get(env.HUB.idFromName('hub'));
+const push=async(env,path,o)=>{try{const h=hub(env);if(h)await h.fetch('https://hub'+path,{method:'POST',body:JSON.stringify(o)})}catch(e){}}; // presence is a bonus: friends work without it
+export async function post(b,me,{db,env,now,out,no,sha,limit}){
+  const ref=await mark(sha,me.id),L=async()=>out({me:ref,...await lists(db,sha,me.id)}),news=async(...ids)=>push(env,'/set',await Promise.all(ids.map(async i=>({ref:await mark(sha,i),fr:(await marked(sha,await mates(db,i))).map(x=>x.ref)}))));
+  const byRef=async()=>{if(!/^[a-f0-9]{12}$/.test(b.ref||''))return null;const l=(await db.prepare('SELECT p.id,p.name FROM players p WHERE p.id IN (SELECT fid FROM friends WHERE pid=?1 UNION SELECT pid FROM friends WHERE fid=?1 UNION SELECT fid FROM blocks WHERE pid=?1)').bind(me.id).all()).results;return(await marked(sha,l)).find(x=>x.ref===b.ref)||null};
+  if(b.do==='list')return L();
+  const link=id=>[db.prepare('INSERT INTO friends(pid,fid,ok,at) VALUES(?,?,1,?) ON CONFLICT(pid,fid) DO UPDATE SET ok=1,at=excluded.at').bind(me.id,id,now),db.prepare('INSERT INTO friends(pid,fid,ok,at) VALUES(?,?,1,?) ON CONFLICT(pid,fid) DO UPDATE SET ok=1,at=excluded.at').bind(id,me.id,now)];
+  const cut=id=>db.prepare('DELETE FROM friends WHERE (pid=?1 AND fid=?2) OR (pid=?2 AND fid=?1)').bind(me.id,id);
+  const count=async id=>(await db.prepare('SELECT COUNT(*) AS n FROM friends WHERE pid=? AND ok=1').bind(id).first()).n;
+  if(b.do==='add'){
+    if(typeof b.name!=='string'||b.name.length>40)return no('Bad request');if(!await limit('fa',40))return no('Too many friend requests today. Try again tomorrow.',429);
+    const p=await db.prepare('SELECT id,name FROM players WHERE key=? AND banned=0').bind(nameKey(b.name)).first();if(!p)return no('Nobody has that nickname.',404);if(p.id===me.id)return no('That is you.');
+    await db.prepare('DELETE FROM blocks WHERE pid=? AND fid=?').bind(me.id,p.id).run();
+    const mine=await db.prepare('SELECT ok FROM friends WHERE pid=? AND fid=?').bind(me.id,p.id).first(),his=await db.prepare('SELECT ok FROM friends WHERE pid=? AND fid=?').bind(p.id,me.id).first();
+    if(mine&&mine.ok)return no('You are already friends.',409);if(await count(me.id)>=MAX)return no('Your friends list is full.',409);
+    if(his){if(await count(p.id)>=MAX)return no('Their friends list is full.',409);await db.batch(link(p.id));await news(me.id,p.id);return L()}
+    // Somebody who blocked you is never told, and neither are you.
+    if(!await db.prepare('SELECT 1 AS x FROM blocks WHERE pid=? AND fid=?').bind(p.id,me.id).first()){
+      if((await db.prepare('SELECT COUNT(*) AS n FROM friends WHERE pid=? AND ok=0').bind(me.id).first()).n>=30)return no('Too many requests are still waiting for an answer.',409);
+      const r=await db.prepare('INSERT OR IGNORE INTO friends(pid,fid,ok,at) VALUES(?,?,0,?)').bind(me.id,p.id,now).run();if(r.meta.changes)await push(env,'/tell',{ref:await mark(sha,p.id),m:{t:'friends',ask:me.name}})}
+    return L()}
+  if(!['yes','no','remove','block','unblock'].includes(b.do))return no('Bad request');
+  const p=await byRef();if(!p)return L();
+  if(b.do==='yes'){if(!await db.prepare('SELECT 1 AS x FROM friends WHERE pid=? AND fid=?').bind(p.id,me.id).first())return L();if(await count(me.id)>=MAX)return no('Your friends list is full.',409);if(await count(p.id)>=MAX)return no('Their friends list is full.',409);await db.batch(link(p.id));await news(me.id,p.id)}
+  else if(b.do==='unblock')await db.prepare('DELETE FROM blocks WHERE pid=? AND fid=?').bind(me.id,p.id).run();
+  else{await db.batch([cut(p.id),...(b.do==='block'?[db.prepare('INSERT OR IGNORE INTO blocks(pid,fid,at) VALUES(?,?,?)').bind(me.id,p.id,now)]:[])]);await news(me.id,p.id)}
+  return L()}
+// GET /api/online/...: state (is it open?), new, join and hub. The last three become live connections.
+// Who is asking travels in the connection's protocol header, never in the address.
+const un=s=>{try{return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))))}catch(e){return null}};
+export async function online(path,sp,req,{db,env,out,no,sha,auth,limit}){
+  const off=!env.ROOMS||!env.HUB||!!await db.prepare("SELECT 1 AS x FROM meta WHERE k='online' AND v='off'").first(),C=/^[A-Z0-9]{6}$/,room=c=>env.ROOMS.get(env.ROOMS.idFromName(c));
+  if(path==='/api/online/state'){
+    if(off)return out({state:'off'});if(!await limit('os',600))return out({state:'busy'});
+    try{const c=(sp.get('c')||'').toUpperCase();if(c){if(!C.test(c))return out({state:'on',why:'gone'});return out({state:'on',why:(await(await room(c).fetch('https://room/look')).json()).why})}await hub(env).fetch('https://hub/ok');return out({state:'on'})}catch(e){console.error('online',e&&e.message);return out({state:'full'})}}
+  if((req.headers.get('upgrade')||'').toLowerCase()!=='websocket')return no('Bad request');if(off)return no('Online is closed right now.',503);
+  const o=req.headers.get('origin');if(o&&new URL(o).host!==new URL(req.url).host)return no('Bad request',403); // no other site may open a room as you
+  const h=(req.headers.get('sec-websocket-protocol')||'').split(',').map(s=>s.trim()),who=un((h.find(s=>s.startsWith('a.'))||'').slice(2))||{};if(h[0]!=='echoskim'||!await limit('oc',800))return no('Bad request');
+  const pl=who.auth?await auth(who.auth):null,go=async(o,p,u)=>o.fetch(new Request(u,{headers:{upgrade:'websocket','x-p':encodeURIComponent(JSON.stringify(p))}}));
+  try{
+    if(path==='/api/online/hub'){if(!pl)return no('Pick a nickname first',403);return await go(hub(env),{ref:await mark(sha,pl.id),name:pl.name,fr:(await marked(sha,await mates(db,pl.id))).map(x=>x.ref)},'https://hub/')}
+    if(!pl&&!/^[a-f0-9]{32}$/.test(who.guest||''))return no('Bad request');const g=pl?null:await sha('guest'+who.guest),p=pl?{id:pl.id,name:pl.name,look:look(who.look)}:{id:'g'+g.slice(0,20),name:'Guest '+(1000+parseInt(g.slice(20,28),16)%9000),guest:1,look:look(who.look)};
+    if(path==='/api/online/join'){const c=(sp.get('c')||'').toUpperCase();return C.test(c)?await go(room(c),p,'https://room/'):no('Bad request')}
+    if(path==='/api/online/new'){if(!await limit('on',150))return no('Too many tries. Come back tomorrow.',429);const k=Object.hasOwn(CAP,sp.get('kind')||'')?sp.get('kind'):'duel',w=x=>/^[a-z]{2,12}$/.test(sp.get(x)||'')?sp.get(x):'';for(let i=0;i<4;i++){const c=code(),r=await go(room(c),p,`https://room/?make=${c}&kind=${k}&mode=${w('mode')}&diff=${w('diff')}`);if(r.status!==409)return r}}
+  }catch(e){console.error('online',e&&e.message);return no('Online is full today',503)}
+  return no('Not found',404)}
