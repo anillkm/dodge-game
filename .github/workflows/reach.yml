@@ -1,0 +1,15 @@
+name: Can Turkey open the game
+on:
+  schedule: [{ cron: '23 5 * * *' }]
+  workflow_dispatch: { inputs: { hosts: { description: 'Addresses, separated by spaces. Empty: all of ours', required: false } } }
+permissions: { contents: read }
+jobs:
+  reach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - env: { HOSTS: '${{ inputs.hosts }}' }
+        run: node tools/reach.mjs $HOSTS

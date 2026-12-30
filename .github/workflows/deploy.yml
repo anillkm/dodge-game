@@ -50,6 +50,9 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      DENO_DEPLOY_TOKEN: ${{ secrets.DENO_DEPLOY_TOKEN }}
+      WORKERS_NAME: ${{ vars.WORKERS_NAME }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -57,7 +60,7 @@ jobs:
         with: { node-version: 22 }
       - name: Install tools outside the site folder
         run: |
-          npm install --prefix "$RUNNER_TEMP/wr" wrangler@4 esbuild playwright --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/wr" wrangler@4 esbuild playwright deno --no-audit --no-fund
           cd "$RUNNER_TEMP/wr" && ./node_modules/.bin/playwright install --with-deps webkit firefox chromium > /dev/null
       - name: Build
         run: node tools/release.mjs "$RUNNER_TEMP/site" "$RUNNER_TEMP/wr/node_modules/.bin/esbuild"
@@ -80,8 +83,11 @@ jobs:
             sed "s/DATABASE_ID/$ID/" "$1/tools/pages.wrangler.json" > "$B/wrangler.json"
             if [ -n "$ROOMS" ] && [ -f "$1/tools/online.wrangler.json" ]; then node -e 'const f=process.argv[1],fs=require("fs"),j=JSON.parse(fs.readFileSync(f));j.durable_objects={bindings:[["ROOMS","Room"],["HUB","Hub"]].map(([name,class_name])=>({name,class_name,script_name:"echoskim-online"}))};fs.writeFileSync(f,JSON.stringify(j))' "$B/wrangler.json"; fi
             (cd "$B" && "$W" pages deploy --branch main --commit-dirty=true)
+            # The same game at every other address whose key is here. The live check below looks at all of them.
+            if [ -f "$1/tools/mirrors.sh" ]; then RELAY_KEY="$KEY" bash "$1/tools/mirrors.sh" "$B/site" "$1" "$RUNNER_TEMP/wr" || echo "::warning::One of the other addresses was not published"; fi
           }
-          check() { sleep 12; PW="$RUNNER_TEMP/wr/package.json" node tests/smoke.mjs https://echoskim.pages.dev/ || { sleep 25; PW="$RUNNER_TEMP/wr/package.json" node tests/smoke.mjs https://echoskim.pages.dev/; }; }
+          check() { sleep 12; for U in $(node --input-type=module -e 'import("./public/js/config.js").then(c=>console.log(c.SITES.filter(s=>!(c.MOVED&&s.old)).map(s=>s.url).join(" ")))'); do echo "live check of $U"
+            PW="$RUNNER_TEMP/wr/package.json" node tests/smoke.mjs "$U" || { sleep 25; PW="$RUNNER_TEMP/wr/package.json" node tests/smoke.mjs "$U"; } || return 1; done; }
           (cd "$RUNNER_TEMP" && "$W" d1 time-travel info echoskim-scores 2>&1 | grep -io "bookmark.*" | head -1) || true
           publish "$PWD"
           if check; then git tag -f live-ok && git push -qf origin live-ok
