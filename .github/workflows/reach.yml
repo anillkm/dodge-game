@@ -1,0 +1,23 @@
+name: Can Turkey open these addresses
+on:
+  push: { branches: [reach] }
+  workflow_dispatch: { inputs: { hosts: { description: 'Addresses, separated by spaces', required: false } } }
+permissions: { contents: read }
+jobs:
+  reach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Is the free Workers address ready, and does it keep the owner's name out
+        env: { T: '${{ secrets.CLOUDFLARE_API_TOKEN }}', A: '${{ secrets.CLOUDFLARE_ACCOUNT_ID }}' }
+        run: |
+          node -e '
+          fetch(`https://api.cloudflare.com/client/v4/accounts/${process.env.A}/workers/subdomain`,{headers:{authorization:"Bearer "+process.env.T}}).then(r=>r.json()).then(j=>{
+            const s=j.result&&j.result.subdomain;if(!s)return console.log("no subdomain",JSON.stringify((j.errors||[]).map(e=>e.code)));
+            const personal=/an[iı]l|kar[iı]m|ker[iı]m|lkm|mail|\d{3}/i.test(s);console.log("personal-looking:",personal,"length:",s.length);if(!personal)console.log("subdomain:",s)})'
+      - name: Measure
+        env: { HOSTS: '${{ inputs.hosts }}' }
+        run: node tools/reach.mjs ${HOSTS:-echoskim.pages.dev netlify.app workers.dev echoskim.github.io echoskim.web.app echoskim.vercel.app echoskim.deno.net echoskim.deno.dev js.org is-a.dev eu.org echoskim.onrender.com echoskim.surge.sh echoskim.gitlab.io}
