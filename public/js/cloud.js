@@ -4,10 +4,11 @@ import {store,save,replace,refresh,onSave,grant} from './store.js';
 import {DEF,priceOf} from './defaults.js';
 import {clean,merge,counters,isFresh} from './save.js';
 import {call} from './leaderboard.js';
+import {MAKER} from './titles.js';
 import {lang} from './lang.js';
 const K='echoskim.google';let G=null;try{G=JSON.parse(localStorage.getItem(K))}catch(e){}
 const keep=()=>{try{G?localStorage.setItem(K,JSON.stringify(G)):localStorage.removeItem(K)}catch(e){}};
-const access=on=>{if(G)on?G.all=1:delete G.all;grant.on=!!(G&&G.s&&G.all)};access(G&&G.all);
+const access=(on,mk)=>{if(G){on?G.all=1:delete G.all;on&&mk?G.maker=1:delete G.maker}grant.on=!!(G&&G.s&&G.all);grant.maker=grant.on&&!!G.maker};access(G&&G.all,G&&G.maker);
 export const signedIn=()=>!!(G&&G.s);export const state={busy:false,error:'',at:0,changed:null};
 const identity=r=>{if(r.id){store.acct={id:r.id,s:G.s};store.nick=r.name}else if(!store.acct||store.acct.s)store.acct=null};
 const body=()=>{const{acct,alt,nick,set,...o}=store;return{...o,v:1}};
@@ -20,8 +21,9 @@ async function push(){
 }
 export function sync(){ // one at a time
   if(!signedIn())return Promise.resolve();if(running)return running;clearTimeout(timer);
-  return running=(async()=>{try{const r=await call('/api/account/load',{auth:{s:G.s},rev:G.rev});identity(r);if(grant.on!==!!r.all){access(r.all);refresh();save(true);if(state.changed)state.changed()}
+  return running=(async()=>{try{const r=await call('/api/account/load',{auth:{s:G.s},rev:G.rev});identity(r);if(grant.on!==!!r.all||grant.maker!==!!r.maker){access(r.all,r.maker);refresh();save(true);if(state.changed)state.changed()}
       if(!r.same&&r.save){const c=cloud(r.save);G.rev=r.rev;if(G.dirty)replace(merge(c,mine(),priceOf,G.base));else{const{acct,alt,nick,set}=store;replace({...c,acct,alt,nick,set});G.base=counters(store)}refresh();save(true);if(state.changed)state.changed()}else if(!r.same)G.rev=r.rev||0;
+      if(grant.maker&&!G.made){G.made=1;store.title=MAKER;save()} // the maker's title is put on once, and can be changed after that
       if(G.dirty||!G.base)await push();keep();state.at=Date.now();state.error=''}
     catch(e){if(e.status===401){G={last:{uid:G.uid,base:G.base}};access();keep();refresh();save(true);if(store.acct&&store.acct.s){store.acct=null;save(true)}if(state.changed)state.changed()}else state.error=e.message}finally{running=null}})();
 }

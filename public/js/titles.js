@@ -1,5 +1,8 @@
 // Titles shown next to names. id -> text
+// The game's maker alone. The server shows it for the owner's account only.
+export const MAKER='creator';
 export const TITLES={
+ creator:'The Creator',
  paper:'Folded Edge',arcade:'High Score Kid',blueprint:'The Architect',sakura:'Petal Storm',abyssal:'Deep Diver',solar:'Sunchaser',toxic:'Half-Life',candy:'Sugar Rush',haunt:'Poltergeist',aurora:'Northern Light',
  koi:'Moonlit',clockwork:'Keeper of Hours',horizon:'Beyond the Horizon',leviathan:'Friend of the Deep',dream:'Lucid Dreamer',
  rebirth:'Undying',voidreign:'Voidborn',genesis:'The First',

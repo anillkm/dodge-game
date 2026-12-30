@@ -11,7 +11,7 @@ const login=async sub=>{const{nonce}=await post('/api/nonce',{}),t=Math.floor(Da
 const has=()=>S.all().filter(x=>S.unlocked(x.kind,x.c)).length,total=()=>S.all().length,K='echoskim.google';S.refresh();const base=has();assert.ok(base<total());
 // not yet the owner, then the owner, on the same session
 await login('111111');assert.equal(has(),base);const uid=JSON.parse(mem[K]).uid;env.OWNER_UID=uid;const money=S.store.coins,st=JSON.stringify(S.store.stats);await C.sync();
-assert.equal(has(),total());assert.deepEqual(S.titles(),Object.keys(TITLES));S.refresh();assert.equal(S.store.coins,money,'no coins for free items');assert.equal(JSON.stringify(S.store.stats),st);assert.equal(S.store.own.length,0,'nothing is written into the save');
+assert.equal(has(),total());assert.deepEqual(S.titles(),Object.keys(TITLES));assert.equal(S.store.title,'creator','put on by itself');S.store.title='';S.save();await C.sync();assert.equal(S.store.title,'','and stays off when taken off');S.refresh();assert.equal(S.store.coins,money,'no coins for free items');assert.equal(JSON.stringify(S.store.stats),st);assert.equal(S.store.own.length,0,'nothing is written into the save');
 const neu={id:'brandnew',name:'New',how:['coins',9e9],rar:6};COSMETICS.skin.push(neu);assert.ok(S.unlocked('skin',neu),'a new item is included');COSMETICS.skin.pop();
 S.store.eq.skin='firstecho';S.refresh();assert.equal(S.store.eq.skin,'firstecho');S.save();
 down=true;await C.sync();assert.equal(has(),total(),'stays while offline');down=false;const now=Date.now;Date.now=()=>now()+3e4;await C.sync();
@@ -24,7 +24,7 @@ await C.signOut();await login('111111');assert.equal(has(),total(),'back on the 
 mem.x=JSON.parse(mem[K]).s;await post('/api/account/out',{auth:{s:mem.x}});await C.sync();assert.equal(has(),base,'an ended session ends it');
 // extra accounts get the same, and only while they are on the list
 await login('333333');assert.equal(has(),base);const x3=JSON.parse(mem[K]).uid;await C.signOut();await login('444444');const x4=JSON.parse(mem[K]).uid;await C.signOut();env.EXTRA_UIDS=x3+','+x4;
-for(const n of['333333','444444','111111']){await login(n);assert.equal(has(),total(),'listed account '+n);await C.signOut();assert.equal(has(),base)}
+for(const n of['333333','444444','111111']){await login(n);assert.equal(has(),total(),'listed account '+n);assert.equal(S.titles().includes('creator'),n==='111111','The Creator is the owner alone');await C.signOut();assert.equal(has(),base)}
 await login('222222');assert.equal(has(),base,'not on the list');await C.signOut();env.EXTRA_UIDS='';await login('333333');assert.equal(has(),base,'off the list');await C.signOut();
 // one look at Absolute Death: the owner only, until it has been seen, and never on the menu
 {const q=x=>env.DB.prepare(x),go=p=>post('/api/start',{mode:'endless',diff:'standard',p}),mk=async(n,g)=>{const a=(await post('/api/name',{name:n})).auth;if(g)await q('UPDATE users SET pid=? WHERE uid=?').bind(a.id,uid).run();return a},A=await mk('Sahip',1),B=await mk('Baska',0);

@@ -1,7 +1,7 @@
 // Prints the SQL for one moderation action. Input comes from the environment and is escaped here.
 import {nameKey} from '../public/js/names.js';import {dayKey} from '../public/js/period.js';
 const q=s=>"'"+String(s).replace(/'/g,"''")+"'",day=q(dayKey()),a=process.env.ACTION,p=(process.env.PLAYER||'').trim(),who=`(SELECT id FROM players WHERE key=${q(nameKey(p))})`;
-if(/player|fate-once/.test(a||'')&&!p){console.error('Type the nickname in the player box.');process.exit(1)}
+if(/player|fate-once|wear-creator/.test(a||'')&&!p){console.error('Type the nickname in the player box.');process.exit(1)}
 const once="NOT EXISTS(SELECT 1 FROM meta WHERE k='reset1')",cols={best:'board,period,pid,score,wave,title,at',champ:'day,pid,msg,edits,hidden,at',ghosts:'day,pid,score,path,at'};
 export const RESET=[...Object.entries(cols).flatMap(([t,c])=>[`INSERT INTO old_${t}(${c}) SELECT ${c} FROM ${t} WHERE ${once}`,`DELETE FROM ${t} WHERE ${once} AND EXISTS(SELECT 1 FROM old_${t} o WHERE ${c.split(',').map(x=>`o.${x}=${t}.${x}`).join(' AND ')})`]),`DELETE FROM reports WHERE ${once}`,"INSERT OR IGNORE INTO meta(k,v) VALUES('reset1',CAST(strftime('%s','now') AS INTEGER)*1000)"].join('; ');
 if(a)console.log({
@@ -15,6 +15,8 @@ if(a)console.log({
  'owner-scene':`INSERT INTO meta(k,v) VALUES('scene',CAST(strftime('%s','now') AS INTEGER)*1000+7*86400000) ON CONFLICT(k) DO UPDATE SET v=excluded.v`,
  'fate-once':`INSERT INTO meta(k,v) SELECT 'scene1',id||'|'||(CAST(strftime('%s','now') AS INTEGER)*1000+30*86400000) FROM players WHERE key=${q(nameKey(p))} ON CONFLICT(k) DO UPDATE SET v=excluded.v`,
  // For a player who met Absolute Death before the server kept a note of it: their title The Chosen counts as earned.
+ // Puts The Creator on. The server shows it for the owner's account only, so for anyone else this does nothing visible.
+ 'wear-creator':`INSERT INTO wear(pid,title,at) SELECT u.pid,'creator',CAST(strftime('%s','now') AS INTEGER)*1000 FROM users u JOIN players p ON p.id=u.pid WHERE p.key=${q(nameKey(p))} ON CONFLICT(pid) DO UPDATE SET title='creator'`,
  'prove-player':`INSERT INTO wear(pid,proof,at) SELECT id,1,CAST(strftime('%s','now') AS INTEGER)*1000 FROM players WHERE key=${q(nameKey(p))} ON CONFLICT(pid) DO UPDATE SET proof=1`,
  show:`SELECT p.name,c.msg,c.hidden,c.edits,(SELECT COUNT(*) FROM reports r WHERE r.day=c.day AND r.pid=c.pid) AS reports FROM champ c JOIN players p ON p.id=c.pid WHERE c.day=${day}`,
  'remove-message':`UPDATE champ SET hidden=1 WHERE day=${day}`,

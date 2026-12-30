@@ -95,7 +95,7 @@ async function decree(db,day){
   const l=decreeChoices(day);if(!l.length)return null;const r=await db.prepare('SELECT d.rule,d.pid,p.name FROM decrees d LEFT JOIN players p ON p.id=d.pid AND p.banned=0 WHERE d.day=?').bind(day).first();
   return r&&l.includes(r.rule)?{day,rule:r.rule,by:r.name||'',chosen:true}:{day,rule:decreeDefault(day),by:'',chosen:false};
 }
-const pub=c=>c&&{name:c.name,score:c.score,title:c.title,message:c.message};
+const pub=c=>c&&{name:c.name,score:c.score,title:c.title===titles.MAKER?'':c.title,message:c.message};
 async function rankOf(db,board,period,pid){
   const me=await db.prepare('SELECT score,wave,title,at FROM best WHERE board=? AND period=? AND pid=?').bind(board,period,pid).first();if(!me)return null;
   const n=await db.prepare('SELECT COUNT(*) AS n FROM best b JOIN players p ON p.id=b.pid WHERE b.board=? AND b.period=? AND p.banned=0 AND (b.score>? OR (b.score=? AND b.at<?))').bind(board,period,me.score,me.score,me.at).first();return{rank:n.n+1,...me};
@@ -107,7 +107,7 @@ async function api(req,env,url){
   if(path0(url)==='/api/online/echo')return friends.echo(req,no);
   const db=env.DB;if(!db)return no('No database',503);await setup(db);const now=Date.now(),path=url.pathname,sp=url.searchParams;const online={db,env,now,out,no,sign,same,sha:s=>sha(secret+s),auth:a=>auth(db,a),limit:async(k,n)=>limit(db,k+await who(req,now),n,now)};
   if(req.method==='GET'){
-    if(path==='/api/home'){const c=await champion(db,now);const f=(await db.prepare('SELECT p.name FROM fates f JOIN players p ON p.id=f.pid WHERE f.at>? AND p.banned=0 ORDER BY f.at DESC LIMIT 3').bind(now-864e5).all()).results.map(x=>x.name);const mine=!!(c&&sp.get('id')===c.pid),dy=await decree(db,dayKey(now)),x=mine&&c.wrote?await decree(db,dayKey(now+864e5)):null;return out({now,champion:pub(c),mine,fates:f,decree:dy&&{day:dy.day,rule:dy.rule,by:dy.by},...(x?{next:{options:decreeChoices(x.day),pick:x.chosen?x.rule:''}}:{})})}
+    if(path==='/api/home'){const c=await champion(db,now);const f=(await db.prepare('SELECT p.name FROM fates f JOIN players p ON p.id=f.pid WHERE f.at>? AND p.banned=0 ORDER BY f.at DESC LIMIT 3').bind(now-864e5).all()).results.map(x=>x.name);const mine=!!(c&&sp.get('id')===c.pid),dy=await decree(db,dayKey(now)),x=mine&&c.wrote?await decree(db,dayKey(now+864e5)):null;return out({now,champion:pub(c),mine,maker:await titles.maker(db,env),fates:f,decree:dy&&{day:dy.day,rule:dy.rule,by:dy.by},...(x?{next:{options:decreeChoices(x.day),pick:x.chosen?x.rule:''}}:{})})}
     if(path==='/api/top'){
       const m=sp.get('mode'),d=FIXED[m]||sp.get('diff'),pr={__proto__:null,day:day0(now),week:weekKey(now),all:'all'}[sp.get('period')||'day'];if(!MODES[m]||!DIFF[d]||!pr)return no('Unknown board');const b=m+':'+d;
       const wc=titles.COLS('b.title'),r=await db.prepare('SELECT p.name,b.score,b.wave,'+wc+',b.pid=? AS me FROM best b JOIN players p ON p.id=b.pid'+titles.JOIN+'WHERE b.board=? AND b.period=? AND p.banned=0 ORDER BY b.score DESC,b.at ASC LIMIT 100').bind(sp.get('id')||'',b,pr).all();

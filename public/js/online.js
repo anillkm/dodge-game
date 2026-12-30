@@ -4,11 +4,11 @@ import {MODES,DIFFS} from './content.js';
 import {DRILLS} from './patterns.js';
 import {T,fmt,lang} from './lang.js';
 import {SITE} from './config.js';
-import {plate} from './plate.js';
+import {plate,who} from './plate.js';
 import {sfx} from './audio.js';
 import * as N from './net.js';
 import {net,pals} from './net.js';
-let U=null,go=null,kit=null,held=false,later=null,quiet=false,last=null;const $=s=>document.querySelector(s),esc=s=>kit.esc(s),raw=s=>`<b data-raw>${esc(s)}</b>`;
+let U=null,go=null,kit=null,held=false,later=null,quiet=false,last=null;const $=s=>document.querySelector(s),esc=s=>kit.esc(s),raw=s=>`<b>${who(s)}</b>`;
 const WHY={gone:'This room no longer exists.',full:'This room is full.',seat:'You were away and your seat went to somebody else.',removed:'The owner removed you from this room.',elsewhere:'You opened this room in another window.',lost:'The connection to the room was lost.',blocked:'This network blocks live connections. Try mobile data or another Wi-Fi, and turn off any VPN or blocker.',code:'A room code has 6 characters.',off:'Online is closed right now.','full-day':'Online is full today. Everything else works as usual.',busy:'Too many tries. Wait a moment.',offline:'Could not reach the server. Check your connection and try again.',left:''};
 const nameOf=N.nameOf,mode=id=>(MODES.find(m=>m.id===id)||MODES[1]).name,diff=id=>(DIFFS.find(d=>d.id===id)||DIFFS[1]).name;
 export function setup(u,g,k){U=u;go=g;kit=k;
@@ -67,7 +67,7 @@ export async function friendsPage(quiet){
   const draw=()=>{const l=pals.list,typed=quiet&&$('#fn')?$('#fn').value:'',foc=document.activeElement&&document.activeElement.id==='fn';
     const row=(f,b,sub='')=>`<li class="li"><div class="onm"><span class="onm2"><b>${plate(f.name,f.title)}</b>${sub}</span></div><div class="row">${b}</div></li>`,on=f=>pals.on.has(f.ref),fr=l?l.friends.slice().sort((a,b)=>on(b)-on(a)):[];
     kit.sheet('friends','Friends',`<form id="ff"><div class="row" style="flex-wrap:nowrap"><input type="text" id="fn" maxlength="14" autocomplete="off" spellcheck="false" aria-label="Your friend's nickname" placeholder="Your friend's nickname" value="${esc(typed)}"><button class="btn sun" type="submit">Add</button></div></form><p class="hint" id="fe" role="alert"></p>
-     <p style="margin:6px 0 10px"><span>Or send your friend link. Your nickname:</span> <b data-raw>${esc(store.nick)}</b></p>${shareRow()}<input type="text" id="ol" readonly hidden aria-label="Friend link" style="margin-top:10px">
+     <p style="margin:6px 0 10px"><span>Or send your friend link. Your nickname:</span> ${raw(store.nick)}</p>${shareRow()}<input type="text" id="ol" readonly hidden aria-label="Friend link" style="margin-top:10px">
      ${!l?'<p class="hint">Loading</p>':`${l.asks.length?`<h3>Requests</h3><ul class="list">${l.asks.map(f=>row(f,`<button class="btn sun osm" data-a="yes:${f.ref}">Accept</button><button class="btn osm" data-a="no:${f.ref}">Decline</button><button class="btn osm" data-a="block:${f.ref}">Block</button>`)).join('')}</ul>`:''}
      <h3>Your friends</h3>${fr.length?`<ul class="list">${fr.map(f=>row(f,tab===f.ref?`<button class="btn osm" data-a="remove:${f.ref}">Remove</button><button class="btn osm" data-a="block:${f.ref}">Block</button><button class="btn osm" data-a="more:">Back</button>`:`${on(f)?`<button class="btn sun osm" data-a="play:duel:${f.ref}">Duel</button><button class="btn osm" data-a="play:group:${f.ref}">Group</button>`:''}<button class="btn osm" data-a="more:${f.ref}" aria-label="More">...</button>`,`<small class="${on(f)?'isn':''}">${on(f)?'Online':'Offline'}</small>`)).join('')}</ul>`:'<p class="hint">Nobody here yet. Add a friend by nickname or send your link.</p>'}
      ${l.sent.length?`<h3>Waiting for an answer</h3><ul class="list">${l.sent.map(f=>row(f,`<button class="btn osm" data-a="remove:${f.ref}">Take back</button>`)).join('')}</ul>`:''}${l.blocked.length?`<h3>Blocked</h3><ul class="list">${l.blocked.map(f=>row(f,`<button class="btn osm" data-a="unblock:${f.ref}">Unblock</button>`)).join('')}</ul>`:''}`}`,

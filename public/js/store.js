@@ -1,7 +1,7 @@
 // Everything the player earns lives in this browser.
 import {COSMETICS,COLLECTIONS,find} from './cosmetics.js';
 import {WEEKLY} from './content.js';
-import {TITLES} from './titles.js';
+import {TITLES,MAKER} from './titles.js';
 import {dayKey,weekKey,weekNo,seasonNo} from './period.js';
 import {makeRng,hash} from './rng.js';
 import {KEY,DEF,priceOf} from './defaults.js';
@@ -58,7 +58,7 @@ export const achHave=a=>Math.min(a.goal,Math.floor((store.stats[a.stat]||0)*10)/
 export const mastNeed=l=>150+l*110,MAST_MAX=10;
 export function mastery(m){let x=store.mast[m]||0,l=0;while(l<MAST_MAX&&x>=mastNeed(l)){x-=mastNeed(l);l++}return{level:l,into:l>=MAST_MAX?1:x,need:l>=MAST_MAX?1:mastNeed(l)}}
 // Set only from the server's answer for the signed-in account (see cloud.js). Never part of the save.
-export const grant={on:false};
+export const grant={on:false,maker:false};
 export const unlocked=(kind,c)=>grant.on||earned(kind,c);
 export function earned(kind,c){const[h,v]=c.how,own=store.own.includes(kind+':'+c.id);if(own||h==='free')return true;if(h==='level')return levelOf(store.xp).level>=v;if(h==='ach')return!!store.ach[v];if(h==='fate')return store.stats['fate_'+v]>0;if(h==='mastery'){const[m,l]=v.split(':');return mastery(m).level>=+l}return false}
 const MN={adventure:'Adventure',endless:'Endless',rush:'60-Second Rush',bossrush:'Boss Rush'};
@@ -81,7 +81,7 @@ export const setOwned=(s,has=unlocked)=>Object.entries(s.parts).filter(([k,id])=
 // Takes off anything this player may not wear.
 export function fitCheck(){for(const k in store.eq){const c=COSMETICS[k]&&COSMETICS[k].find(x=>x.id===store.eq[k]);if(c&&!unlocked(k,c))store.eq[k]=DEF.eq[k]}}
 export const auraId=(eq=store.eq)=>{const s=COLLECTIONS.find(s=>Object.entries(s.parts).every(([k,id])=>eq[k]===id));return s?s.id:null};
-export function titles(){if(grant.on)return Object.keys(TITLES);const o=COLLECTIONS.filter(s=>setOwned(s)===4).map(s=>s.id);CHAPTERS.forEach((c,i)=>{if(chapterDone(i))o.push('ch'+(i+1))});for(const m of['adventure','endless','rush','bossrush','daily','event'])if(mastery(m).level>=MAST_MAX)o.push('m_'+m);if((store.stats.seasonTier||0)>=30)o.push('s1');else if((store.stats.seasonTier||0)>=15)o.push('s2');if(store.ach.hairline10)o.push('hair');if((store.stats.league||0)>=5)o.push('lg');if((store.stats.collections||0)>=5)o.push('col');for(const[t,k]of[['chosen','death'],['returned','life'],['hour','hour'],['slayer','rival']])if(store.stats['fate_'+k]>0)o.push(t);return o.filter(t=>TITLES[t])}
+export function titles(){if(grant.on)return Object.keys(TITLES).filter(t=>t!==MAKER||grant.maker);const o=COLLECTIONS.filter(s=>setOwned(s)===4).map(s=>s.id);CHAPTERS.forEach((c,i)=>{if(chapterDone(i))o.push('ch'+(i+1))});for(const m of['adventure','endless','rush','bossrush','daily','event'])if(mastery(m).level>=MAST_MAX)o.push('m_'+m);if((store.stats.seasonTier||0)>=30)o.push('s1');else if((store.stats.seasonTier||0)>=15)o.push('s2');if(store.ach.hairline10)o.push('hair');if((store.stats.league||0)>=5)o.push('lg');if((store.stats.collections||0)>=5)o.push('col');for(const[t,k]of[['chosen','death'],['returned','life'],['hour','hour'],['slayer','rival']])if(store.stats['fate_'+k]>0)o.push(t);return o.filter(t=>TITLES[t])}
 const give=(k,id)=>{const key=k+':'+id;if(store.own.includes(key))return false;store.own.push(key);return true};
 const pay=n=>{store.coins+=n;add('coinsTotal',n)};
 // ---------- story missions: five steps per chapter, all-time progress counts ----------

@@ -1,3 +1,4 @@
+import {label} from './plate.js';
 import {S,Blast} from './hazards.js';
 import {CH,CH_IDS,PAIRS,FROM,push,veil} from './challenges.js';
 import {canEscape} from './reach.js';
@@ -271,7 +272,7 @@ export class Game{
   // Another run of today's seed, faint and underneath every hazard. It never collides with anything.
   drawGhost(c){
     const G=this.o.ghost;if(!G||this.state==='over')return;const n=G.w[this.wave-1];if(!n)return;const q=Math.min(n-1,this.wt*10-1),i=Math.max(0,Math.floor(q)),o=G.at[this.wave-1]+i,f=Math.max(0,Math.min(1,q-i)),j=Math.min(o+1,G.at[this.wave-1]+n-1),x=(G.b[o*2]+(G.b[j*2]-G.b[o*2])*f)*3.2,y=(G.b[o*2+1]+(G.b[j*2+1]-G.b[o*2+1])*f)*3.2,last=!G.w[this.wave],a=last&&this.wt*10>n?Math.max(0,1-(this.wt*10-n)/12):1;if(!a)return;
-    c.save();c.globalAlpha=.3*a;c.strokeStyle=c.fillStyle=style.light?'#3a1d5c':'#ffffff';c.lineWidth=2;c.beginPath();c.arc(x,y,13,0,TAU);c.stroke();c.globalAlpha=.16*a;c.beginPath();c.arc(x,y,10,0,TAU);c.fill();c.globalAlpha=.3*a;c.font='700 14px Text, sans-serif';c.textAlign='center';c.fillText(G.name,cl(x,60,S-60),y<40?y+32:y-20);c.restore();
+    c.save();c.globalAlpha=.3*a;c.strokeStyle=c.fillStyle=style.light?'#3a1d5c':'#ffffff';c.lineWidth=2;c.beginPath();c.arc(x,y,13,0,TAU);c.stroke();c.globalAlpha=.16*a;c.beginPath();c.arc(x,y,10,0,TAU);c.fill();c.globalAlpha=.3*a;c.font='700 14px Text, sans-serif';c.textAlign='center';label(c,G.name,cl(x,60,S-60),y<40?y+32:y-20,14,'Text, sans-serif',style.fx<1);c.restore();
   }
   // The world moves in fixed steps. What is left over of a frame is drawn ahead, so motion is even at 60, 90, 120 or 144 Hz.
   draw(c){

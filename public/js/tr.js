@@ -1279,6 +1279,7 @@ Time changed its mind = Zaman fikrini değiştirdi
 Absolute Death came today for = Mutlak Ölüm bugün şu oyunculara geldi:
 1 run in 1,000 ends like this, whatever you do. Nothing could have saved you. = 1000 oyundan 1'i ne yaparsan yap böyle biter. Seni hiçbir şey kurtaramazdı.
 The Chosen = Seçilmiş
+The Creator = Yaratıcı
 The Returned = Geri Dönen
 Keeper of the Broken Hour = Kırık Saatin Bekçisi
 Boss Mourner = Bossun Ardından
