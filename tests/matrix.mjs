@@ -28,6 +28,7 @@ async function solo(s){
     const t=await play(p,m==='rush'?30:7);if(t<4)throw new Error('played only '+t);
     if(m==='training'){await p.click('#b-pause');await p.click('[data-a=q]');await p.waitForSelector('.home .play');if(p.err.length)throw new Error(p.err[0]);say(name,s,true);continue}
     if(m==='rush'){await play(p,31);await ticket;if(s!=='off')await fetch(L.C+'/test/shift?ms=62000')}
+    else if(s!=='off'){await ticket;await fetch(L.C+'/test/shift?ms='+Math.ceil(t+8)*1000)} // the run was played faster than the clock, so the server's clock catches up
     const old=await p.evaluate(()=>__t.store.stats.runs);if(await die(p)!=='over')throw new Error('no end');await p.waitForFunction(()=>__t.UI.screen()==='results');
     const want=s==='off'?/offline when this run started|stays on this device/:s==='drop'?/goes to the ranking when the connection is back/:/World rank|health left|fallen/;
     await p.waitForFunction(r=>new RegExp(r).test(document.querySelector('#rk2').innerText),want.source,{timeout:45000}).catch(async()=>{throw new Error('note: '+await p.innerText('#rk2'))});
