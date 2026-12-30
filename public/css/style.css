@@ -263,3 +263,4 @@ body:has(#ui .over .pickwrap) #tip{visibility:hidden}
 body:has(#ask) #toast{bottom:calc(200px + env(safe-area-inset-bottom))}
 .owhy{background:var(--panel);border-left:4px solid var(--hot);padding:14px 16px;margin-bottom:16px;display:grid;gap:12px;max-width:760px}.owhy .btn{justify-self:start}.oset select[hidden]{display:none}
 .watching #banner{margin-top:110px}
+.nbad{color:var(--dim)}.ntv{display:grid;grid-template-columns:auto auto;gap:2px 12px;justify-items:end;font-size:15px}#ntc{width:100%;margin-top:12px;background:var(--panel2);color:inherit;border:0;padding:10px;font:inherit;font-size:14px}

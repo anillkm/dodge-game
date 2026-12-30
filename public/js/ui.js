@@ -12,7 +12,7 @@ import * as A from './cloud.js';
 import * as X from './friends.js';
 import {top,homeInfo,setName,sendMessage,report,sendDecree,rivalInfo,monumentInfo,sendWord} from './leaderboard.js';
 import {checkName,checkMessage,MSG_MAX} from './names.js';
-import {setVolume,sfx,initAudio} from './audio.js';
+import {setVolume,sfx,initAudio} from './audio.js';import {netPage} from './nettest.js';
 import {captureKey} from './input.js';
 import {weekEnds,seasonEnds,seasonNo,dayEnds} from './period.js';
 import {TAU,style} from './draw.js';
@@ -53,11 +53,11 @@ export function chooseDecree(done){
     {skip:done,rule:async i=>{try{await sendDecree(i);sfx('unlock');champ.at=0;await loadChamp(true);toast('Decided. Everyone plays it tomorrow.');done()}catch(x){const e=$('#ne');if(e)e.textContent=x.message}}});
 }
 // ---------- the Rival Boss ----------
-let rv={at:0,data:undefined};
+let rv={at:0,data:undefined};try{const d=JSON.parse(localStorage.getItem('echoskim.rival'));if(d&&d.ends>Date.now()&&RIVALS[d.kind])rv.data={...d,old:1}}catch(e){} // what the server said last, for a day without a connection
 export const rival=()=>rv.data&&rv.data.ends>Date.now()?rv.data:null;
 const titan=d=>RIVALS[d.kind%RIVALS.length];
 export async function loadRival(force){
-  if(!force&&Date.now()-rv.at<20000&&rival()){paintRival();return}try{rv={at:Date.now(),data:await rivalInfo()};if(rv.data.won&&!store.stats.fate_rival){store.stats.fate_rival=1;refresh();save();toast('Unlocked: Ash of the Fallen')}}catch(e){rv={at:0,data:rival()}}paintRival()}
+  if(!force&&Date.now()-rv.at<20000&&rival()){paintRival();return}try{rv={at:Date.now(),data:await rivalInfo()};try{localStorage.setItem('echoskim.rival',JSON.stringify({...rv.data,mine:null,won:0}))}catch(e){}if(rv.data.won&&!store.stats.fate_rival){store.stats.fate_rival=1;refresh();save();toast('Unlocked: Ash of the Fallen')}}catch(e){rv={at:0,data:rival()}}paintRival()}
 const rivalText=d=>{const b=titan(d);return d.fell?`<p class="sel"><b>${b.name}</b> has fallen</p>${d.last?`<p><span>Last hit:</span> <b data-raw>${esc(d.last)}</b></p>`:''}<p>The next boss arrives in ${left(d.ends)}.</p>`
   :`<p class="sel"><b>${b.name}</b> <span>${b.title}</span></p><span class="bar rvbar" role="img" aria-label="${fmt(d.hp)} of ${fmt(d.max)} health left" style="--p:${d.hp/d.max*100}%"><i></i></span><p class="t"><span class="num">${fmt(d.hp)} of ${fmt(d.max)} health left</span><span>Leaves in ${left(d.ends)}</span></p>${d.rage?`<p>${d.rage>1?`It has escaped ${d.rage} times. It is angrier now.`:'It escaped last week. It is angrier now.'}</p>`:''}`};
 function paintRival(){const e=$('#rv');if(!e)return;const d=rival();e.innerHTML=(d?rivalText(d):`<p>${rv.data===undefined?'Looking for the boss':'The Rival Boss needs a connection.'}</p>`)+`<button class="btn" data-a="rival">${d&&d.fell&&d.mine&&!d.mine.said?'Write your last word':'Damage and monuments'}</button>`}
@@ -288,8 +288,9 @@ function settings(go,backTo){
    <h3>Mouse and gamepad</h3>${c('mouse','Mouse control','The dot follows your cursor. Left button dashes, right button focuses')}<p class="hint">Gamepads work as soon as you press a button: stick or D-pad to move, A to dash, left trigger to focus, Start to pause.</p>
    <h3>Keyboard</h3><div class="keys">${Object.keys(KN).map(k=>`<button data-a="key:${k}"><span>${KN[k]}</span><kbd>${esc(kl(s.keys[k]))}</kbd></button>`).join('')}</div><p class="hint">Arrow keys and X always work too.</p>
    <h3>Picture</h3><div class="set"><span>Effects<small>${['Clean shapes, no flashes or shake. Easiest on the eyes','The same looks with fewer layers, slower and softer','Everything on'][s.fx]}. Never changes the game itself</small></span><div class="row three">${[[2,'Full'],[1,'Simple'],[0,'Minimal']].map(([v,n])=>`<button class="chip" data-a="fx:${v}" aria-pressed="${s.fx===v}">${n}</button>`).join('')}</div></div>${r('shake','Screen shake','All the way left turns it off',0,1,.1)}${App.installed()?'':'<div class="set"><span>Add to home screen<small>Opens like an app, full screen, even without a connection</small></span><button class="btn" data-a="app">Add</button></div>'}${c('colorblind','Colorblind mode','Orange hazards and blue safe areas in every world')}
+   <h3>Connection</h3><div class="set"><span>Connection test<small>Shows what works on this network, and the other addresses of the game</small></span><button class="btn" data-a="net">Test</button></div>
    <h3>Progress</h3><div class="row"><button class="btn" data-a="tut">Replay tutorial</button><button class="btn" data-a="wipe">Erase all progress</button></div>`,
-   {back:backTo||(()=>go.home()),tut:()=>go.tutorial(),lang:switchLang,app:()=>addApp(()=>settings(go,backTo)),fx:v=>{s.fx=+v;save();G.theme();settings(go,backTo)},steer:v=>{s.drag=v==='1';save();settings(go,backTo)},wipe:()=>{const b=ui.querySelector('[data-a=wipe]');if(b.dataset.sure){reset();G.theme();toast('Progress erased. Your nickname is still yours.');go.home()}else{b.dataset.sure=1;b.textContent='Tap again to erase everything'}},
+   {back:backTo||(()=>go.home()),net:()=>netPage(kit,{toast},()=>settings(go,backTo),go),tut:()=>go.tutorial(),lang:switchLang,app:()=>addApp(()=>settings(go,backTo)),fx:v=>{s.fx=+v;save();G.theme();settings(go,backTo)},steer:v=>{s.drag=v==='1';save();settings(go,backTo)},wipe:()=>{const b=ui.querySelector('[data-a=wipe]');if(b.dataset.sure){reset();G.theme();toast('Progress erased. Your nickname is still yours.');go.home()}else{b.dataset.sure=1;b.textContent='Tap again to erase everything'}},
     key:k=>{const b=ui.querySelector(`[data-a="key:${k}"] kbd`);b.textContent='Press a key';captureKey(code=>{if(code!=='Escape'||k==='pause'){const o=Object.keys(s.keys).find(x=>s.keys[x]===code);if(o&&o!==k)s.keys[o]=s.keys[k];s.keys[k]=code;save()}settings(go,backTo)})}},go);
   ui.querySelectorAll('[data-s]').forEach(e=>e.oninput=()=>{const k=e.dataset.s;s[k]=e.type==='checkbox'?e.checked:+e.value;save();G.layout();if(['music','sfx','ui','mute'].includes(k)){initAudio();setVolume({music:s.music,sfx:s.sfx,ui:s.ui,mute:s.mute});if(k==='sfx')sfx('graze',1);if(k==='ui')sfx('ui')}});
 }

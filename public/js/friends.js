@@ -2,6 +2,7 @@
 import {call,pack} from './leaderboard.js';
 import {store,today} from './store.js';
 import {SITE} from './config.js';
+import {base} from './route.js';
 const LS=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){}return null};
 export const guest=()=>{let g=LS('echoskim.guest');if(!/^[a-f0-9]{32}$/.test(g||'')){const a=new Uint8Array(16);crypto.getRandomValues(a);g=[...a].map(x=>x.toString(16).padStart(2,'0')).join('');LS('echoskim.guest',g)}return g};
 const meNow=()=>store.acct?{auth:store.acct}:{guest:guest()};
@@ -26,4 +27,4 @@ export const sendGhost=path=>call('/api/ghost',{auth:store.acct,path}).then(()=>
 // ---- leagues ----
 export const league=()=>call('/api/league?id='+(store.acct?store.acct.id:''));
 // ---- balance counter: mode, difficulty, world, wave and cause. Nothing about the player ----
-export const count=(run,o,cause)=>{fetch('/api/end',{method:'POST',keepalive:true,body:JSON.stringify({mode:o.mode,diff:['daily','event','rival'].includes(o.mode)?'standard':o.diff,world:run.world,wave:run.wave,cause,secs:Math.round(run.time)})}).catch(()=>{})};
+export const count=(run,o,cause)=>{fetch(base()+'/api/end',{method:'POST',keepalive:true,body:JSON.stringify({mode:o.mode,diff:['daily','event','rival'].includes(o.mode)?'standard':o.diff,world:run.world,wave:run.wave,cause,secs:Math.round(run.time)})}).catch(()=>{})};

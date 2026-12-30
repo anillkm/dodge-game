@@ -27,7 +27,7 @@ export function sync(){ // one at a time
 }
 onSave.fn=()=>{if(!signedIn())return;if(!G.dirty){G.dirty=true;keep()}clearTimeout(timer);timer=setTimeout(sync,4000)};
 if(typeof document!=='undefined'){document.addEventListener('visibilitychange',()=>{if(signedIn()&&(document.hidden?G.dirty:Date.now()-state.at>6e4))sync()})}
-let gis=null;const loadGis=()=>gis||(gis=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client?hl='+lang();s.onload=ok;s.onerror=()=>{gis=null;no(new Error('Google sign-in did not load. A content blocker may be stopping it.'))};document.head.append(s)}));
+let gis=null;const loadGis=()=>gis||(gis=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client?hl='+lang();s.onload=ok;s.onerror=()=>{gis=null;no(new Error('Google sign-in did not load. A content blocker may be stopping it.'))};document.head.append(s);setTimeout(()=>{if(!window.google){s.remove();s.onerror()}},12000)}));
 // Draws Google's own button into el. done(conflict) runs after a successful sign-in.
 export async function button(el,done,fail){
   try{const[{nonce}]=await Promise.all([call('/api/nonce',{}),loadGis()]);if(!el.isConnected)return;

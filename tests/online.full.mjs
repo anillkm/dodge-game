@@ -11,7 +11,8 @@ function match(mode,n,diff,{keep=6,lag=[2,9,5,3]}={}){
   for(let f=0;f<60*1500&&!cl.every(c=>c.over);f++){
     now+=1000/60;if(io.t&&now>=io.t){io.t=0;r.alarm()}for(const m of q.splice(0)){if(m.at>now)q.push(m);else if(typeof m.d==='string')text(cl[m.i],P(m.d))}
     for(const c of cl){const g=c.g;if(!g||c.over)continue;if(g.boss)seen.boss++;seen.wave=Math.max(seen.wave,g.wave);if(g.state==='upgrade'&&f%40===c.i*3){seen.cards++;g.choose(f%g.choices.length)}
-      if(!g.out&&g.wave<keep){g.hp=g.s.maxHp=Math.max(6,g.s.maxHp)}else if(!g.out&&!['rush','training'].includes(mode)&&g.t>40+c.i*3)g.hp=Math.min(g.hp,1);g.update(1/60,botInput(g));
+      if(!g.out&&g.wave<keep){g.hp=g.s.maxHp=Math.max(6,g.s.maxHp)}else if(!g.out&&!['rush','training'].includes(mode)&&g.t>40+c.i*3){g.hp=Math.min(g.hp,1);if(g.t>300+c.i*3&&g.state==='play'){g.bub=9;g.inv=0;g.dashT=0;g.hit({kind:'bullet'})}} // a bot that dodges everything still has to meet its end
+      g.update(1/60,botInput(g));
       if(c.chk&&g.tick>=c.chk&&!g.out){r.text(''+c.i,S({t:'at',no:c.no,tick:g.tick,run:pack(g.result(false))}));c.chk=0}
       if(!g.out&&g.tick>0&&f%6===c.i%6){const v=new DataView(new ArrayBuffer(16));v.setUint8(0,1);v.setUint8(1,g.tick>>16);v.setUint16(2,g.tick&65535);v.setUint16(4,Math.round(g.player.x*80));v.setUint16(6,Math.round(g.player.y*80));v.setUint8(13,g.wave);v.setUint16(14,Math.round(g.dmgOut*10));r.bytes(''+c.i,new Uint8Array(v.buffer))}}}
   const o=cl[0].over;assert.ok(o,mode+' '+n+' never ended, wave '+seen.wave);assert.equal(o.rows.length,n);assert.equal(o.rows[0].rank,1);assert.ok(!o.rows.some(x=>x.left));assert.ok(o.rows.every(x=>x.score>0||mode==='training'),mode+' '+n+' lost a score '+S(o.rows));assert.equal(r.s.phase,'lobby');

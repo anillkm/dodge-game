@@ -1,0 +1,5 @@
+// Turns the built site into a Firebase Hosting folder: the same files, with _headers written the way Firebase reads them. Usage: node tools/firebase.mjs <built site> <out folder> <site name>
+import fs from 'node:fs';import path from 'node:path';
+const[site,out,name]=process.argv.slice(2);fs.rmSync(out,{recursive:true,force:true});fs.cpSync(site,path.join(out,'site'),{recursive:true});for(const f of['_headers','_routes.json','_worker.js'])fs.rmSync(path.join(out,'site',f),{force:true});
+const headers=[];let cur=null;for(const l of fs.readFileSync(path.join(site,'_headers'),'utf8').split('\n')){if(/^\S/.test(l)){cur={source:l.trim().replace(/\*$/,'**'),headers:[]};headers.push(cur)}else if(l.trim()&&cur){const i=l.indexOf(':');cur.headers.push({key:l.slice(0,i).trim(),value:l.slice(i+1).trim()})}}
+fs.writeFileSync(path.join(out,'firebase.json'),JSON.stringify({hosting:{site:name,public:'site',cleanUrls:true,trailingSlash:false,headers}},null,1));console.log(headers.length+' header rules');

@@ -129,19 +129,51 @@ export class HubCore{
 // ---------- the Durable Objects around them ----------
 const player=req=>JSON.parse(decodeURIComponent(req.headers.get('x-p')||'{}')),up=(client,why)=>new Response(null,{status:101,webSocket:client,headers:{'sec-websocket-protocol':'echoskim'}});
 const pair=()=>{const p=new WebSocketPair();return[p[0],p[1]]};
+// ---------- a line made of plain requests, for networks without live connections ----------
+// It looks like a socket to the room. What it has to say waits here until the player's next request takes it, and stays until that player has confirmed it.
+const b64=u=>{let s='';for(const x of u)s+=String.fromCharCode(x);return btoa(s)},un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+export const HOLD=2e4,FAST=350,QUIET=9e3;
+class Line{
+  constructor(id,sid){this.id=id;this.sid=sid;this.readyState=1;this.out=[];this.no=0;this.done=0;this.seen=Date.now();this.held=null;this.told=0;this.poll=true}
+  deserializeAttachment(){return{id:this.id}}
+  send(d){if(this.readyState!==1)return;const bin=typeof d!=='string';this.out.push([++this.no,bin?{b:b64(d)}:d]);if(this.out.length>900)this.out.shift();if(!bin||d[0]!==2)this.flush();else if(this.held)this.soon()}
+  close(c){if(this.readyState===3)return;this.readyState=3;this.code=c;this.flush()}
+  soon(){this.t||=setTimeout(()=>{this.t=0;if(this.told<this.no)this.flush()},FAST)} // places of others may travel together, everything else goes at once
+  flush(){const h=this.held;if(h){this.held=null;clearTimeout(this.max);h()}}
+  answer(){this.told=this.no;return{m:this.out,...(this.readyState===3?{x:this.code||1000}:{})}}
+  // One request: what the player confirms, what the player says, then wait for something to tell.
+  async turn(b,hear){
+    this.seen=Date.now();this.out=this.out.filter(m=>m[0]>b.a);
+    if(b.q.length&&b.n>this.done){this.done=b.n;for(const m of b.q.slice(0,200)){if(this.readyState!==1)break;if(typeof m==='string')hear(m);else if(m&&typeof m.b==='string'&&m.b.length<90)try{hear(un64(m.b))}catch(e){}}}
+    if(b.q.length)return this.answer();this.flush();
+    if(this.readyState===1&&!this.out.some(m=>typeof m[1]==='string'||m[1].b[0]!=='A'||m[1].b[1]!=='g'))await new Promise(r=>{this.held=r;this.max=setTimeout(()=>{if(this.held===r)this.flush()},HOLD);if(this.out.length)this.soon()});
+    this.seen=Date.now();return this.answer()}
+}
 export class Room{
-  constructor(ctx){this.ctx=ctx;this.busy=new Map();
+  constructor(ctx){this.ctx=ctx;this.busy=new Map();this.gone=new Set();
     ctx.blockConcurrencyWhile(async()=>{const s=await ctx.storage.get('s');this.map=new Map();for(const w of ctx.getWebSockets()){const a=w.deserializeAttachment();if(a&&w.readyState===1)this.map.set(a.id,w)}
       this.core=new RoomCore({now:()=>Date.now(),send:(id,d)=>{const w=this.map.get(id);if(w)try{w.send(d)}catch(e){}},cut:(id,c)=>{const w=this.map.get(id);if(w){this.map.delete(id);try{w.close(c,'')}catch(e){}}},save:s=>{s?ctx.storage.put('s',s):ctx.storage.deleteAll()},wake:t=>{t===null?ctx.storage.deleteAlarm():ctx.storage.setAlarm(t)},
         // A phone can go silent without closing the line. The page asks for a sign of life every 10 seconds; the room answers in its sleep.
-        stale:id=>{const w=this.map.get(id),a=w&&ctx.getWebSocketAutoResponseTimestamp&&ctx.getWebSocketAutoResponseTimestamp(w);return!!a&&Date.now()-Math.max(+a,(this.core.mem[id]||{}).seen||0)>35e3}},s);
-      ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping','pong'))})}
+        stale:id=>{const w=this.map.get(id);if(w&&w.poll)return Date.now()-w.seen>35e3;const a=w&&ctx.getWebSocketAutoResponseTimestamp&&ctx.getWebSocketAutoResponseTimestamp(w);return!!a&&Date.now()-Math.max(+a,(this.core.mem[id]||{}).seen||0)>35e3}},s);
+      ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping','pong'));
+      if(s)for(const p of Object.values(s.pl))if(p.on&&!this.map.has(p.id))this.core.gone(p.id)})} // a polling player from before a restart: their next request brings them back
+  async poll(p,b,make){
+    if(make&&this.core.s&&this.core.s.code!==make)return new Response('taken',{status:409});if(this.gone.has(b.id))return Response.json({m:[],x:4001});let w=this.map.get(p.id);
+    if(!w||w.sid!==b.id){
+      if(b.bye)return Response.json({m:[],x:1000});const why=make?null:this.core.deny(p.id,p.acc);if(why)return Response.json({m:[[1,J({t:'bye',why})]],x:4004});
+      const old=w;w=new Line(p.id,b.id);w.no=w.told=b.a|0;w.done=(b.n|0)-(b.q.length?1:0);this.map.set(p.id,w);if(old){if(old.sid)this.gone.add(old.sid);try{old.close(4001,'')}catch(e){}}this.core.join(p,make)}
+    const hear=m=>{if(m==='ping')w.send('pong');else this.webSocketMessage(w,typeof m==='string'?m:m.buffer.slice(m.byteOffset,m.byteOffset+m.byteLength))};
+    if(b.bye){b.q.push('');await w.turn(b,hear);if(this.map.get(p.id)===w)this.webSocketClose(w);return Response.json({m:[],x:1000})}
+    const r=await w.turn(b,hear);
+    clearTimeout(w.idle);if(w.readyState===3)this.gone.add(w.sid);else w.idle=setTimeout(()=>{if(!w.held&&Date.now()-w.seen>=QUIET-100&&this.map.get(p.id)===w){this.map.delete(p.id);w.readyState=3;this.core.gone(p.id)}},QUIET);
+    return Response.json(r)}
   async fetch(req){
-    const u=new URL(req.url),p=player(req);if(u.pathname==='/look')return Response.json({why:this.core.deny('?')});
+    const u=new URL(req.url),p=player(req);if(u.pathname==='/poll'){const q=u.searchParams,k=q.get('make');if(k&&this.core.s)return new Response('taken',{status:409});return this.poll(p,await req.json(),k?{code:k,kind:q.get('kind'),mode:q.get('mode'),diff:q.get('diff')}:null)}
+    if(u.pathname==='/look')return Response.json({why:this.core.deny('?')});
     const make=u.searchParams.get('make');if(make&&this.core.s)return new Response('taken',{status:409});
     const[c,s]=pair(),why=make?null:this.core.deny(p.id,p.acc);this.ctx.acceptWebSocket(s,[p.id]);
     if(why){s.send(J({t:'bye',why}));s.close(4004,why);return up(c)}
-    const old=this.map.get(p.id);s.serializeAttachment({id:p.id});this.map.set(p.id,s);if(old)try{old.close(4001,'')}catch(e){}
+    const old=this.map.get(p.id);s.serializeAttachment({id:p.id});this.map.set(p.id,s);if(old&&old.sid)this.gone.add(old.sid);if(old)try{old.close(4001,'')}catch(e){}
     this.core.join(p,make?{code:make,kind:u.searchParams.get('kind'),mode:u.searchParams.get('mode'),diff:u.searchParams.get('diff')}:null);return up(c)}
   webSocketMessage(w,m){
     const a=w.deserializeAttachment();if(!a||this.map.get(a.id)!==w)return;const n=Date.now(),b=this.busy.get(a.id)||{t:n,n:0};if(n-b.t>1e3){b.t=n;b.n=0}this.busy.set(a.id,b);if(++b.n>60)return;
@@ -151,10 +183,18 @@ export class Room{
   alarm(){this.core.alarm()}
 }
 export class Hub{
-  constructor(ctx){this.ctx=ctx;const wrap=w=>({ws:w,get:()=>w.deserializeAttachment()||{ref:'',fr:[]},set:a=>w.serializeAttachment(a),send:d=>{try{w.send(d)}catch(e){}}});this.wrap=wrap;
-    this.core=new HubCore({now:()=>Date.now(),conns:()=>ctx.getWebSockets().filter(w=>w.readyState===1).map(wrap)});ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping','pong'))}
+  constructor(ctx){this.ctx=ctx;this.v={};const wrap=w=>({ws:w,get:()=>w.deserializeAttachment()||{ref:'',fr:[]},set:a=>w.serializeAttachment(a),send:d=>{try{w.send(d)}catch(e){}}});this.wrap=wrap;
+    this.core=new HubCore({now:()=>Date.now(),conns:()=>[...ctx.getWebSockets().filter(w=>w.readyState===1).map(wrap),...Object.values(this.v).map(o=>this.line(o))]});ctx.blockConcurrencyWhile(async()=>{this.v=await ctx.storage.get('v')||{}});ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping','pong'))}
+  // Polling players ask every few seconds instead of holding a line, so this object can go back to sleep in between.
+  line(o){return{ws:o,get:()=>o.a,set:a=>{o.a=a},send:d=>{o.q.push([++o.no,d]);if(o.q.length>60)o.q.shift()}}}
+  prune(){for(const k in this.v)if(Date.now()-this.v[k].at>45e3){const o=this.v[k];delete this.v[k];this.core.left(this.line(o))}}
+  async poll(p,b){
+    this.prune();let o=this.v[b.id];if(b.bye){if(o){delete this.v[b.id];this.core.left(this.line(o))}await this.ctx.storage.put('v',this.v);return Response.json({m:[],x:1000})}
+    if(!o){o=this.v[b.id]={a:{ref:p.ref,name:p.name,fr:p.fr,sent:[]},q:[],no:b.a|0,done:(b.n|0)-(b.q.length?1:0),at:Date.now()};this.core.join(this.line(o))}
+    o.at=Date.now();o.q=o.q.filter(m=>m[0]>b.a);if(b.q.length&&b.n>o.done){o.done=b.n;for(const m of b.q.slice(0,20))if(typeof m==='string'&&m.length<2e3)this.core.text(this.line(o),m)}
+    await this.ctx.storage.put('v',this.v);return Response.json({m:o.q,w:1e4})}
   async fetch(req){
-    const u=new URL(req.url);if(u.pathname==='/ok')return Response.json({ok:true});if(u.pathname==='/set'){for(const x of await req.json())this.core.set(x.ref,x.fr);return Response.json({ok:true})}if(u.pathname==='/tell'){const x=await req.json();this.core.tell(x.ref,x.m);return Response.json({ok:true})}
+    const u=new URL(req.url);if(u.pathname==='/poll')return this.poll(player(req),await req.json());if(Object.keys(this.v).length)this.prune();if(u.pathname==='/ok')return Response.json({ok:true});if(u.pathname==='/set'){for(const x of await req.json())this.core.set(x.ref,x.fr);return Response.json({ok:true})}if(u.pathname==='/tell'){const x=await req.json();this.core.tell(x.ref,x.m);return Response.json({ok:true})}
     const p=player(req),[c,s]=pair();this.ctx.acceptWebSocket(s);s.serializeAttachment({ref:p.ref,name:p.name,fr:p.fr,sent:[]});this.core.join(this.wrap(s));return up(c)}
   webSocketMessage(w,m){if(typeof m==='string'&&m.length<2e3)this.core.text(this.wrap(w),m)}
   webSocketClose(w){this.core.left(this.wrap(w));try{w.close(1000,'')}catch(e){}}

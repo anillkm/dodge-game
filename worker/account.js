@@ -48,7 +48,8 @@ export async function account(path,b,{db,env,now,no,out,auth,sign,same,take}){
   if(path==='/api/account/load'){const me=await nameOf(db,u.pid);if(b.rev===u.rev)return out({...all(env,u.uid),same:true,id:me&&me.id,name:me&&me.name});return out({...all(env,u.uid),id:me&&me.id,name:me&&me.name,...await saveOf(db,u.uid)})}
   if(path==='/api/account/save'){
     const s=b.save;if(!s||typeof s!=='object'||s.v!==1||!Number.isFinite(s.xp))return no('Bad save');for(const k of['acct','alt','nick'])delete s[k];
-    const r=await db.prepare('UPDATE users SET save=?,rev=rev+1,at=? WHERE uid=? AND rev=?').bind(JSON.stringify(s),now,u.uid,b.rev|0).run();if(!r.meta.changes)return out({conflict:true,...await saveOf(db,u.uid)});return out({rev:(b.rev|0)+1});
+    const r=await db.prepare('UPDATE users SET save=?,rev=rev+1,at=? WHERE uid=? AND rev=?').bind(JSON.stringify(s),now,u.uid,b.rev|0).run();if(!r.meta.changes){const c=await saveOf(db,u.uid);if(c.rev===(b.rev|0)+1&&JSON.stringify(c.save)===JSON.stringify(s))return out({rev:c.rev}); // the same save again, because the first answer got lost
+      return out({conflict:true,...c})};return out({rev:(b.rev|0)+1});
   }
   if(path==='/api/account/data'){
     const q=(t,c)=>u.pid?db.prepare(`SELECT ${c} FROM ${t} WHERE pid=?`).bind(u.pid).all().then(r=>r.results):[],g=await db.prepare('SELECT sub,at FROM users WHERE uid=?').bind(u.uid).first();
