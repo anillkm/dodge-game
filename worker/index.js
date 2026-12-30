@@ -48,9 +48,9 @@ async function setup(db){
 // 1 run in 1,000 meets Absolute Death, 1 in 1,000 Absolute Life. Drawn from the ticket's own number, so it can be checked when the run comes back.
 async function fateOf(id,m){const h=await sha(secret+'fate'+id);return lot(parseInt(h.slice(0,8),16),parseInt(h.slice(8,14),16),m)}
 // A single look at Absolute Death for the owner's own account, switched on by hand (moderate.yml, owner-scene). It ends once seen,
-// is never announced on the menu, and nobody else's chances change.
+// is never announced on the menu, and nobody else's chances change. scene1 is the same for one other player, chosen by hand (fate-once): 'pid|until'.
 const owner=async(db,env,pid)=>!!(env.OWNER_UID&&typeof pid==='string'&&pid&&await db.prepare('SELECT 1 AS x FROM users WHERE uid=? AND pid=?').bind(env.OWNER_UID,pid).first());
-async function scene(db,env,pid,now){if(!pid||!env.OWNER_UID)return null;const m=await db.prepare("SELECT v FROM meta WHERE k='scene'").first();return m&&+m.v>now&&await owner(db,env,pid)?{doom:10+Math.random()*10}:null}
+async function scene(db,env,pid,now){if(!pid||typeof pid!=='string')return null;const o=await db.prepare("SELECT v FROM meta WHERE k='scene1'").first();if(o){const[w,u]=o.v.split('|');if(w===pid&&+u>now)return{doom:10+Math.random()*10}}if(!env.OWNER_UID)return null;const m=await db.prepare("SELECT v FROM meta WHERE k='scene'").first();return m&&+m.v>now&&await owner(db,env,pid)?{doom:10+Math.random()*10}:null}
 async function sign(t){const k=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);return hex(await crypto.subtle.sign('HMAC',k,enc.encode(t)))}
 const same=(a,b)=>{if(a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0};
 // Addresses are only ever stored as a salted hash that changes daily.
@@ -125,7 +125,7 @@ async function api(req,env,url){
   const ticket=async v=>{const p=String(v||'').split('.');if(p.length!==5||!same(await sign(p.slice(0,4).join('.')),p[4]))return{error:'Bad ticket'};if(now-p[1]>6*36e5)return{error:'Ticket expired'};return{id:p[0],at:+p[1],mode:p[2],diff:p[3]}},take=async id=>(await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run()).meta.changes;
   if(path==='/api/submit'){
     const tk=await ticket(b.ticket);if(tk.error)return no(tk.error,403);const{id,at:ts,mode:m,diff:d}=tk;if(m!==b.mode||d!==(FIXED[m]||b.diff))return no('Ticket is for another mode',403);
-    const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);if(!await limit(db,'r'+pl.id+dayKey(now),600,now))return no('Too many tries. Come back tomorrow.',429);if(b.run&&b.run.fate==='death'&&await owner(db,env,pl.id))await db.prepare("DELETE FROM meta WHERE k='scene'").run();const why=plausible(b.run,m,d,(now-ts)/1000);if(why)return no(why,422);
+    const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);if(!await limit(db,'r'+pl.id+dayKey(now),600,now))return no('Too many tries. Come back tomorrow.',429);if(b.run&&b.run.fate==='death')await db.prepare("DELETE FROM meta WHERE k='scene1' AND v LIKE ?||'|%'").bind(pl.id).run();if(b.run&&b.run.fate==='death'&&await owner(db,env,pl.id))await db.prepare("DELETE FROM meta WHERE k='scene'").run();const why=plausible(b.run,m,d,(now-ts)/1000);if(why)return no(why,422);
     if(m==='daily'){const x=await decree(db,dayKey(+ts));if(x&&b.run.rule!==x.rule)return no('This run was played without the rule of the day, so it stays on this device. Reload the page for the next one.',412)}
     const first=await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run();if(!first.meta.changes)return no('This run was already submitted',409);
     // A run that began before the rankings were reset belongs to the old ones. It still counts for the league.

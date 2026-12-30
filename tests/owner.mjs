@@ -31,4 +31,10 @@ await login('222222');assert.equal(has(),base,'not on the list');await C.signOut
  await q("INSERT INTO meta(k,v) VALUES('scene',?)").bind(String(Date.now()+1e6)).run();const f=(await go(A.id)).fate;assert.ok(f.doom>=10&&f.doom<=20);for(let i=0;i<20;i++){const x=(await go(B.id)).fate;assert.ok(!x||!(x.doom<15))}assert.ok((await go(A.id)).fate.doom,'still there if the run was left early');
  const t=(await go(A.id)).ticket,n0=Date.now;Date.now=()=>n0()+3e4;const r=await post('/api/submit',{ticket:t,mode:'endless',diff:'standard',auth:A,run:{score:200,time:14,waves:0,wave:1,grazes:2,echo:0,phase:0,events:0,upgrades:0,log:[],fate:'death'}});assert.equal(r.all,1);Date.now=n0;
  assert.equal((await q("SELECT COUNT(*) AS n FROM meta WHERE k='scene'").first()).n,0);assert.deepEqual((await(await fetch('/api/home')).json()).fates,[])}
+// the same for one chosen player, set by the real moderation SQL, gone after one run
+{const {execFileSync}=await import('node:child_process'),q=x=>env.DB.prepare(x),mk=async n=>(await post('/api/name',{name:n})).auth,A=await mk('Secilen'),B=await mk('Digeri');
+ const sql=execFileSync('node',['tools/moderate.mjs'],{env:{...process.env,ACTION:'fate-once',PLAYER:'Secilen'}}).toString().trim();await q(sql).run();
+ for(const[mode,diff]of[['endless','hairline'],['rush','standard'],['daily','standard'],['bossrush','standard']]){const f=(await post('/api/start',{mode,diff,p:A.id})).fate;assert.ok(f.doom>=10&&f.doom<=20,mode);const o=(await post('/api/start',{mode,diff,p:B.id})).fate;assert.ok(!o||!(o.doom<15))}
+ const t=(await post('/api/start',{mode:'endless',diff:'standard',p:A.id})).ticket,n0=Date.now;Date.now=()=>n0()+3e4;await post('/api/submit',{ticket:t,mode:'endless',diff:'standard',auth:A,run:{score:200,time:14,waves:0,wave:1,grazes:2,echo:0,phase:0,events:0,upgrades:0,log:[],fate:'death'}});Date.now=n0;
+ assert.equal((await q("SELECT COUNT(*) AS n FROM meta WHERE k='scene1'").first()).n,0);const x=(await post('/api/start',{mode:'endless',diff:'standard',p:A.id})).fate;assert.ok(!x||!(x.doom<15))}
 console.log('owner checks ok');process.exit(0);

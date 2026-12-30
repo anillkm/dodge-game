@@ -1,7 +1,7 @@
 // Prints the SQL for one moderation action. Input comes from the environment and is escaped here.
 import {nameKey} from '../public/js/names.js';import {dayKey} from '../public/js/period.js';
 const q=s=>"'"+String(s).replace(/'/g,"''")+"'",day=q(dayKey()),a=process.env.ACTION,p=(process.env.PLAYER||'').trim(),who=`(SELECT id FROM players WHERE key=${q(nameKey(p))})`;
-if(/player/.test(a||'')&&!p){console.error('Type the nickname in the player box.');process.exit(1)}
+if(/player|fate-once/.test(a||'')&&!p){console.error('Type the nickname in the player box.');process.exit(1)}
 const once="NOT EXISTS(SELECT 1 FROM meta WHERE k='reset1')",cols={best:'board,period,pid,score,wave,title,at',champ:'day,pid,msg,edits,hidden,at',ghosts:'day,pid,score,path,at'};
 export const RESET=[...Object.entries(cols).flatMap(([t,c])=>[`INSERT INTO old_${t}(${c}) SELECT ${c} FROM ${t} WHERE ${once}`,`DELETE FROM ${t} WHERE ${once} AND EXISTS(SELECT 1 FROM old_${t} o WHERE ${c.split(',').map(x=>`o.${x}=${t}.${x}`).join(' AND ')})`]),`DELETE FROM reports WHERE ${once}`,"INSERT OR IGNORE INTO meta(k,v) VALUES('reset1',CAST(strftime('%s','now') AS INTEGER)*1000)"].join('; ');
 if(a)console.log({
@@ -13,10 +13,11 @@ if(a)console.log({
  'online-off':`INSERT INTO meta(k,v) VALUES('online','off') ON CONFLICT(k) DO UPDATE SET v='off'`,
  'online-on':`DELETE FROM meta WHERE k='online'`,
  'owner-scene':`INSERT INTO meta(k,v) VALUES('scene',CAST(strftime('%s','now') AS INTEGER)*1000+7*86400000) ON CONFLICT(k) DO UPDATE SET v=excluded.v`,
+ 'fate-once':`INSERT INTO meta(k,v) SELECT 'scene1',id||'|'||(CAST(strftime('%s','now') AS INTEGER)*1000+30*86400000) FROM players WHERE key=${q(nameKey(p))} ON CONFLICT(k) DO UPDATE SET v=excluded.v`,
  show:`SELECT p.name,c.msg,c.hidden,c.edits,(SELECT COUNT(*) FROM reports r WHERE r.day=c.day AND r.pid=c.pid) AS reports FROM champ c JOIN players p ON p.id=c.pid WHERE c.day=${day}`,
  'remove-message':`UPDATE champ SET hidden=1 WHERE day=${day}`,
  'restore-message':`UPDATE champ SET hidden=0 WHERE day=${day}; DELETE FROM reports WHERE day=${day}`,
  'ban-player':`UPDATE players SET banned=1 WHERE key=${q(nameKey(p))}`,
  'unban-player':`UPDATE players SET banned=0 WHERE key=${q(nameKey(p))}`,
- 'delete-player':`DELETE FROM best WHERE pid=${who}; DELETE FROM champ WHERE pid=${who}; DELETE FROM reports WHERE pid=${who}; DELETE FROM fates WHERE pid=${who}; UPDATE decrees SET pid='' WHERE pid=${who}; DELETE FROM rival_hits WHERE pid=${who}; UPDATE rival SET last='' WHERE last=${who}; DELETE FROM friends WHERE pid=${who} OR fid=${who}; DELETE FROM blocks WHERE pid=${who} OR fid=${who}; DELETE FROM lg WHERE pid=${who}; DELETE FROM ghosts WHERE pid=${who}; DELETE FROM old_best WHERE pid=${who}; DELETE FROM old_champ WHERE pid=${who}; DELETE FROM old_ghosts WHERE pid=${who}; DELETE FROM duels WHERE pid=${who}; DELETE FROM duel_runs WHERE pid=${who} OR duel NOT IN (SELECT id FROM duels); UPDATE users SET pid=NULL WHERE pid=${who}; DELETE FROM players WHERE key=${q(nameKey(p))}`,
+ 'delete-player':`DELETE FROM meta WHERE k='scene1' AND v LIKE ${who}||'|%'; DELETE FROM best WHERE pid=${who}; DELETE FROM champ WHERE pid=${who}; DELETE FROM reports WHERE pid=${who}; DELETE FROM fates WHERE pid=${who}; UPDATE decrees SET pid='' WHERE pid=${who}; DELETE FROM rival_hits WHERE pid=${who}; UPDATE rival SET last='' WHERE last=${who}; DELETE FROM friends WHERE pid=${who} OR fid=${who}; DELETE FROM blocks WHERE pid=${who} OR fid=${who}; DELETE FROM lg WHERE pid=${who}; DELETE FROM ghosts WHERE pid=${who}; DELETE FROM old_best WHERE pid=${who}; DELETE FROM old_champ WHERE pid=${who}; DELETE FROM old_ghosts WHERE pid=${who}; DELETE FROM duels WHERE pid=${who}; DELETE FROM duel_runs WHERE pid=${who} OR duel NOT IN (SELECT id FROM duels); UPDATE users SET pid=NULL WHERE pid=${who}; DELETE FROM players WHERE key=${q(nameKey(p))}`,
 }[a]);
