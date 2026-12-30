@@ -73,7 +73,7 @@ let prev=[];function pad(){
   if(!navigator.getGamepads)return null;let g=null;for(const q of navigator.getGamepads())if(q&&q.connected&&q.axes.length>1&&(!g||q.mapping==='standard'&&g.mapping!=='standard'||q.mapping===g.mapping&&q.timestamp>g.timestamp))g=q;if(!g)return null;
   const b=i=>!!(g.buttons[i]&&g.buttons[i].pressed),hit=i=>b(i)&&!prev[i];let x=g.axes[0],y=g.axes[1],d=Math.hypot(x,y);const dz=.16;if(d<dz)x=y=0;else{const m=Math.min(1,.12+.88*(d-dz)/(.88-dz));x=x/d*m;y=y/d*m}
   if(b(14))x=-1;if(b(15))x=1;if(b(12))y=-1;if(b(13))y=1;
-  if(playing()){if(hit(0)||hit(5)||hit(7))press()}else{const nav=hit(12)||hit(14)||y<-.6&&!(prev.y<-.6)||x<-.6&&!(prev.x<-.6)?-1:hit(13)||hit(15)||y>.6&&!(prev.y>.6)||x>.6&&!(prev.x>.6)?1:0;if(nav)handlers.nav&&handlers.nav(nav);if(hit(0))handlers.ok&&handlers.ok();if(hit(1))handlers.pause&&handlers.pause()}
+  if(playing()){if(hit(0)||hit(5)||hit(7))press()}else{const v=hit(12)||y<-.6&&!(prev.y<-.6)?-1:hit(13)||y>.6&&!(prev.y>.6)?1:0,h=hit(14)||x<-.6&&!(prev.x<-.6)?-1:hit(15)||x>.6&&!(prev.x>.6)?1:0;if(v||h)handlers.nav&&handlers.nav(v||h,!v);if(hit(0))handlers.ok&&handlers.ok();if(hit(1))handlers.pause&&handlers.pause()}
   if(hit(9))handlers.pause&&handlers.pause();prev=g.buttons.map(q=>q.pressed);prev.x=x;prev.y=y;return{x,y,focus:b(4)||b(6)};
 }
 export const pollMenu=()=>{pad()};

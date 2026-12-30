@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';import {lab} from './lab.mjs';
 const pw=createRequire(process.env.PW||import.meta.url)('playwright'),[site,eng='chromium',port='8101',part='all',only]=process.argv.slice(2),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const L=await lab(site,+port),MODES=['daily','event','rival','training','adventure','endless','bossrush','rush'],DIFFS=['calm','standard','sharp','brutal','hairline'],FIXED=['daily','event','rival'];
 const STATES={normal:'normal',main:'main address blocked',api:'main server way blocked',ws:'live connections blocked',google:'Google blocked',slow:'slow mobile internet',flaky:'connection keeps failing',drop:'cut in the middle of a run',off:'no connection at all'};
+for(const s of(only||'').split(',').filter(Boolean))if(!STATES[s]){console.log('no such state: '+s);process.exit(2)}
 const b=await pw[eng].launch(),T={},say=(m,s,ok,why='')=>{(T[m]||={})[s]=ok;if(!ok)console.log('FAIL',m,'|',STATES[s],'|',String(why).replace(/\s+/g,' ').slice(0,260))};let serial=0;
 async function open(state,guest){
   const n=++serial,sw=['off','drop'].includes(state),c=await b.newContext({viewport:{width:480,height:640},locale:'en-US',serviceWorkers:sw?'allow':'block'});c.setDefaultTimeout(30000);

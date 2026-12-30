@@ -24,13 +24,13 @@ import * as O from './online.js';
 import {T,fmt,fmtNow,setLang} from './lang.js';
 import {sync,signedIn} from './cloud.js';
 const {$}=UI,cv=$('#cv'),c=cv.getContext('2d',{alpha:false});
-let g=null,phase='menu',W=0,H=0,dpr=1,q=1,view={x:0,y:0,k:1},last=0,ticket=null,opts=null,tut=null,slow=0,frames=0,beat=false,hudc={};
+let g=null,phase='menu',W=0,H=0,dpr=1,q=1,view={x:0,y:0,k:1},last=0,ticket=null,opts=null,tut=null,slow=0,ticks=0,frames=0,beat=false,hudc={};
 {const v=store.set;setVolume({music:v.music,sfx:v.sfx,ui:v.ui,mute:v.mute})}refresh();setLang(store.set.lang);
 let trial=null;const eqp=()=>({...store.eq,...trial}); // trial: something from the shop, worn for one practice run
 let odd=false;const strange=()=>location.hostname==='localhost'&&window.__odd!==undefined?!!window.__odd:new Date().getHours()===0;
 function turn(){const v=strange();if(v!==odd){odd=v;setMix({odd});theme()}return odd}
 function theme(){const e=eqp(),t=themeOf(e.theme);setFx(store.set.fx);document.documentElement.dataset.fx=style.fx;setStyle(odd?{...t,...negStyle(t)}:t);setVoice({...t.voice,...(find('skin',e.skin).snd?{skin:find('skin',e.skin).snd}:{}),die:find('burst',e.burst).die||find('skin',e.skin).die});UI.applyThemeUI(odd);if(g){g.o.cos=cos();g.setWorld(g.wi)}}
-function layout(){document.documentElement.classList.toggle('lefty',store.set.lefty)}
+function layout(){const r=document.documentElement,s=store.set;r.classList.toggle('lefty',s.lefty);r.style.setProperty('--ds',Math.max(80,Math.min(160,s.dsize||104))+'px');r.style.setProperty('--da',Math.max(.3,Math.min(1,s.dalpha||1)))}
 const cos=()=>{const e=eqp();return{skin:e.skin,trail:e.trail,burst:e.burst,color:find('color',e.color).hex,theme:e.theme,aura:auraId(e)}};
 // ---------- sizing: the arena is drawn wherever the visible .slot sits ----------
 function size(){dpr=Math.min(window.devicePixelRatio||1,2)*q;W=innerWidth;H=innerHeight;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);place()}
@@ -128,18 +128,25 @@ function loop(now){
   requestAnimationFrame(loop);const raw=(now-last)/1000,dt=Math.min(.05,raw);last=now;if(!g||document.hidden)return;
   if(phase==='play'){input.mirror=g.has('mirror');poll();g.focus=input.focus;g.sync(beatNow());g.update(dt,input);if(g.net)N.frame(g);if(tut&&g.state==='play'){tut.hold=(tut.hold||0)-dt;if(TS[tut.i].run(dt))next()}if(phase==='play'){hud();if(!g.fate)setMix({odd,intensity:Math.min(1,.18+(g.mult-1)/7*.7+(g.boss?.3:0)+(g.ev.length?.15:0)+Math.min(.22,g.k*.04)),rate:g.has('overdrive')?1.12:g.mode==='rush'&&g.waveT>50?1.06:1,low:g.state==='dying'||g.lowT>0||g.slowT>.2||g.has('slowmo')||g.has('still')&&g.still2<.35})}}
   else{pollMenu();if(phase==='menu'&&UI.screen()==='home'||phase==='results'){g.sync(beatNow());if(phase==='menu')g.update(dt,botInput(g));else g.fx(dt)}}
-  if(phase!=='menu'||UI.screen()==='home')render(now/1000);UI.tickUI(now/1000);
+  if(phase==='menu'?UI.screen()==='home':phase!=='pause'||frames%4===0)render(now/1000);UI.tickUI(now/1000);
   // drop resolution when a device cannot keep up
-  if(frames%20===0&&(phase==='play'||phase==='menu'))place();
-  frames++;if(phase==='play'&&raw<.2){slow+=raw>.021?1:0}if(frames>=120){if(phase==='play'&&slow>55&&q>.62){q=Math.max(.6,q-.2);style.low=true;size()}frames=slow=0}
+  if(frames%20===0){if(phase==='play'||phase==='menu')place();hold()}
+  // A look every second at what this device manages. The slower it is, the bigger the step, and never back up in the same visit: a picture that keeps changing size is worse.
+  frames++;if((phase==='play'||phase==='menu')&&raw<.25){slow+=raw;ticks++}if(slow>=1){const f=ticks/slow;if(f<47&&q>.46){q=Math.max(.45,q*(f<30?.62:.8));style.low=true;size()}slow=ticks=0}
 }
+// ---------- the phone itself: its back gesture and its sleep ----------
+// Going back steps back inside the game. During a run it pauses, so a swipe from the edge never throws anybody out. From the first page it leaves, as anywhere else.
+let guard=false,lock=null,locking=false;
+function hold(){const busy=phase!=='menu'||UI.screen()!=='home';if(busy&&!guard)try{history.pushState({echoskim:1},'');guard=true}catch(e){}
+  const on=phase==='play'&&!document.hidden;if(on&&!lock&&!locking&&navigator.wakeLock){locking=true;navigator.wakeLock.request('screen').then(l=>{lock=l;l.addEventListener('release',()=>{lock=null})},()=>{lock={release(){}}}).finally(()=>{locking=false})}else if(!on&&lock){const l=lock;lock=null;try{l.release()}catch(e){}}}
+addEventListener('popstate',()=>{guard=false;if(phase==='play'){if(!['upgrade','netmenu'].includes(UI.screen()))pause()}else if(phase==='results')go.home();else if(phase==='menu')UI.back(go)});
 // ---------- wiring ----------
 setPlaying(()=>phase==='play'&&!!g&&!['upgrade','ready','over'].includes(g.state)&&!(g.net&&UI.screen()));setPlayer(()=>g&&g.player);
 on('pause',()=>{if(phase==='play'&&opts.net){if(UI.screen()==='netmenu'){UI.hide();clearInput();place()}else pause();return}if(phase==='play'&&g.state!=='upgrade')pause();else if(phase==='pause')UI.screen()==='pause'?go.resume():UI.pause(g,go);else UI.back(go)});
 on('restart',()=>{if(phase==='results'&&UI.screen()==='results'||phase==='play'&&!opts.net&&!tut&&g.state!=='upgrade')go.restart()});
 on('blur',()=>{if(phase==='play'&&!opts.net&&g.state==='play')pause()});
-on('mute',()=>{const v=store.set;v.mute=!v.mute;save();setVolume({mute:v.mute});UI.toast(v.mute?'Sound off':'Sound on')});on('nav',d=>UI.moveFocus(d));on('ok',()=>{const a=document.activeElement;if(a&&a!==document.body&&a.click)a.click();else UI.moveFocus(1)});
-on('key',(e,code)=>{if(UI.screen()==='upgrade')UI.upgrade.key(code);if((code==='Enter'||code==='Space')&&(document.activeElement===document.body||!document.activeElement)){if(UI.screen()==='home')go.play();else if(UI.screen()==='results'&&code==='Enter')go.restart()}});
+on('mute',()=>{const v=store.set;v.mute=!v.mute;save();setVolume({mute:v.mute});UI.toast(v.mute?'Sound off':'Sound on')});on('nav',(d,side)=>{if(!(side&&UI.nudge(d)))UI.moveFocus(d)});on('ok',()=>{const a=document.activeElement;if(a&&a!==document.body&&a.click)a.click();else UI.moveFocus(1)});
+on('key',(e,code)=>{if(phase!=='play'&&/^Arrow/.test(code)&&UI.arrow(code)){e.preventDefault();return}if(UI.screen()==='upgrade')UI.upgrade.key(code);if((code==='Enter'||code==='Space')&&(document.activeElement===document.body||!document.activeElement)){if(UI.screen()==='home')go.play();else if(UI.screen()==='results'&&code==='Enter')go.restart()}});
 $('#b-pause').onclick=pause;UI.setGo(go);document.addEventListener('visibilitychange',()=>{suspendAudio(document.hidden);if(document.hidden&&!(opts&&opts.net))pause();last=performance.now()});
 if(matchMedia('(pointer:coarse)').matches)document.documentElement.classList.add('touch');
 theme();layout();size();go.home();if(signedIn())sync();else if(store.nick&&!store.acct){const again=n=>store.nick&&!store.acct&&setName(store.nick).catch(e=>{if(!e.status&&n<20)setTimeout(()=>again(n+1),6e3+n*4e3)});again(0)} // the nickname was chosen while the server was out of reach
