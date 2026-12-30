@@ -19,6 +19,7 @@ jobs:
           - { name: every attack can be escaped, run: 'node tests/escape.mjs 120 && node tests/curve.mjs 16 endless 0,1,2,3,4 10 --check' }
           - { name: hazards stay clear, run: 'node tests/contrast.mjs http://localhost:8081/ 4 && node tests/contrast.mjs http://localhost:8081/ 4 ",odd:1"' }
           - { name: starts everywhere, run: 'node tests/smoke.mjs http://localhost:8080/ && node tests/offline.mjs $SITE' }
+          - { name: titles, run: 'node --no-warnings tests/titles.mjs $SITE' }
           - { name: alone 1, run: 'node --no-warnings tests/matrix.mjs $SITE chromium 8101 solo normal,main,api,ws,google' }
           - { name: alone 2, run: 'node --no-warnings tests/matrix.mjs $SITE chromium 8101 solo slow,flaky,drop,off' }
           - { name: together 1, run: 'node --no-warnings tests/matrix.mjs $SITE chromium 8101 online normal,main,api,ws' }

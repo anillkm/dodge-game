@@ -4,6 +4,7 @@ import {MODES,DIFFS} from './content.js';
 import {DRILLS} from './patterns.js';
 import {T,fmt,lang} from './lang.js';
 import {SITE} from './config.js';
+import {plate} from './plate.js';
 import {sfx} from './audio.js';
 import * as N from './net.js';
 import {net,pals} from './net.js';
@@ -44,8 +45,8 @@ export function lobby(){
   const me=r.pl.find(p=>p.slot===r.you)||{},host=me.host,on=r.pl.filter(p=>p.on),ready=on.filter(p=>p.ready||p.host).length,few=on.length<r.min,wait=on.some(p=>!p.ready&&!p.host),cap=s=>s[0].toUpperCase()+s.slice(1),url=SITE+'?o='+r.code;
   const free=pals.list?pals.list.friends.filter(f=>pals.on.has(f.ref)&&!r.pl.some(p=>p.name===f.name)):[],opts={kind:[['duel','Duel'],['group','Group']],mode:MODES.map(m=>[m.id,m.name]),diff:DIFFS.map(d=>[d.id,d.name]),drill:Object.keys(DRILLS).map(d=>[d,cap(d)])};
   const part={
-   list:`<h3>${on.length} of ${r.cap} players</h3><ul class="list opl">${r.pl.map(p=>`<li class="li ${p.on?'':'away'}"><div class="onm"><i style="--c:${/^#[0-9a-f]{6}$/i.test(p.look.color)?p.look.color:'#ffe14d'}"></i><span class="onm2"><b data-raw>${esc(nameOf(p))}</b><small>${(p.on?p.host?'Owner':p.ready?'Ready':'Not ready':'Away')+(p.slot===r.you?' (you)':'')}</small></span></div><div class="row">${p.ms?`<span class="num oms">${p.ms} ms</span>`:''}${host&&p.slot!==r.you?`<button class="btn osm" data-a="kick:${p.slot}">Remove</button>`:p.on&&(p.ready||p.host)?'<span class="ook" aria-hidden="true"></span>':''}</div></li>`).join('')}</ul>`,
-   pals:free.length&&r.pl.length<r.cap?`<h3>Friends online</h3><ul class="list">${free.map(f=>`<li class="li"><b data-raw>${esc(f.name)}</b><button class="btn osm" data-a="ask:${f.ref}">Invite</button></li>`).join('')}</ul>`:'',
+   list:`<h3>${on.length} of ${r.cap} players</h3><ul class="list opl">${r.pl.map(p=>`<li class="li ${p.on?'':'away'}"><div class="onm"><i style="--c:${/^#[0-9a-f]{6}$/i.test(p.look.color)?p.look.color:'#ffe14d'}"></i><span class="onm2"><b>${plate(nameOf(p),p.title)}</b><small>${(p.on?p.host?'Owner':p.ready?'Ready':'Not ready':'Away')+(p.slot===r.you?' (you)':'')}</small></span></div><div class="row">${p.ms?`<span class="num oms">${p.ms} ms</span>`:''}${host&&p.slot!==r.you?`<button class="btn osm" data-a="kick:${p.slot}">Remove</button>`:p.on&&(p.ready||p.host)?'<span class="ook" aria-hidden="true"></span>':''}</div></li>`).join('')}</ul>`,
+   pals:free.length&&r.pl.length<r.cap?`<h3>Friends online</h3><ul class="list">${free.map(f=>`<li class="li"><b>${plate(f.name,f.title)}</b><button class="btn osm" data-a="ask:${f.ref}">Invite</button></li>`).join('')}</ul>`:'',
    what:`<h3>${host?'What you play':'What you will play'}</h3>`,
    blurb:r.mode==='training'?'One minute of practice. The best score wins.':r.mode==='rush'?'One minute. The best score wins.':MODES.find(m=>m.id===r.mode).blurb,
    bar:host?`<button class="play" data-a="start" ${few?'disabled':''}>Start</button><p class="hint" role="status">${few?'Waiting for a second player.':wait?`${ready} of ${on.length} are ready`:'Everyone is ready'}</p>`:`<button class="play" data-a="ready">${me.ready?'Not ready':'Ready'}</button><p class="hint" role="status">${me.ready?'The owner starts the game.':'Press Ready when you want to play.'}</p>`};
@@ -64,7 +65,7 @@ let tab='';
 export async function friendsPage(quiet){
   if(!store.acct){U.askName(()=>store.acct?friendsPage():page(),T('Friends need a nickname, so they can find you.'));return}
   const draw=()=>{const l=pals.list,typed=quiet&&$('#fn')?$('#fn').value:'',foc=document.activeElement&&document.activeElement.id==='fn';
-    const row=(f,b,sub='')=>`<li class="li"><div class="onm"><span class="onm2"><b data-raw>${esc(f.name)}</b>${sub}</span></div><div class="row">${b}</div></li>`,on=f=>pals.on.has(f.ref),fr=l?l.friends.slice().sort((a,b)=>on(b)-on(a)):[];
+    const row=(f,b,sub='')=>`<li class="li"><div class="onm"><span class="onm2"><b>${plate(f.name,f.title)}</b>${sub}</span></div><div class="row">${b}</div></li>`,on=f=>pals.on.has(f.ref),fr=l?l.friends.slice().sort((a,b)=>on(b)-on(a)):[];
     kit.sheet('friends','Friends',`<form id="ff"><div class="row" style="flex-wrap:nowrap"><input type="text" id="fn" maxlength="14" autocomplete="off" spellcheck="false" aria-label="Your friend's nickname" placeholder="Your friend's nickname" value="${esc(typed)}"><button class="btn sun" type="submit">Add</button></div></form><p class="hint" id="fe" role="alert"></p>
      <p style="margin:6px 0 10px"><span>Or send your friend link. Your nickname:</span> <b data-raw>${esc(store.nick)}</b></p>${shareRow()}<input type="text" id="ol" readonly hidden aria-label="Friend link" style="margin-top:10px">
      ${!l?'<p class="hint">Loading</p>':`${l.asks.length?`<h3>Requests</h3><ul class="list">${l.asks.map(f=>row(f,`<button class="btn sun osm" data-a="yes:${f.ref}">Accept</button><button class="btn osm" data-a="no:${f.ref}">Decline</button><button class="btn osm" data-a="block:${f.ref}">Block</button>`)).join('')}</ul>`:''}
@@ -89,7 +90,7 @@ export const hideAsk=()=>{if(showing){showing.style.display='none'}};export cons
 export function results(rows,rec,mine){
   const me=rows.find(x=>x.slot===mine)||{rank:0},top=rows.filter(x=>x.rank===1),L=rec&&rec.L1,duel=rows.length===2;
   const title=!me.rank?'The round is over':me.rank===1?top.length>1?'A draw':duel?'You win':'You are first':duel?'They win':null;
-  U.form('netres',`<div class="over"><div class="card"><h2 ${title?'':'data-raw'}>${title||`${T('Place')} ${me.rank}`}</h2><table class="ores"><tr><th>Place</th><th>Player</th><th>Survived</th><th>Score</th></tr>${rows.map(x=>`<tr class="${x.slot===mine?'you':''}"><td class="num">${x.rank}</td><td class="nm"><span data-raw>${esc(nameOf(x))}</span>${x.left?'<small>Left the game</small>':x.win?'<small>Finished</small>':''}</td><td class="num" data-raw>${kit.dur(x.time)}</td><td class="num">${fmt(x.score)}</td></tr>`).join('')}</table>
+  U.form('netres',`<div class="over"><div class="card"><h2 ${title?'':'data-raw'}>${title||`${T('Place')} ${me.rank}`}</h2><table class="ores"><tr><th>Place</th><th>Player</th><th>Survived</th><th>Score</th></tr>${rows.map(x=>`<tr class="${x.slot===mine?'you':''}"><td class="num">${x.rank}</td><td class="nm">${plate(nameOf(x),x.title)}${x.left?'<small>Left the game</small>':x.win?'<small>Finished</small>':''}</td><td class="num" data-raw>${kit.dur(x.time)}</td><td class="num">${fmt(x.score)}</td></tr>`).join('')}</table>
    ${rec?`<p class="pb" style="margin:12px 0 0"><span class="coin num">+${rec.coins}</span> <span class="num">+${fmt(rec.xp)} XP</span></p>`:''}${L&&rec.L0&&L.level>rec.L0.level?`<p class="pb new">Level ${L.level}</p>`:''}<p class="hint">Online scores do not count for the rankings.</p>
    <div class="row" style="margin-top:14px"><button class="play" data-a="again" style="flex:1">Play again</button></div><div class="row" style="margin-top:10px"><button class="btn" data-a="room" style="flex:1">Back to room</button><button class="btn" data-a="menu" style="flex:1">Menu</button></div></div></div>`,
    {again:()=>{if(!net.room){page();return}N.send({t:'ready',v:true});lobby()},room:()=>net.room?lobby():page(),menu:()=>{N.leave();go.home()}})}

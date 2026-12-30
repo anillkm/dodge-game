@@ -1,6 +1,7 @@
 // Friends, blocks and the door to the online rooms. Rooms and presence themselves live in worker/online.js.
 import {nameKey} from '../public/js/names.js';
 import {look,CAP} from './online.js';
+import {COLS,JOIN,shown,worn} from './titles.js';
 export const tables=[
   // One row says "pid asked fid". Two rows, both ok, are a friendship.
   'CREATE TABLE IF NOT EXISTS friends(pid TEXT NOT NULL,fid TEXT NOT NULL,ok INTEGER NOT NULL DEFAULT 0,at INTEGER NOT NULL,PRIMARY KEY(pid,fid)) WITHOUT ROWID','CREATE INDEX IF NOT EXISTS friends_fid ON friends(fid)',
@@ -10,13 +11,14 @@ const MAX=100,A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',code=()=>[...crypto.getRandom
 const mark=async(sha,pid)=>(await sha('friend'+pid)).slice(0,12);
 const marked=(sha,l)=>Promise.all(l.map(async x=>({id:x.id,name:x.name,ref:await mark(sha,x.id)})));
 const mates=async(db,pid)=>(await db.prepare('SELECT p.id,p.name FROM friends f JOIN players p ON p.id=f.fid WHERE f.pid=? AND f.ok=1 AND p.banned=0 ORDER BY p.name LIMIT 100').bind(pid).all()).results;
-async function lists(db,sha,pid){
-  const q=async(s)=>marked(sha,(await db.prepare(s).bind(pid).all()).results),bare=l=>l.map(({ref,name})=>({ref,name}));
-  return{friends:bare(await marked(sha,await mates(db,pid))),asks:bare(await q('SELECT p.id,p.name FROM friends f JOIN players p ON p.id=f.pid WHERE f.fid=? AND f.ok=0 AND p.banned=0 ORDER BY f.at DESC LIMIT 50')),sent:bare(await q('SELECT p.id,p.name FROM friends f JOIN players p ON p.id=f.fid WHERE f.pid=? AND f.ok=0 ORDER BY f.at DESC LIMIT 50')),blocked:bare(await q('SELECT p.id,p.name FROM blocks b JOIN players p ON p.id=b.fid WHERE b.pid=? ORDER BY b.at DESC LIMIT 100'))}}
+async function lists(db,env,sha,pid){
+  const q=async(s)=>marked(sha,(await db.prepare(s).bind(pid).all()).results),bare=l=>l.map(({ref,name,title})=>({ref,name,...(title?{title}:{})})),
+    mine=async()=>{const l=(await db.prepare('SELECT p.id,p.name,'+COLS()+' FROM friends f JOIN players p ON p.id=f.fid'+JOIN+'WHERE f.pid=? AND f.ok=1 AND p.banned=0 ORDER BY p.name LIMIT 100').bind(pid).all()).results,m=await marked(sha,l);(await shown(db,env,l)).forEach((x,i)=>{m[i].title=x.title});return m};
+  return{friends:bare(await mine()),asks:bare(await q('SELECT p.id,p.name FROM friends f JOIN players p ON p.id=f.pid WHERE f.fid=? AND f.ok=0 AND p.banned=0 ORDER BY f.at DESC LIMIT 50')),sent:bare(await q('SELECT p.id,p.name FROM friends f JOIN players p ON p.id=f.fid WHERE f.pid=? AND f.ok=0 ORDER BY f.at DESC LIMIT 50')),blocked:bare(await q('SELECT p.id,p.name FROM blocks b JOIN players p ON p.id=b.fid WHERE b.pid=? ORDER BY b.at DESC LIMIT 100'))}}
 const hub=env=>env.HUB&&env.HUB.get(env.HUB.idFromName('hub'));
 const push=async(env,path,o)=>{try{const h=hub(env);if(h)await h.fetch('https://hub'+path,{method:'POST',body:JSON.stringify(o)})}catch(e){}}; // presence is a bonus: friends work without it
 export async function post(b,me,{db,env,now,out,no,sha,limit}){
-  const ref=await mark(sha,me.id),L=async()=>out({me:ref,...await lists(db,sha,me.id)}),news=async(...ids)=>push(env,'/set',await Promise.all(ids.map(async i=>({ref:await mark(sha,i),fr:(await marked(sha,await mates(db,i))).map(x=>x.ref)}))));
+  const ref=await mark(sha,me.id),L=async()=>out({me:ref,...await lists(db,env,sha,me.id)}),news=async(...ids)=>push(env,'/set',await Promise.all(ids.map(async i=>({ref:await mark(sha,i),fr:(await marked(sha,await mates(db,i))).map(x=>x.ref)}))));
   const byRef=async()=>{if(!/^[a-f0-9]{12}$/.test(b.ref||''))return null;const l=(await db.prepare('SELECT p.id,p.name FROM players p WHERE p.id IN (SELECT fid FROM friends WHERE pid=?1 UNION SELECT pid FROM friends WHERE fid=?1 UNION SELECT fid FROM blocks WHERE pid=?1)').bind(me.id).all()).results;return(await marked(sha,l)).find(x=>x.ref===b.ref)||null};
   if(b.do==='list')return L();
   const link=id=>[db.prepare('INSERT INTO friends(pid,fid,ok,at) VALUES(?,?,1,?) ON CONFLICT(pid,fid) DO UPDATE SET ok=1,at=excluded.at').bind(me.id,id,now),db.prepare('INSERT INTO friends(pid,fid,ok,at) VALUES(?,?,1,?) ON CONFLICT(pid,fid) DO UPDATE SET ok=1,at=excluded.at').bind(id,me.id,now)];
@@ -56,7 +58,7 @@ async function enter(path,sp,who,{db,env,no,sha,auth,limit},go){
   const C=/^[A-Z0-9]{6}$/,room=c=>env.ROOMS.get(env.ROOMS.idFromName(c)),pl=who.auth?await auth(who.auth):null;
   try{
     if(path==='/api/online/hub'){if(!pl)return no('Pick a nickname first',403);return await go(hub(env),{hub:1,ref:await mark(sha,pl.id),name:pl.name,fr:(await marked(sha,await mates(db,pl.id))).map(x=>x.ref)},'https://hub/')}
-    if(!pl&&!/^[a-f0-9]{32}$/.test(who.guest||''))return no('Bad request');const g=pl?null:await sha('guest'+who.guest),dv=/^[a-z0-9]{8,24}$/.test(who.dev||'')?who.dev:'x',p=pl?{id:pl.id+'~'+dv,acc:pl.id,name:pl.name,look:look(who.look)}:{id:'g'+g.slice(0,20)+'~'+dv,acc:'g'+g.slice(0,20),name:'Guest '+(1000+parseInt(g.slice(20,28),16)%9000),guest:1,look:look(who.look)};if(Number.isSafeInteger(who.k))p.k=who.k;
+    if(!pl&&!/^[a-f0-9]{32}$/.test(who.guest||''))return no('Bad request');const g=pl?null:await sha('guest'+who.guest),dv=/^[a-z0-9]{8,24}$/.test(who.dev||'')?who.dev:'x',p=pl?{id:pl.id+'~'+dv,acc:pl.id,name:pl.name,title:await worn(db,env,pl.id),look:look(who.look)}:{id:'g'+g.slice(0,20)+'~'+dv,acc:'g'+g.slice(0,20),name:'Guest '+(1000+parseInt(g.slice(20,28),16)%9000),guest:1,look:look(who.look)};if(Number.isSafeInteger(who.k))p.k=who.k;
     if(path==='/api/online/join'){const c=(sp.get('c')||'').toUpperCase();return C.test(c)?await go(room(c),p,'https://room/'):no('Bad request')}
     if(path==='/api/online/new'){if(!await limit('on',400))return no('Too many tries. Come back tomorrow.',429);const k=Object.hasOwn(CAP,sp.get('kind')||'')?sp.get('kind'):'duel',w=x=>/^[a-z]{2,12}$/.test(sp.get(x)||'')?sp.get(x):'';for(let i=0;i<4;i++){const c=code(),r=await go(room(c),p,`https://room/?make=${c}&kind=${k}&mode=${w('mode')}&diff=${w('diff')}`);if(r.status!==409)return r}}
   }catch(e){console.error('online',e&&e.message);return no('Online is full today',503)}

@@ -14,7 +14,7 @@ import {hash} from './rng.js';
 import {glow,rgba,TAU} from './draw.js';
 import {initAudio,setTrack,setMix,setVoice,cue,beatNow,setVolume,sfx,suspendAudio} from './audio.js';
 import {keepCopy,fresh} from './app.js';
-import {lotOf,sendWaiting,startRun,submit,saveLocal,setName} from './leaderboard.js';
+import {lotOf,sendWaiting,startRun,submit,saveLocal,setName,wearTitle} from './leaderboard.js';
 import * as X from './friends.js';
 import {adBreak} from './breaks.js';
 import * as UI from './ui.js';
@@ -144,6 +144,6 @@ $('#b-pause').onclick=pause;UI.setGo(go);document.addEventListener('visibilitych
 if(matchMedia('(pointer:coarse)').matches)document.documentElement.classList.add('touch');
 theme();layout();size();go.home();if(signedIn())sync();else if(store.nick&&!store.acct){const again=n=>store.nick&&!store.acct&&setName(store.nick).catch(e=>{if(!e.status&&n<20)setTimeout(()=>again(n+1),6e3+n*4e3)});again(0)} // the nickname was chosen while the server was out of reach
 document.fonts&&document.fonts.ready.then(()=>place());last=performance.now();requestAnimationFrame(loop);{const c=X.duelParam();if(c)UI.duelOpen(c,go);O.setup(UI,go,UI.kit);const oc=N.codeParam(),fn=N.friendParam();if(oc)O.resume(oc);else if(fn)O.friendOpen(fn);else O.resume();setTimeout(N.wakeHub,1500)}X.loadGhost();
-keepCopy(()=>phase==='menu'&&UI.screen()==='home');const late=()=>sendWaiting().then(n=>{if(n&&phase==='menu')UI.toast('Your waiting scores are now in the ranking')}).catch(()=>{});setTimeout(late,2500);addEventListener('online',late);
+keepCopy(()=>phase==='menu'&&UI.screen()==='home');const late=()=>sendWaiting().then(n=>{if(n&&phase==='menu')UI.toast('Your waiting scores are now in the ranking')}).catch(()=>{});setTimeout(late,2500);const dress=()=>wearTitle().catch(()=>{});setTimeout(dress,4000);setInterval(()=>phase==='menu'&&dress(),6e4);addEventListener('online',late);
 try{if(sessionStorage.getItem('moved')==='0'){sessionStorage.removeItem('moved');UI.toast('Your progress could not be brought over. Open the old address again to retry.')}else if(sessionStorage.getItem('moved')){sessionStorage.removeItem('moved');UI.toast('Your progress came with you.')}}catch(e){}
 if(location.hostname==='localhost'&&/[?&]test\b/.test(location.search))window.__t={get g(){return g},get phase(){return phase},get view(){return view},go,UI,store,begin,bot:()=>botInput(g),input,N,O};

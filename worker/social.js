@@ -1,5 +1,6 @@
 // Friend challenges, the daily ghost, weekly leagues and the anonymous balance counters.
 import {dayKey,weekNo,weekEnds} from '../public/js/period.js';
+import {COLS,JOIN,shown} from './titles.js';
 export const TIERS=5,ID=/^[A-Za-z0-9]{10}$/;
 const A='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789',code=()=>{const r=crypto.getRandomValues(new Uint8Array(10));return[...r].map(x=>A[x%A.length]).join('')};
 // ---- leagues: the ten best runs of the week count, long runs count less than their raw score ----
@@ -16,16 +17,16 @@ export async function leagueRun(db,pid,score,now,at){
     await db.prepare('INSERT OR IGNORE INTO lg(week,pid,tier,grp,pts,runs,at) VALUES(?,?,?,?,?,?,?)').bind(week,pid,tier,grp,p,JSON.stringify([p]),now).run();return}
   const runs=[...JSON.parse(r.runs),p].sort((a,b)=>b-a).slice(0,10),pts=runs.reduce((a,b)=>a+b,0);if(pts>r.pts)await db.prepare('UPDATE lg SET pts=?,runs=?,at=? WHERE week=? AND pid=?').bind(pts,JSON.stringify(runs),now,week,pid).run();
 }
-async function league(db,pid,now){
+async function league(db,env,pid,now){
   const week=weekNo(now),r=pid?await db.prepare('SELECT * FROM lg WHERE week=? AND pid=?').bind(week,pid).first():null,last=pid?await before(db,pid,week):null;
   const o={week,ends:weekEnds(now),tier:r?r.tier:last?last.next:0,rows:[],last};if(!r)return o;
-  const l=(await db.prepare('SELECT p.name,l.pts,l.pid=? AS me '+ROW+' ORDER BY l.pts DESC,l.at LIMIT 30').bind(pid,week,r.tier,r.grp).all()).results,m=moves(l.length);return{...o,rows:l,runs:JSON.parse(r.runs).length,up:r.tier<TIERS-1?m.up:0,down:r.tier?m.down:0,solo:l.length<3&&r.tier<TIERS-1?SOLO[r.tier]:0};
+  const l=await shown(db,env,(await db.prepare('SELECT p.name,l.pts,'+COLS()+',l.pid=? AS me '+ROW.replace(' WHERE',JOIN+'WHERE')+' ORDER BY l.pts DESC,l.at LIMIT 30').bind(pid,week,r.tier,r.grp).all()).results),m=moves(l.length);return{...o,rows:l,runs:JSON.parse(r.runs).length,up:r.tier<TIERS-1?m.up:0,down:r.tier?m.down:0,solo:l.length<3&&r.tier<TIERS-1?SOLO[r.tier]:0};
 }
 // ---- ghosts ----
 export const badPath=(p,time)=>{if(!p||!Array.isArray(p.w)||p.w.length>200||p.w.some(n=>!Number.isInteger(n)||n<0||n>9000)||typeof p.p!=='string'||p.p.length>40000||!/^[A-Za-z0-9+/]*=*$/.test(p.p))return true;const n=p.w.reduce((a,b)=>a+b,0),b=Math.floor(p.p.replace(/=+$/,'').length*3/4);return b!==n*2||time!=null&&n>time*10+60};
 const CAUSE=/^[a-z_]{2,16}(\+[a-z_]{2,16})?$/;
-export async function get(path,sp,{db,now,out,no,sha}){
-  if(path==='/api/league')return out(await league(db,sp.get('id')||'',now));
+export async function get(path,sp,{db,env,now,out,no,sha}){
+  if(path==='/api/league')return out(await league(db,env,sp.get('id')||'',now));
   if(path==='/api/ghost'){const g=await db.prepare('SELECT g.score,g.path,p.name FROM ghosts g JOIN players p ON p.id=g.pid WHERE g.day=? AND p.banned=0').bind(dayKey(now)).first();return out(g?{name:g.name,score:g.score,path:JSON.parse(g.path)}:{none:true})}
   if(path==='/api/duel'){
     const id=sp.get('id')||'';if(!ID.test(id))return no('This challenge no longer exists.',404);const d=await db.prepare('SELECT * FROM duels WHERE id=?').bind(id).first();if(!d)return no('This challenge no longer exists.',404);

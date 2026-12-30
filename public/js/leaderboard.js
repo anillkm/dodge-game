@@ -38,3 +38,5 @@ export const sendWord=(week,words)=>call('/api/word',{auth:store.acct,week,words
 export const sendDecree=rule=>call('/api/decree',{auth:store.acct,rule});
 export const sendMessage=message=>call('/api/message',{auth:store.acct,message});
 export const report=message=>call('/api/report',{message});
+// Tells the server which title is worn now, once per change. It works for every sign-in and device, because the last thing told is remembered per player.
+export async function wearTitle(){const p=store.acct&&store.acct.id;if(!p||!store.nick)return null;const t=store.title||'',k=p+':'+t;let was='';try{was=localStorage.getItem('echoskim.worn')}catch(e){}if(was===k)return null;const r=await call('/api/title',{auth:store.acct,title:t},true);try{localStorage.setItem('echoskim.worn',k)}catch(e){}return r}

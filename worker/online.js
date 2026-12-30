@@ -18,7 +18,7 @@ export class RoomCore{
   list(){return Object.values(this.s.pl).sort((a,b)=>a.slot-b.slot)}
   all(m,not){const d=typeof m==='object'&&!(m instanceof Uint8Array)?J(m):m;for(const p of this.list())if(p.on&&p.id!==not)this.io.send(p.id,d)}
   get tick(){return(this.io.now()-this.s.m.at)*.12}
-  state(){const s=this.s;for(const p of this.list())if(p.on)this.io.send(p.id,J({t:'room',code:s.code,kind:s.kind,cap:CAP[s.kind],min:MIN[s.kind],mode:s.mode,diff:s.diff,drill:s.drill,phase:s.phase,you:p.slot,pl:this.list().map(q=>({slot:q.slot,name:q.name,guest:!!q.guest,look:q.look,ready:!!q.ready,on:!!q.on&&!q.hid,ms:q.ms||0,host:q.id===s.host}))}))}
+  state(){const s=this.s;for(const p of this.list())if(p.on)this.io.send(p.id,J({t:'room',code:s.code,kind:s.kind,cap:CAP[s.kind],min:MIN[s.kind],mode:s.mode,diff:s.diff,drill:s.drill,phase:s.phase,you:p.slot,pl:this.list().map(q=>({slot:q.slot,name:q.name,title:q.title||'',guest:!!q.guest,look:q.look,ready:!!q.ready,on:!!q.on&&!q.hid,ms:q.ms||0,host:q.id===s.host}))}))}
   keep(){this.io.save(this.s);this.plan()}
   // Phones cut the line whenever another app is in front, so being away is normal: the seat waits.
   here(p){return!!p.on&&!p.hid&&!(this.io.stale&&this.io.stale(p.id))}
@@ -31,7 +31,7 @@ export class RoomCore{
     const why=this.deny(p.id,p.acc);if(why)return why;const s=this.s,old=own(s.pl,p.id)?s.pl[p.id]:null,acc=p.acc||p.id;if(!old&&this.list().length>=CAP[s.kind]){const q=this.idle();this.io.send(q.id,J({t:'bye',why:'seat'}));this.io.cut(q.id,4003);delete s.pl[q.id]}
     // The same account on a second device is a second player: "name (2)".
     let nth=1;if(!old)while(this.list().some(q=>q.acc===acc&&q.nth===nth))nth++;
-    if(old)Object.assign(old,{on:1,gone:0,hid:0,name:p.name+(old.nth>1?` (${old.nth})`:''),look:p.look});else{let i=0;while(this.list().some(q=>q.slot===i))i++;s.pl[p.id]={id:p.id,acc,nth,slot:i,name:p.name+(nth>1?` (${nth})`:''),guest:p.guest?1:0,look:p.look,ready:0,on:1,gone:0,ms:0}}
+    if(old)Object.assign(old,{on:1,gone:0,hid:0,title:p.title||'',name:p.name+(old.nth>1?` (${old.nth})`:''),look:p.look});else{let i=0;while(this.list().some(q=>q.slot===i))i++;s.pl[p.id]={id:p.id,acc,nth,slot:i,name:p.name+(nth>1?` (${nth})`:''),title:p.title||'',guest:p.guest?1:0,look:p.look,ready:0,on:1,gone:0,ms:0}}
     this.mem[p.id]={...this.mem[p.id],seen:this.io.now()};this.crown();this.state();
     // The round this player missed the end of. The page knows whether it still waits for it.
     if(s.phase==='lobby'&&s.last&&s.last.ids.includes(p.id))this.io.send(p.id,J({t:'over',no:s.last.no,rows:s.last.rows}));
@@ -42,7 +42,7 @@ export class RoomCore{
     const s=this.s,on=this.list().filter(p=>this.here(p)||p.id===s.host&&p.on);if(on.length<MIN[s.kind])return'Waiting for a second player.';if(on.some(p=>!p.ready&&p.id!==s.host))return'Not everyone is ready yet.';
     const now=this.io.now(),r=n=>crypto.getRandomValues(new Uint32Array(n)),ids=on.map(p=>p.id),d=dayKey(now),rule=DECREE_IDS.includes(o.rule)?o.rule:decreeDefault(d),lots={};
     for(const i of ids){const q=r(2),l=lot(q[0],q[1],s.mode);if(l)lots[i]=l} // the same 1 in 1,000 as anywhere else, drawn for each player
-    s.m={no:(s.m?s.m.no:0)+1,at:now+WAIT,seed:r(1)[0],mode:s.mode,diff:s.diff,drill:s.drill,mods:s.mode==='daily'&&rule?[rule]:s.mode==='event'?WEEKLY[weekNo(now)%WEEKLY.length].mods:[],kind:Number.isInteger(o.boss)&&o.boss>=0&&o.boss<4?o.boss:weekNo(now)%4,ids,sl:Object.fromEntries(on.map(p=>[p.id,p.slot])),nm:Object.fromEntries(on.map(p=>[p.id,p.name])),gu:on.filter(p=>p.guest).map(p=>p.id),lots,out:{},pick:{},led:[],gos:[]};s.last=null;
+    s.m={no:(s.m?s.m.no:0)+1,at:now+WAIT,seed:r(1)[0],mode:s.mode,diff:s.diff,drill:s.drill,mods:s.mode==='daily'&&rule?[rule]:s.mode==='event'?WEEKLY[weekNo(now)%WEEKLY.length].mods:[],kind:Number.isInteger(o.boss)&&o.boss>=0&&o.boss<4?o.boss:weekNo(now)%4,ids,sl:Object.fromEntries(on.map(p=>[p.id,p.slot])),nm:Object.fromEntries(on.map(p=>[p.id,p.name])),ti:Object.fromEntries(on.filter(p=>p.title).map(p=>[p.id,p.title])),gu:on.filter(p=>p.guest).map(p=>p.id),lots,out:{},pick:{},led:[],gos:[]};s.last=null;
     s.phase='play';this.pend=0;this.lf=now;for(const p of this.list()){p.ready=0;if(p.hid)p.hid=now;this.mem[p.id]={seen:now,dmg:0,bad:0}}for(const p of on)this.io.send(p.id,J(this.start(p.id)));this.keep();return null}
   // ---- a run ends ----
   drop(id,o){
@@ -58,7 +58,7 @@ export class RoomCore{
     if(live.length===1&&!outs.some(o=>o.win)){const T=Math.max(...outs.map(o=>o.tick));this.io.send(live[0],J({t:'check',tick:T}));m.chk=T}
     else this.picks()}
   end(){
-    const s=this.s,m=s.m,rows=ranks(Object.entries(m.out).map(([id,o])=>({slot:m.sl[id],name:m.nm[id],guest:m.gu.includes(id),...o})));
+    const s=this.s,m=s.m,rows=ranks(Object.entries(m.out).map(([id,o])=>({slot:m.sl[id],name:m.nm[id],title:(m.ti||{})[id]||'',guest:m.gu.includes(id),...o})));
     s.phase='lobby';m.led=[];m.gos=[];s.last={no:m.no,ids:m.ids,rows};this.all({t:'over',no:m.no,rows});this.crown();this.state();this.keep()}
   crown(){const s=this.s,h=own(s.pl,s.host)?s.pl[s.host]:null;if(h&&(this.here(h)||this.io.now()-this.since(h)<HOST-50))return;const l=this.list(),n=l.find(p=>this.here(p))||(h?null:l.find(p=>p.on)||l[0]);if(n)s.host=n.id}
   leave(id){

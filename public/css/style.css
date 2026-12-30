@@ -264,3 +264,14 @@ body:has(#ask) #toast{bottom:calc(200px + env(safe-area-inset-bottom))}
 .owhy{background:var(--panel);border-left:4px solid var(--hot);padding:14px 16px;margin-bottom:16px;display:grid;gap:12px;max-width:760px}.owhy .btn{justify-self:start}.oset select[hidden]{display:none}
 .watching #banner{margin-top:110px}
 .nbad{color:var(--dim)}.ntv{display:grid;grid-template-columns:auto auto;gap:2px 12px;justify-items:end;font-size:15px}#ntc{width:100%;margin-top:12px;background:var(--panel2);color:inherit;border:0;padding:10px;font:inherit;font-size:14px}
+/* A name and its title. Both stay on one line where there is room; the title moves below where there is none. */
+.plate{display:inline-flex;overflow-wrap:anywhere;flex-wrap:wrap;align-items:baseline;gap:0 9px;min-width:0;max-width:100%;vertical-align:baseline}.pn{min-width:0;max-width:100%;overflow-wrap:anywhere;font-weight:inherit}.pt{font-style:normal;font-size:13px;font-weight:500;line-height:1.35;color:var(--dim)}
+.pn.lit{position:relative;isolation:isolate;font-weight:800;letter-spacing:.01em}.pn.lit>span{color:#ffc93c;background:linear-gradient(180deg,#fffbe6 18%,#ffe680 50%,#ffc53d 85%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 1px #240600) drop-shadow(0 0 2px #240600)}
+.pn.lit::before{content:'';position:absolute;z-index:-1;left:-7px;right:-7px;bottom:-7px;height:42px;background:var(--fire) 0 0/112px 1344px repeat-x;-webkit-mask:linear-gradient(90deg,transparent,#000 12px,#000 calc(100% - 12px),transparent);mask:linear-gradient(90deg,transparent,#000 12px,#000 calc(100% - 12px),transparent);animation:fire 2.4s steps(32) infinite;pointer-events:none}
+.pn.lit::after{content:'';position:absolute;z-index:-2;inset:-2px -12px -4px;background:radial-gradient(closest-side,#ff7a1a66,transparent);pointer-events:none}.pt.plit{color:#ffc46b}
+@media (prefers-reduced-motion:reduce){.pn.lit::before,.pn.lit::after{animation:none!important}}
+@keyframes fire{to{background-position:0 -1344px}}@keyframes ember{50%{opacity:.55}}
+[data-fx="1"] .pn.lit::before{animation:none;opacity:.6}[data-fx="1"] .pn.lit::after{animation:ember 4s ease-in-out infinite}
+[data-fx="0"] .pn.lit::before{opacity:.38;animation:none}
+td.nm:has(.lit),.li:has(.lit){padding-top:16px}
+@media (max-width:480px){#rk td,#rk th{padding-left:4px;padding-right:4px}td.nm{min-width:6.6em}}
