@@ -130,7 +130,7 @@ function loop(now){
   else{pollMenu();if(phase==='menu'&&UI.screen()==='home'||phase==='results'){g.sync(beatNow());if(phase==='menu')g.update(dt,botInput(g));else g.fx(dt)}}
   if(phase==='menu'?UI.screen()==='home':phase!=='pause'||frames%4===0)render(now/1000);UI.tickUI(now/1000);
   // drop resolution when a device cannot keep up
-  if(frames%20===0){if(phase==='play'||phase==='menu')place();hold()}
+  if(frames%20===0){if(phase==='play'||phase==='menu')place()}
   // A look every second at what this device manages. The slower it is, the bigger the step, and never back up in the same visit: a picture that keeps changing size is worse.
   frames++;if((phase==='play'||phase==='menu')&&raw<.25){slow+=raw;ticks++}if(slow>=1){const f=ticks/slow;if(f<47&&q>.46){q=Math.max(.45,q*(f<30?.62:.8));style.low=true;size()}slow=ticks=0}
 }
@@ -139,6 +139,7 @@ function loop(now){
 let guard=false,lock=null,locking=false;
 function hold(){const busy=phase!=='menu'||UI.screen()!=='home';if(busy&&!guard)try{history.pushState({echoskim:1},'');guard=true}catch(e){}
   const on=phase==='play'&&!document.hidden;if(on&&!lock&&!locking&&navigator.wakeLock){locking=true;navigator.wakeLock.request('screen').then(l=>{lock=l;l.addEventListener('release',()=>{lock=null})},()=>{lock={release(){}}}).finally(()=>{locking=false})}else if(!on&&lock){const l=lock;lock=null;try{l.release()}catch(e){}}}
+setInterval(hold,200); // by the clock: a slow phone draws few pictures, and the swipe back must not come first
 addEventListener('popstate',()=>{guard=false;if(phase==='play'){if(!['upgrade','netmenu'].includes(UI.screen()))pause()}else if(phase==='results')go.home();else if(phase==='menu')UI.back(go)});
 // ---------- wiring ----------
 setPlaying(()=>phase==='play'&&!!g&&!['upgrade','ready','over'].includes(g.state)&&!(g.net&&UI.screen()));setPlayer(()=>g&&g.player);
