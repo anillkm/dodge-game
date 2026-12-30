@@ -4,7 +4,7 @@ import {lot,weekNo,dayKey,decreeDefault,DECREE_IDS} from '../public/js/period.js
 import {WEEKLY,MODES,DIFFS} from '../public/js/content.js';
 import {plausible} from './index.js';
 const J=JSON.stringify,own=(o,k)=>Object.hasOwn(o,k),MODE=new Set(MODES.map(m=>m.id)),DIFF=new Set(DIFFS.map(d=>d.id)),DRILL=new Set(['lasers','bullets','shockwaves','walls','spinners','missiles','zones','pendulums','nets','boomerangs','shears','fuses','tides','echo']);
-export const CAP={duel:2,group:8},MIN={duel:2,group:2},WAIT=4500,GRACE=1e4,KEEP=9e5,HOST=12e4,AWAY=1e4,SILENT=15e3;
+export const CAP={duel:2,group:8},MIN={duel:2,group:2},WAIT=4500,GRACE=3e4,KEEP=9e5,HOST=12e4,AWAY=3e4,SILENT=3e4; // half a minute: a tunnel, a phone call or the change from Wi-Fi to mobile data does not cost the round
 const WINS={adventure:300,rush:58,bossrush:40,rival:15,training:58}; // modes with an end, and the seconds it takes at the very least
 // Finishers first, the earlier the better, then the higher score. Then whoever lived longest. The same moment is the same place.
 export function ranks(l){
@@ -64,15 +64,15 @@ export class RoomCore{
   leave(id){
     const s=this.s;if(!s||!own(s.pl,id))return;const play=s.phase==='play'&&s.m.ids.includes(id);s.pl[id].on=0;if(play)this.drop(id,{left:1});if(!own(s.pl,id))return;delete s.pl[id];this.crown();
     if(!this.list().length){this.s=null;this.io.save(null);this.io.wake(null);return}this.state();this.keep()}
-  gone(id){const s=this.s;if(!s||!own(s.pl,id)||!s.pl[id].on)return;s.pl[id].on=0;s.pl[id].gone=this.io.now();if(s.phase==='lobby')this.state();this.keep()}
+  gone(id){const s=this.s;if(!s||!own(s.pl,id)||!s.pl[id].on)return;s.pl[id].on=0;s.pl[id].gone=this.io.now();this.state();this.keep()}
   // The next moment something has to happen without anybody sending a message.
   plan(){
     const s=this.s;if(!s)return;let t=Infinity;const now=this.io.now();for(const p of this.list()){const a=this.since(p),run=s.phase==='play'&&s.m.ids.includes(p.id)&&!s.m.out[p.id];if(!p.on)t=Math.min(t,p.gone+(run?GRACE:KEEP));if(p.id===s.host&&a&&now-a<HOST)t=Math.min(t,a+HOST);if(p.hid&&s.phase==='play'&&!s.m.out[p.id])t=Math.min(t,p.hid+AWAY)}
-    if(s.phase==='play')t=Math.min(t,Math.max(now,s.m.at)+SILENT*2);if(t===Infinity)return;if(this.due&&this.due<=t&&this.due>now)return;this.due=t;this.io.wake(Math.max(now+50,t))}
+    if(s.phase==='play')for(const i of s.m.ids)if(!s.m.out[i]&&own(s.pl,i)&&s.pl[i].on)t=Math.min(t,Math.max(now+1e3,Math.max((this.mem[i]||{}).seen||0,s.m.at,this.boot)+SILENT+50));if(t===Infinity)return;if(this.due&&this.due<=t&&this.due>now)return;this.due=t;this.io.wake(Math.max(now+50,t))}
   alarm(){
     this.due=0;const s=this.s;if(!s)return;const now=this.io.now();
     for(const p of this.list()){if(!p.on&&now>=p.gone+KEEP-50){this.leave(p.id);if(!this.s)return;continue}if(!p.on&&now>=p.gone+GRACE-50&&s.phase==='play')this.drop(p.id,{left:1});
-      if(this.s.phase==='play'&&this.s.m.ids.includes(p.id)&&!this.s.m.out[p.id]){const q=this.mem[p.id]||{};if(p.hid&&now>=p.hid+AWAY-50||now>Math.max(q.seen||0,s.m.at,this.boot)+SILENT)this.lost(p.id)}}
+      if(this.s.phase==='play'&&this.s.m.ids.includes(p.id)&&!this.s.m.out[p.id]){const q=this.mem[p.id]||{};if(p.hid&&now>=p.hid+AWAY-50||p.on&&now>Math.max(q.seen||0,s.m.at,this.boot)+SILENT)this.lost(p.id)}}
     if(this.s){const h=this.s.host;this.crown();if(h!==this.s.host)this.state();this.keep()}}
   lost(id){this.io.send(id,J({t:'lost'}));this.drop(id,{left:1})}
   // ---- what players send ----
@@ -101,7 +101,7 @@ export class RoomCore{
       case'start':if(host&&lobby){const e=this.begin(b);if(e)say(e)}break;
       case'kick':if(host&&lobby){const q=this.list().find(x=>x.slot===b.slot);if(q&&q.id!==id){s.no=[...s.no,q.acc].slice(-50);this.io.send(q.id,J({t:'bye',why:'removed'}));this.io.cut(q.id,4003);this.leave(q.id)}}break;
       case'leave':this.leave(id);this.io.cut(id,4000);break;
-      case'hide':p.hid=b.v?p.hid||this.io.now():0;if(!b.v)this.crown();lobby?show():this.keep();break;
+      case'hide':p.hid=b.v?p.hid||this.io.now():0;if(!b.v)this.crown();show();break;
       case'picked':if(!lobby&&m.ids.includes(id)&&!m.out[id]&&Number.isInteger(b.no)&&b.no>0&&b.no<200){m.pick[id]=b.no;this.picks()}break;
       case'out':if(!lobby&&b.no===m.no)this.drop(id,b);break;
       case'at':if(!lobby&&b.no===m.no&&m.chk!==undefined&&b.tick>=m.chk&&Object.keys(m.out).length===m.ids.length-1&&!Object.values(m.out).some(o=>o.win)&&Math.max(...Object.values(m.out).map(o=>o.tick))<=b.tick)this.drop(id,{tick:b.tick,run:b.run,last:1});break;
@@ -127,6 +127,8 @@ export class HubCore{
     else if(b.t==='ans')for(const x of to)x.send(J({t:'ans',ref:a.ref,name:a.name,v:!!b.v}))}
 }
 // ---------- the Durable Objects around them ----------
+// A connection that was asked for before the one in use, and arrives after it, must not take its place: a phone coming out of a tunnel sends old tries late.
+const older=(w,p)=>!!w&&w.readyState===1&&p.k>0&&((w.deserializeAttachment()||{}).k||0)>p.k;
 const player=req=>JSON.parse(decodeURIComponent(req.headers.get('x-p')||'{}')),up=(client,why)=>new Response(null,{status:101,webSocket:client,headers:{'sec-websocket-protocol':'echoskim'}});
 const pair=()=>{const p=new WebSocketPair();return[p[0],p[1]]};
 // ---------- a line made of plain requests, for networks without live connections ----------
@@ -134,8 +136,8 @@ const pair=()=>{const p=new WebSocketPair();return[p[0],p[1]]};
 const b64=u=>{let s='';for(const x of u)s+=String.fromCharCode(x);return btoa(s)},un64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 export const HOLD=2e4,FAST=350,QUIET=9e3;
 class Line{
-  constructor(id,sid){this.id=id;this.sid=sid;this.readyState=1;this.out=[];this.no=0;this.done=0;this.seen=Date.now();this.held=null;this.told=0;this.poll=true}
-  deserializeAttachment(){return{id:this.id}}
+  constructor(id,sid,k){this.k=k||0;this.id=id;this.sid=sid;this.readyState=1;this.out=[];this.no=0;this.done=0;this.seen=Date.now();this.held=null;this.told=0;this.poll=true}
+  deserializeAttachment(){return{id:this.id,k:this.k}}
   send(d){if(this.readyState!==1)return;const bin=typeof d!=='string';this.out.push([++this.no,bin?{b:b64(d)}:d]);if(this.out.length>900)this.out.shift();if(!bin||d[0]!==2)this.flush();else if(this.held)this.soon()}
   close(c){if(this.readyState===3)return;this.readyState=3;this.code=c;this.flush()}
   soon(){this.t||=setTimeout(()=>{this.t=0;if(this.told<this.no)this.flush()},FAST)} // places of others may travel together, everything else goes at once
@@ -160,8 +162,8 @@ export class Room{
   async poll(p,b,make){
     if(make&&this.core.s&&this.core.s.code!==make)return new Response('taken',{status:409});if(this.gone.has(b.id))return Response.json({m:[],x:4001});let w=this.map.get(p.id);
     if(!w||w.sid!==b.id){
-      if(b.bye)return Response.json({m:[],x:1000});const why=make?null:this.core.deny(p.id,p.acc);if(why)return Response.json({m:[[1,J({t:'bye',why})]],x:4004});
-      const old=w;w=new Line(p.id,b.id);w.no=w.told=b.a|0;w.done=(b.n|0)-(b.q.length?1:0);this.map.set(p.id,w);if(old){if(old.sid)this.gone.add(old.sid);try{old.close(4001,'')}catch(e){}}this.core.join(p,make)}
+      if(b.bye)return Response.json({m:[],x:1000});if(older(w,p))return Response.json({m:[],x:4009});const why=make?null:this.core.deny(p.id,p.acc);if(why)return Response.json({m:[[1,J({t:'bye',why})]],x:4004});
+      const old=w;w=new Line(p.id,b.id,p.k);w.no=w.told=b.a|0;w.done=(b.n|0)-(b.q.length?1:0);this.map.set(p.id,w);if(old){if(old.sid)this.gone.add(old.sid);try{old.close(4001,'')}catch(e){}}this.core.join(p,make)}
     const hear=m=>{if(m==='ping')w.send('pong');else this.webSocketMessage(w,typeof m==='string'?m:m.buffer.slice(m.byteOffset,m.byteOffset+m.byteLength))};
     if(b.bye){b.q.push('');await w.turn(b,hear);if(this.map.get(p.id)===w)this.webSocketClose(w);return Response.json({m:[],x:1000})}
     const r=await w.turn(b,hear);
@@ -173,7 +175,7 @@ export class Room{
     const make=u.searchParams.get('make');if(make&&this.core.s)return new Response('taken',{status:409});
     const[c,s]=pair(),why=make?null:this.core.deny(p.id,p.acc);this.ctx.acceptWebSocket(s,[p.id]);
     if(why){s.send(J({t:'bye',why}));s.close(4004,why);return up(c)}
-    const old=this.map.get(p.id);s.serializeAttachment({id:p.id});this.map.set(p.id,s);if(old&&old.sid)this.gone.add(old.sid);if(old)try{old.close(4001,'')}catch(e){}
+    const old=this.map.get(p.id);if(older(old,p)){s.close(4009,'');return up(c)}s.serializeAttachment({id:p.id,k:p.k});this.map.set(p.id,s);if(old&&old.sid)this.gone.add(old.sid);if(old)try{old.close(4001,'')}catch(e){}
     this.core.join(p,make?{code:make,kind:u.searchParams.get('kind'),mode:u.searchParams.get('mode'),diff:u.searchParams.get('diff')}:null);return up(c)}
   webSocketMessage(w,m){
     const a=w.deserializeAttachment();if(!a||this.map.get(a.id)!==w)return;const n=Date.now(),b=this.busy.get(a.id)||{t:n,n:0};if(n-b.t>1e3){b.t=n;b.n=0}this.busy.set(a.id,b);if(++b.n>60)return;

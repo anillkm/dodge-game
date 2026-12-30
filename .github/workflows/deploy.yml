@@ -14,12 +14,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: alone 1, run: 'tests/matrix.mjs $SITE chromium 8101 solo normal,main,api,ws,google' }
-          - { name: alone 2, run: 'tests/matrix.mjs $SITE chromium 8101 solo slow,flaky,drop,off' }
-          - { name: together 1, run: 'tests/matrix.mjs $SITE chromium 8101 online normal,main,api,ws' }
-          - { name: together 2, run: 'tests/matrix.mjs $SITE chromium 8101 online google,slow,flaky,drop,off' }
-          - { name: other engines, run: 'tests/matrix.mjs $SITE webkit 8101 solo normal,ws && node --no-warnings tests/matrix.mjs $SITE firefox 8111 solo normal,ws' }
-          - { name: addresses, run: 'tests/ways.mjs $SITE chromium,webkit,firefox' }
+          - { name: rules, run: 'for t in api save account owner social fate decree rival online net lang update; do node tests/$t.mjs || exit 1; done' }
+          - { name: whole matches, run: 'node tests/online.full.mjs' }
+          - { name: every attack can be escaped, run: 'node tests/escape.mjs 120 && node tests/curve.mjs 16 endless 0,1,2,3,4 10 --check' }
+          - { name: hazards stay clear, run: 'node tests/contrast.mjs http://localhost:8081/ 4 && node tests/contrast.mjs http://localhost:8081/ 4 ",odd:1"' }
+          - { name: starts everywhere, run: 'node tests/smoke.mjs http://localhost:8080/ && node tests/offline.mjs $SITE' }
+          - { name: alone 1, run: 'node --no-warnings tests/matrix.mjs $SITE chromium 8101 solo normal,main,api,ws,google' }
+          - { name: alone 2, run: 'node --no-warnings tests/matrix.mjs $SITE chromium 8101 solo slow,flaky,drop,off' }
+          - { name: together 1, run: 'node --no-warnings tests/matrix.mjs $SITE chromium 8101 online normal,main,api,ws' }
+          - { name: together 2, run: 'node --no-warnings tests/matrix.mjs $SITE chromium 8101 online google,slow,flaky,drop,off' }
+          - { name: other engines, run: 'node --no-warnings tests/matrix.mjs $SITE webkit 8101 solo normal,ws && node --no-warnings tests/matrix.mjs $SITE firefox 8111 solo normal,ws' }
+          - { name: bad lines 1, run: 'node --no-warnings tests/cuts.mjs $SITE chromium 8301 eight,lag100,lag250,lag500,cut5' }
+          - { name: bad lines 2, run: 'node --no-warnings tests/cuts.mjs $SITE chromium 8301 lagpoll,cut20,cut20poll,off20,change,away,reload,owner' }
+          - { name: bad lines firefox, run: 'node --no-warnings tests/cuts.mjs $SITE firefox 8301 lag250,cut20,cut20poll,change,reload,owner' }
+          - { name: bad lines webkit, run: 'node --no-warnings tests/cuts.mjs $SITE webkit 8301 lag250,cut20,cut20poll,change,reload,owner' }
+          - { name: addresses, run: 'node --no-warnings tests/ways.mjs $SITE chromium,webkit,firefox' }
     name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
@@ -31,7 +40,8 @@ jobs:
       - run: |
           export SITE="$RUNNER_TEMP/site" PW="$RUNNER_TEMP/wr/package.json" DENO="$RUNNER_TEMP/wr/node_modules/.bin/deno"
           node tools/release.mjs "$SITE" "$RUNNER_TEMP/wr/node_modules/.bin/esbuild"
-          node --no-warnings ${{ matrix.run }}
+          (PORT=8081 node tests/serve.mjs > /dev/null 2>&1 &) ; (ROOT="$SITE" PORT=8080 node tests/serve.mjs > /dev/null 2>&1 &) ; sleep 2
+          ${{ matrix.run }}
   deploy:
     needs: modes
     runs-on: ubuntu-latest
@@ -44,23 +54,12 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - name: Test
-        run: node tests/api.mjs && node tests/save.mjs && node tests/account.mjs && node tests/owner.mjs && node tests/social.mjs && node tests/fate.mjs && node tests/decree.mjs && node tests/rival.mjs && node tests/online.mjs && node tests/net.mjs && node tests/online.full.mjs && node tests/lang.mjs && node tests/update.mjs && node tests/escape.mjs 120 && node tests/curve.mjs 16 endless 0,1,2,3,4 10 --check
       - name: Install tools outside the site folder
         run: |
           npm install --prefix "$RUNNER_TEMP/wr" wrangler@4 esbuild playwright --no-audit --no-fund
           cd "$RUNNER_TEMP/wr" && ./node_modules/.bin/playwright install --with-deps webkit firefox chromium > /dev/null
       - name: Build
         run: node tools/release.mjs "$RUNNER_TEMP/site" "$RUNNER_TEMP/wr/node_modules/.bin/esbuild"
-      - name: Hazards stay clear on every skin and theme
-        run: |
-          (PORT=8081 node tests/serve.mjs > /dev/null 2>&1 &) ; sleep 2
-          PW="$RUNNER_TEMP/wr/package.json" timeout 600 node tests/contrast.mjs http://localhost:8081/ 4 && PW="$RUNNER_TEMP/wr/package.json" timeout 600 node tests/contrast.mjs http://localhost:8081/ 4 ',odd:1'
-      - name: Try the build in WebKit, Firefox and Chromium
-        run: |
-          (ROOT="$RUNNER_TEMP/site" PORT=8080 node tests/serve.mjs > /dev/null 2>&1 &) ; sleep 2
-          PW="$RUNNER_TEMP/wr/package.json" node tests/smoke.mjs http://localhost:8080/
-          PW="$RUNNER_TEMP/wr/package.json" node tests/offline.mjs "$RUNNER_TEMP/site"
       - name: Publish, then check the live site
         run: |
           W="$RUNNER_TEMP/wr/node_modules/.bin/wrangler"

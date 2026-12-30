@@ -49,16 +49,16 @@ export async function online(path,sp,req,{db,env,out,no,sha,auth,limit}){
     if(off)return out({state:'off'});if(!await limit('os',600))return out({state:'busy'});
     try{const c=(sp.get('c')||'').toUpperCase();if(c){if(!C.test(c))return out({state:'on',why:'gone'});return out({state:'on',why:(await(await room(c).fetch('https://room/look')).json()).why})}await hub(env).fetch('https://hub/ok');return out({state:'on'})}catch(e){console.error('online',e&&e.message);return out({state:'full'})}}
   if((req.headers.get('upgrade')||'').toLowerCase()!=='websocket')return no('Bad request');if(off)return no('Online is closed right now.',503);
-  const h=(req.headers.get('sec-websocket-protocol')||'').split(',').map(s=>s.trim()),who=un((h.find(s=>s.startsWith('a.'))||'').slice(2))||{};if(h[0]!=='echoskim'||!await limit('oc',800))return no('Bad request');
+  const h=(req.headers.get('sec-websocket-protocol')||'').split(',').map(s=>s.trim()),who=un((h.find(s=>s.startsWith('a.'))||'').slice(2))||{};if(h[0]!=='echoskim'||!await limit('oc',3000))return no('Bad request');
   return enter(path,sp,who,{db,env,no,sha,auth,limit},async(o,p,u)=>o.fetch(new Request(u,{headers:{upgrade:'websocket','x-p':encodeURIComponent(JSON.stringify(p))}})))}
 // Who is it, and which object do they want? go(object, player, address) makes the connection, live or by polling.
 async function enter(path,sp,who,{db,env,no,sha,auth,limit},go){
   const C=/^[A-Z0-9]{6}$/,room=c=>env.ROOMS.get(env.ROOMS.idFromName(c)),pl=who.auth?await auth(who.auth):null;
   try{
     if(path==='/api/online/hub'){if(!pl)return no('Pick a nickname first',403);return await go(hub(env),{hub:1,ref:await mark(sha,pl.id),name:pl.name,fr:(await marked(sha,await mates(db,pl.id))).map(x=>x.ref)},'https://hub/')}
-    if(!pl&&!/^[a-f0-9]{32}$/.test(who.guest||''))return no('Bad request');const g=pl?null:await sha('guest'+who.guest),dv=/^[a-z0-9]{8,24}$/.test(who.dev||'')?who.dev:'x',p=pl?{id:pl.id+'~'+dv,acc:pl.id,name:pl.name,look:look(who.look)}:{id:'g'+g.slice(0,20)+'~'+dv,acc:'g'+g.slice(0,20),name:'Guest '+(1000+parseInt(g.slice(20,28),16)%9000),guest:1,look:look(who.look)};
+    if(!pl&&!/^[a-f0-9]{32}$/.test(who.guest||''))return no('Bad request');const g=pl?null:await sha('guest'+who.guest),dv=/^[a-z0-9]{8,24}$/.test(who.dev||'')?who.dev:'x',p=pl?{id:pl.id+'~'+dv,acc:pl.id,name:pl.name,look:look(who.look)}:{id:'g'+g.slice(0,20)+'~'+dv,acc:'g'+g.slice(0,20),name:'Guest '+(1000+parseInt(g.slice(20,28),16)%9000),guest:1,look:look(who.look)};if(Number.isSafeInteger(who.k))p.k=who.k;
     if(path==='/api/online/join'){const c=(sp.get('c')||'').toUpperCase();return C.test(c)?await go(room(c),p,'https://room/'):no('Bad request')}
-    if(path==='/api/online/new'){if(!await limit('on',150))return no('Too many tries. Come back tomorrow.',429);const k=Object.hasOwn(CAP,sp.get('kind')||'')?sp.get('kind'):'duel',w=x=>/^[a-z]{2,12}$/.test(sp.get(x)||'')?sp.get(x):'';for(let i=0;i<4;i++){const c=code(),r=await go(room(c),p,`https://room/?make=${c}&kind=${k}&mode=${w('mode')}&diff=${w('diff')}`);if(r.status!==409)return r}}
+    if(path==='/api/online/new'){if(!await limit('on',400))return no('Too many tries. Come back tomorrow.',429);const k=Object.hasOwn(CAP,sp.get('kind')||'')?sp.get('kind'):'duel',w=x=>/^[a-z]{2,12}$/.test(sp.get(x)||'')?sp.get(x):'';for(let i=0;i<4;i++){const c=code(),r=await go(room(c),p,`https://room/?make=${c}&kind=${k}&mode=${w('mode')}&diff=${w('diff')}`);if(r.status!==409)return r}}
   }catch(e){console.error('online',e&&e.message);return no('Online is full today',503)}
   return no('Not found',404)}
 // Does this network let a live connection through? Answers one ping and closes. No room and no database.
@@ -73,7 +73,7 @@ export async function poll(b,req,x){
   const say=async(o,p,u,id,m)=>{const r=await o.fetch(u,{method:'POST',headers:{'x-p':encodeURIComponent(JSON.stringify(p))},body:JSON.stringify({id,...m})});return r.status===409?r:r.json()};
   try{
     if(typeof b.open==='string'){
-      if(await db.prepare("SELECT 1 AS x FROM meta WHERE k='online' AND v='off'").first())return no('Online is closed right now.',503);if(!await limit('oc',800))return no('Too many tries. Come back tomorrow.',429);
+      if(await db.prepare("SELECT 1 AS x FROM meta WHERE k='online' AND v='off'").first())return no('Online is closed right now.',503);if(!await limit('oc',3000))return no('Too many tries. Come back tomorrow.',429);
       const u=new URL(b.open,'https://x'),id=crypto.randomUUID();let where='',me=null;const r=await enter(u.pathname,u.searchParams,b.hello&&typeof b.hello==='object'?b.hello:{},x,async(o,p,a)=>{const k=new URL(a);where=p.hub?'':(u.searchParams.get('c')||k.searchParams.get('make')||'').toUpperCase();me=p;return say(o,p,a.replace(/\/(\?|$)/,'/poll$1'),id,{n:0,a:0,q:[]})});
       if(r instanceof Response)return r;const t=pack({p:me,c:where,id,at:now});return out({...r,s:t+'.'+await sign('poll'+t)})}
     const[t,h]=String(b.s||'').split('.');if(!h||!same(await sign('poll'+t),h))return no('Bad request',403);const w=un(t);if(!w||now-w.at>432e5||!Array.isArray(b.q)||b.q.length>200)return no('Bad request',403);

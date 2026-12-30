@@ -127,12 +127,12 @@ async function api(req,env,url){
     await db.batch([db.prepare('DELETE FROM moves WHERE at<?').bind(now-6e5),db.prepare('INSERT OR IGNORE INTO moves(id,data,at) VALUES(?,?,?)').bind(await sha(secret+'move'+b.id),b.data,now)]);return out({ok:true})}
   if(path==='/api/move/take'){if(!/^[a-f0-9]{32}$/.test(b.id||''))return no('Bad request');const r=await db.prepare('DELETE FROM moves WHERE id=? RETURNING data,at').bind(await sha(secret+'move'+b.id)).first();return r&&now-r.at<6e5?out({data:r.data}):no('This link was already used.',410)}
   if(path==='/api/nonce'||path==='/api/google'||path.startsWith('/api/account/')){
-    if(path==='/api/google'&&!await limit(db,'g'+await who(req,now),40,now))return no('Too many tries. Come back tomorrow.',429);
+    if(path==='/api/google'&&!await limit(db,'g'+await who(req,now),200,now))return no('Too many tries. Come back tomorrow.',429);
     return account(path,b,{db,env,now,no,out,auth:a=>auth(db,a),sign,same,take:async id=>(await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run()).meta.changes});
   }
   if(path==='/api/forget'){const p=b.auth&&b.auth.key?await auth(db,b.auth):null;if(!p)return no('This device no longer owns that nickname',403);await db.batch([db.prepare('UPDATE users SET pid=NULL WHERE pid=?').bind(p.id),...wipe(db,p.id)]);return out({ok:true})}
   if(path==='/api/name'){
-    const nm=checkName(b.name);if(!nm.ok)return no(nm.why);const key=nameKey(nm.name);if(!await limit(db,'n'+await who(req,now),20,now))return no('Too many tries. Come back tomorrow.',429);
+    const nm=checkName(b.name);if(!nm.ok)return no(nm.why);const key=nameKey(nm.name);if(!await limit(db,'n'+await who(req,now),80,now))return no('Too many tries. Come back tomorrow.',429);
     const u=b.auth&&b.auth.s?await userOf(db,b.auth,now):null;if(b.auth&&b.auth.s&&!u)return no('Please sign in again.',401);
     if(b.auth&&!(u&&!u.pid)){const p=await auth(db,b.auth);if(!p)return no('This device no longer owns that nickname',403);
       const r=await db.prepare('UPDATE OR IGNORE players SET name=?,key=? WHERE id=?').bind(nm.name,key,p.id).run();return r.meta.changes?out({name:nm.name,id:p.id}):no('That nickname is taken.',409)}

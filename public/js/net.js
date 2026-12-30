@@ -19,7 +19,7 @@ export async function recall(code){let s;try{s=JSON.parse(localStorage.getItem(S
 export function codeOf(v){v=String(v||'');const l=v.match(/[?&]o=([A-Za-z0-9]{6})/);if(l)return l[1].toUpperCase();const c=v.replace(/[iıİI1]/g,'L').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');return c.length===6?c:''}
 const look=()=>({skin:store.eq.skin,color:find('color',store.eq.color).hex});
 // l: the way that is open right now. Live where the network allows it, by plain requests where it does not.
-const open=(path,l)=>{const me={...(store.acct?{auth:store.acct}:{guest:guest()}),dev,look:look()};if(l.poll)return new Line(l.way,path,me);const w=new WebSocket((l.way||location.origin).replace(/^http/,'ws')+path,['echoskim','a.'+enc(me)]);w.binaryType='arraybuffer';return w};
+let kth=0;const open=(path,l)=>{const me={...(store.acct?{auth:store.acct}:{guest:guest()}),dev,k:kth=Math.max(kth+1,Date.now()),look:look()};if(l.poll)return new Line(l.way,path,me);const w=new WebSocket((l.way||location.origin).replace(/^http/,'ws')+path,['echoskim','a.'+enc(me)]);w.binaryType='arraybuffer';return w};
 export const net={room:null,ms:0,on:{},live:null,poll:false}; // on: go, over, dead, room, bye, no, lost, back
 let ws=null,want=null,tries=0,since=0,timer=0,beat=0,fails=0,rt=0;
 const say=(k,...a)=>net.on[k]&&net.on[k](...a);
@@ -62,7 +62,7 @@ function bytes(b){
 function text(m){
   const L=net.live,g=net.game;
   switch(m.t){
-    case'room':{const old=net.room;net.room=m;keepSeat(true);if(since||!old){tries=0;since=0;fails=0;if(document.hidden)send({t:'hide',v:true})}if(!old)burst(5),setTimeout(()=>send({t:'ms',v:net.ms}),1300);say('room',m,!old);break}
+    case'room':{const old=net.room;net.room=m;if(old&&m.phase==='play'&&L&&!L.done)for(const p of m.pl){const q=old.pl.find(q=>q.slot===p.slot);if(q&&q.on!==p.on&&p.slot!==m.you&&L.slots.includes(p.slot)&&!L.dead[p.slot])say('line',nameOf(p),p.on)}keepSeat(true);if(since||!old){tries=0;since=0;fails=0;if(document.hidden)send({t:'hide',v:true})}if(!old)burst(5),setTimeout(()=>send({t:'ms',v:net.ms}),1300);say('room',m,!old);break}
     case'go':if(L&&L.no===m.no){if(L.outMsg)send(L.outMsg);else if(m.out)say('late');else if(g&&g.state==='ready')picked(g.offerNo);break}burst(7);say('go',m);break;
     case'hp':if(g&&L&&!g.ledger.some(e=>e.tick===m.tick)&&!(L.led||={})[m.tick]){L.led[m.tick]=1;g.ledger.push(m)}break;
     case'pick':if(g)g.go(m.no,m.tick);break;

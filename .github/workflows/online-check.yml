@@ -1,13 +1,18 @@
 name: Try online play in real browsers
 on:
   workflow_dispatch:
-  push:
-    branches: [online-check]
+    inputs:
+      site: { description: 'Address', required: false, default: '' }
+      rounds: { description: 'Rounds in a row', required: false, default: '1' }
 permissions: { contents: read }
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { kind: [duel, group], nows: ['', '1'] }
+    name: ${{ matrix.kind }} ${{ matrix.nows && 'without live connections' || 'normal' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,4 +20,7 @@ jobs:
       - run: |
           npm install --prefix "$RUNNER_TEMP/wr" playwright --no-audit --no-fund
           cd "$RUNNER_TEMP/wr" && ./node_modules/.bin/playwright install --with-deps webkit firefox chromium > /dev/null
-      - run: PW="$RUNNER_TEMP/wr/package.json" node tests/online.real.mjs https://echoskim.pages.dev chromium+webkit,firefox+chromium,webkit+firefox group friends
+      - env: { SITE: '${{ inputs.site }}', ROUNDS: '${{ inputs.rounds }}', NOWS: '${{ matrix.nows }}', KIND: '${{ matrix.kind }}' }
+        run: |
+          [ -n "$SITE" ] || SITE=$(node --input-type=module -e 'import("./public/js/config.js").then(c=>console.log(c.SITE))')
+          PW="$RUNNER_TEMP/wr/package.json" node tests/online.real.mjs "$SITE" chromium+webkit,firefox+chromium,webkit+firefox "$KIND"
