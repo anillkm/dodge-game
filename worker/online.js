@@ -97,7 +97,7 @@ export class RoomCore{
       case'ready':if(lobby){p.ready=b.v?1:0;show()}break;
       case'look':p.look=look(b.look);show();break;
       case'ms':{const v=Math.max(0,Math.min(9999,b.v|0));if(Math.abs(v-(p.ms||0))>15&&lobby){p.ms=v;show()}break}
-      case'set':if(host&&lobby){if(MODE.has(b.mode))s.mode=b.mode;if(DIFF.has(b.diff))s.diff=b.diff;if(DRILL.has(b.drill))s.drill=b.drill;if(own(CAP,b.kind)&&this.list().length<=CAP[b.kind])s.kind=b.kind;for(const q of this.list())q.ready=0;show()}break;
+      case'set':if(host&&lobby){const was=[s.mode,s.diff,s.drill,s.kind].join();if(MODE.has(b.mode))s.mode=b.mode;if(DIFF.has(b.diff))s.diff=b.diff;if(DRILL.has(b.drill))s.drill=b.drill;if(own(CAP,b.kind)&&this.list().length<=CAP[b.kind])s.kind=b.kind;if([s.mode,s.diff,s.drill,s.kind].join()!==was){for(const q of this.list())q.ready=0}show()}break; // choosing what is already chosen must not undo a Ready that was on its way
       case'start':if(host&&lobby){const e=this.begin(b);if(e)say(e)}break;
       case'kick':if(host&&lobby){const q=this.list().find(x=>x.slot===b.slot);if(q&&q.id!==id){s.no=[...s.no,q.acc].slice(-50);this.io.send(q.id,J({t:'bye',why:'removed'}));this.io.cut(q.id,4003);this.leave(q.id)}}break;
       case'leave':this.leave(id);this.io.cut(id,4000);break;
