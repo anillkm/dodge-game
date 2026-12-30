@@ -13,7 +13,7 @@ export const RIVAL_HP=160;
 const swap=l=>[...new Set(l.map(i=>i==='still'?'slowmo':i))]; // time that waits for one player cannot be shared, so it is plain slow motion here
 export class NetGame extends Game{
   constructor(o){super({...o,mods:swap(o.mods||[]),rival:o.mode==='rival'?{kind:o.kind||0,hp:RIVAL_HP,max:RIVAL_HP,rage:0}:null})}
-  netInit(){this.perm0=new Set(this.perm);this.tick=0;this.debt=0;this.goAt=null;this.pickBy=0;this.offerNo=0;this.out=null;this.watch=null;this.ledger=[];this.dmgOut=0;this.dieT=9;this.steps=0}
+  netInit(){this.perm0=new Set(this.perm);this.tick=0;this.debt=0;this.goAt=null;this.pickBy=0;this.offerNo=0;this.out=null;this.watch=null;this.ledger=[];this.dmgOut=0;this.dieT=9;this.steps=0;this.goes={}}
   // ---- one clock ----
   pace(){let q=1;if(this.has('slowmo'))q*=.5;if(this.has('overdrive'))q*=1.27;if(this.has('warp'))q*=.92+.33*Math.sin(this.t*2.4);return q}
   hitStop(){} sync(){}
@@ -27,18 +27,21 @@ export class NetGame extends Game{
   endWave(){super.endWave();if(this.mode==='training')this.after='win';this.clearT=this.catchUp(this.clearT)}
   // ---- upgrades: the same moment for everyone ----
   offer(){
-    if(this.goAt===null){this.goAt=this.tick+PICK*Math.max(1,this.pendingPicks)-Math.round(this.debt*120);this.debt=0;this.offerNo++}
+    if(this.goAt===null){this.goAt=this.tick+PICK*Math.max(1,this.pendingPicks)-Math.round(this.debt*120);this.debt=0;this.offerNo++;const at=this.goes[this.offerNo];if(at!==undefined&&at<this.goAt)this.goAt=at}
     this.pickBy=this.tick+PICK;if(this.out){this.pendingPicks=0;this.state='ready';return}
     const h=this.hooks,late=this.fate;if(late)this.hooks={...h,upgrade:null};super.offer();this.hooks=h}
   picked(){this.state='ready';if(!this.out&&this.hooks.ready)this.hooks.ready(this)}
   auto(){const l=this.choices.map((u,i)=>[u,i]).filter(x=>x[0].tag);this.choose((l.length?l[Math.floor(Math.random()*l.length)]:[0,0])[1])}
-  go(no,at){if(no!==this.offerNo||this.goAt===null||at>=this.goAt)return;if(this.tick>at)this.debt+=(this.tick-at)/120;this.goAt=at}
+  go(no,at){this.goes[no]=at;if(no!==this.offerNo||this.goAt===null||at>=this.goAt)return;if(this.tick>at)this.debt+=(this.tick-at)/120;this.goAt=at}
   // ---- a boss fought together ----
   apply(){
     if(!this.ledger.length)return;const l=[];
     for(const e of this.ledger){if(e.tick>this.tick){l.push(e);continue}const b=this.boss;if(!b||b.dead||e.w!==this.wave)continue;const late=(this.tick-e.tick)/120,at=()=>b.rival?b.at():Math.min(3,Math.floor((1-b.hp/b.max)*3)),p=at();b.hp-=e.d;if(late>.01&&at()>p)this.debt+=late}
     this.ledger=l}
   // ---- the end of a run ----
+  // Somebody who came late, or came back, runs through the round so far without its noise.
+  sfx(n,a){if(!this.far)super.sfx(n,a)} banner(a,b,t){if(!this.far)super.banner(a,b,t)} shake(n){if(!this.far)super.shake(n)} burst(...a){if(!this.far)super.burst(...a)} pop(...a){if(!this.far)super.pop(...a)}
+  admit(l,dt){if(this.out&&this.far){this.held=[];this.hazards.push(...l);return}super.admit(l,dt)}
   heal(n){if(!this.out)super.heal(n)}
   gain(n,m){return this.out?0:super.gain(n,m)}
   result(win){if(this.o.odd&&this.mode!=='training')this.run.hour=1;const r=JSON.parse(JSON.stringify(this.run));return Object.assign(r,{win:!!win,score:Math.floor(this.score),time:Math.round(this.t*10)/10,maxMult:Math.round(r.maxMult*10)/10,wave:this.wave,world:this.world.id})}
@@ -55,9 +58,9 @@ export class NetGame extends Game{
   updateEcho(dt){if(this.out||this.fate){this.echoes=[];return}super.updateEcho(dt)}
   // ---- time ----
   update(dt,input){
-    if(this.state==='over'){this.fx(dt);return}this.fx(dt);this.dieT+=dt;const want=this.net.tick();this.steps=0;let first=true;
-    while(this.tick+1<=want&&this.steps<360){this.tick++;this.steps++;this.netStep(input,first);first=false;if(this.state==='over')return}
-    this.acc=Math.max(0,Math.min(1,want-this.tick))*STEP;
+    if(this.state==='over'){this.fx(dt);return}this.fx(dt);this.dieT+=dt;const want=this.net.tick();this.steps=0;let first=true;const t0=performance.now();
+    while(this.tick+1<=want&&this.steps<2400&&(this.steps<240||performance.now()-t0<14)){this.far=want-this.tick>240;this.tick++;this.steps++;this.netStep(input,first);first=false;if(this.state==='over')return}
+    this.far=want-this.tick>240;this.acc=Math.max(0,Math.min(1,want-this.tick))*STEP;
     if(this.fate){ // the scene plays on top; the shared run goes on underneath
       const k={t:this.t,main:this.main,light:this.light,gap:this.gap,lgap:this.lgap,state:this.state,acc:this.acc,mode:this.mode},own=this.hist.slice(),hi=this.hi;this.inScene=true;this.scene=true;this.fate.update(dt,input);this.inScene=this.scene=false;Object.assign(this,k);
       if(!this.fate){this.hist=own;this.hi=hi;if(this.state==='upgrade')this.hooks.upgrade&&this.hooks.upgrade(this.choices,this)}

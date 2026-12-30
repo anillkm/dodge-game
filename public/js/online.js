@@ -7,44 +7,58 @@ import {SITE} from './config.js';
 import {sfx} from './audio.js';
 import * as N from './net.js';
 import {net,pals} from './net.js';
-let U=null,go=null,kit=null;const $=s=>document.querySelector(s),esc=s=>kit.esc(s),raw=s=>`<b data-raw>${esc(s)}</b>`;
-const WHY={gone:'This room no longer exists.',full:'This room is full.',playing:'This room is already playing. Try again when the round ends.',removed:'The owner removed you from this room.',elsewhere:'You opened this room in another window.',lost:'The connection was lost.',off:'Online is closed right now.','full-day':'Online is full today. Everything else works as usual.',busy:'Too many tries. Wait a moment.',offline:'Could not reach the server. Check your connection and try again.',left:''};
+let U=null,go=null,kit=null,held=false,later=null,quiet=false,last=null;const $=s=>document.querySelector(s),esc=s=>kit.esc(s),raw=s=>`<b data-raw>${esc(s)}</b>`;
+const WHY={gone:'This room no longer exists.',full:'This room is full.',seat:'You were away and your seat went to somebody else.',removed:'The owner removed you from this room.',elsewhere:'You opened this room in another window.',lost:'The connection to the room was lost.',blocked:'This network blocks live connections. Try mobile data or another Wi-Fi, and turn off any VPN or blocker.',code:'A room code has 6 characters.',off:'Online is closed right now.','full-day':'Online is full today. Everything else works as usual.',busy:'Too many tries. Wait a moment.',offline:'Could not reach the server. Check your connection and try again.',left:''};
 const nameOf=N.nameOf,mode=id=>(MODES.find(m=>m.id===id)||MODES[1]).name,diff=id=>(DIFFS.find(d=>d.id===id)||DIFFS[1]).name;
 export function setup(u,g,k){U=u;go=g;kit=k;
-  net.on={...net.on,room:(m,first)=>{if(first||['lobby','wait'].includes(U.screen()))go.idle()&&(first||U.screen()!=='netres')&&lobby();if(first&&asking){for(const r of asking)N.invite(r,m);asking=null}},no:e=>{sfx('denied');U.toast(e)},
-    bye:why=>{if(!go.leaveRun())return;go.home();if(WHY[why]){page(why)}}};
-  pals.hear={changed:who=>{if(who)U.toast(T('{} wants to be your friend').replace('{}',who));if(U.screen()==='friends')friendsPage(true);else if(U.screen()==='lobby')lobby();else if(U.screen()==='online')page.again&&page.again();dot()},ask:m=>{queue=queue.filter(x=>x.ref!==m.ref);queue.push({...m,at:Date.now()});next()},ans:m=>U.toast(T(m.v?'{} is coming':'{} cannot play right now').replace('{}',m.name)),note:t=>U.toast(t)}}
+  net.on={...net.on,retry:n=>{const e=$('#wt');if(e)e.textContent=T(`Try ${n} of 3`)},room:(m,first)=>{if(first&&quiet){quiet=false;if(U.screen()!=='home'){N.leave(true);return}U.toast('You are back in your room')}if(first||['lobby','wait'].includes(U.screen()))go.idle()&&lobby();if(first&&asking){for(const r of asking)N.invite(r,m);asking=null}},no:e=>{sfx('denied');U.toast(e)},
+    bye:why=>{const q=quiet;quiet=false;if(q||!go.leaveRun())return;go.home();if(WHY[why])page(why)}};
+  // Nothing on the screen is replaced while a finger is on it.
+  addEventListener('pointerdown',()=>{held=true},true);for(const e of['pointerup','pointercancel'])addEventListener(e,()=>setTimeout(()=>{held=false;const f=later;later=null;f&&f()},80),true);
+  pals.hear={changed:who=>{if(who)U.toast(T('{} wants to be your friend').replace('{}',who));if(U.screen()==='friends')calm(()=>U.screen()==='friends'&&friendsPage(true));else if(U.screen()==='lobby')lobby();else if(U.screen()==='online')calm(()=>U.screen()==='online'&&page.again&&page.again());dot()},ask:m=>{queue=queue.filter(x=>x.ref!==m.ref);queue.push({...m,at:Date.now()});next()},ans:m=>U.toast(T(m.v?'{} is coming':'{} cannot play right now').replace('{}',m.name)),note:t=>U.toast(t)}}
 export const dot=()=>{const b=$('[data-a=online]');if(b)b.classList.toggle('dot',!!(pals.list&&pals.list.asks.length))};
-let asking=null;
+let asking=null;const calm=f=>{if(held)later=f;else f()};
 const shareRow=()=>`<div class="row">${navigator.share?'<button class="btn sun" data-a="share">Send the link</button>':''}<button class="btn ${navigator.share?'':'sun'}" data-a="copy">Copy link</button></div>`;
 const shareActs=(url,text)=>({share:()=>navigator.share({title:'ECHOSKIM',text,url}).catch(e=>{if(e.name!=='AbortError')U.toast('Sharing is blocked in this browser')}),copy:async()=>{try{await navigator.clipboard.writeText(url);U.toast('Copied')}catch(e){const f=$('#ol');if(f){f.hidden=false;f.value=url;f.select()}U.toast('Copy the text in the box')}}});
 // ---------- the online page ----------
 export function page(why=''){
   const n=pals.list?pals.list.friends.filter(f=>pals.on.has(f.ref)).length:0,ask=pals.list?pals.list.asks.length:0;
-  kit.sheet('online','Online',`<p class="onote" id="on" role="status">${why&&WHY[why]?WHY[why]:'Everyone gets the same attacks at the same moment. The last one alive wins.'}</p><div class="ways onl">
-    <button class="way" data-a="new:duel"><b>Duel</b><span>One on one. Send the link or ask a friend</span></button><button class="way" data-a="new:group"><b>Group</b><span>3 to 8 players in one room</span></button>
-    <form class="way ojoin" id="oj"><b>Join with a code</b><div class="row"><input type="text" id="oc" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code" placeholder="ABC234"><button class="btn sun" type="submit">Join</button></div></form>
+  kit.sheet('online','Online',`${why&&WHY[why]?`<div class="owhy" role="alert"><p>${WHY[why]}</p>${last&&why!=='removed'&&why!=='code'?'<button class="btn sun" data-a="retry">Try again</button>':''}</div>`:'<p class="onote" id="on" role="status">Everyone gets the same attacks at the same moment. The last one alive wins.</p>'}<div class="ways onl">
+    <button class="way" data-a="new:duel"><b>Duel</b><span>One on one. Send the link or ask a friend</span></button><button class="way" data-a="new:group"><b>Group</b><span>2 to 8 players in one room</span></button>
+    <form class="way ojoin" id="oj"><b>Join with a code</b><div class="row"><input type="text"  id="oc" lang="en" maxlength="140" autocomplete="off" autocapitalize="characters" value="${why&&last&&last.code?esc(last.code):''}" spellcheck="false" aria-label="Room code" placeholder="ABC234"><button class="btn sun" type="submit">Join</button></div></form>
     <button class="way ${ask?'dot2':''}" data-a="friends"><b>Friends</b><span>${ask?ask===1?'1 request is waiting for you':`${ask} requests are waiting for you`:n?n===1?'1 friend is online':`${n} friends are online`:'Add friends and ask them to play'}</span></button></div>
-    <p class="hint">Rooms are free and need no account. Online scores do not count for the rankings.</p>`,{'new':k=>make(k),friends:()=>friendsPage(),back:()=>go.home()},go);
-  $('#oj').onsubmit=e=>{e.preventDefault();const c=$('#oc').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==6){U.toast('A room code has 6 characters.');return}enter(c)};
+    <p class="hint">Rooms are free and need no account. Online scores do not count for the rankings.</p>`,{'new':k=>make(k),retry:()=>last.code?enter(last.code):make(last.kind,last.ask),friends:()=>friendsPage(),back:()=>go.home()},go);
+  $('#oj').onsubmit=e=>{e.preventDefault();const c=N.codeOf($('#oc').value);if(!c){sfx('denied');U.toast(WHY.code);return}enter(c)};
   page.again=()=>{const typed=$('#oc');if(!typed||typed.value||document.activeElement===typed)return;page(why)};if(store.acct&&!pals.list)N.friends().then(()=>{if(U.screen()==='online')page.again();dot()}).catch(()=>{});
   if(!why)N.state().then(s=>{const e=$('#on');if(e&&s.state!=='on')e.textContent=WHY[s.state==='full'?'full-day':s.state]||''})}
-const wait=()=>U.form('wait','<div class="over"><div class="card"><h2>Opening the room</h2><p style="margin:14px 0">One moment</p><button class="btn" data-a="skip">Back</button></div></div>',{skip:()=>{N.leave();page()}});
-export function make(kind,ask=null){asking=ask;wait();N.create(kind,store.mode,store.diff)}
-export function enter(code){asking=null;wait();N.join(code)}
+const wait=()=>U.form('wait','<div class="over"><div class="card"><h2>Opening the room</h2><p style="margin:14px 0" id="wt" role="status">One moment</p><button class="btn" data-a="skip">Back</button></div></div>',{skip:()=>{N.leave();page()}});
+export function make(kind,ask=null){asking=ask;quiet=false;last={kind,ask};wait();N.create(kind,store.mode,store.diff)}
+export function enter(code){asking=null;quiet=false;last={code};wait();N.join(code)}
+// After a reload: back to the seat that is still waiting, without a word if it is not.
+export async function resume(code){const c=await N.recall(code);if(code)enter(code);else if(c&&U.screen()==='home'){last={code:c};quiet=true;N.join(c)}}
 const quit=()=>{N.leave();page()};
 // ---------- the room ----------
+// The page is built once. After that only the parts that changed are replaced, so an open menu, a tap or the scroll position survives.
 export function lobby(){
-  const r=net.room;if(!r||!go.idle())return;const me=r.pl.find(p=>p.slot===r.you)||{},host=me.host,on=r.pl.filter(p=>p.on),ready=on.filter(p=>p.ready||p.host).length,few=on.length<r.min,wait=on.some(p=>!p.ready&&!p.host),url=SITE+'?o='+r.code,here=new Set();
-  const opt=(k,l,v)=>`<select data-raw data-k="${k}" aria-label="${T({kind:'Room',mode:'Mode',diff:'Difficulty',drill:'Hazard'}[k])}" ${host?'':'disabled'}>${l.map(([i,n])=>`<option value="${i}" ${i===v?'selected':''}>${T(n)}</option>`).join('')}</select>`,cap=s=>s[0].toUpperCase()+s.slice(1);
-  const free=pals.list?pals.list.friends.filter(f=>pals.on.has(f.ref)&&!r.pl.some(p=>p.name===f.name)):[];
-  kit.sheet('lobby',r.kind==='duel'?'Duel':'Group',`<div class="ocode"><span>Room code</span><b class="sel num" data-raw>${r.code}</b></div>${shareRow()}<input type="text" id="ol" readonly hidden aria-label="Room link" style="margin-top:10px">
-   <h3>${on.length} of ${r.cap} players</h3><ul class="list opl">${r.pl.map(p=>`<li class="li ${p.on?'':'away'}"><div class="onm"><i style="--c:${/^#[0-9a-f]{6}$/i.test(p.look.color)?p.look.color:'#ffe14d'}"></i><span class="onm2"><b data-raw>${esc(nameOf(p))}</b><small>${p.on?p.host?'Owner':p.ready?'Ready':'Not ready':'Reconnecting'}${p.slot===r.you?' (you)':''}</small></span></div><div class="row">${p.ms?`<span class="num oms">${p.ms} ms</span>`:''}${host&&p.slot!==r.you?`<button class="btn osm" data-a="kick:${p.slot}">Remove</button>`:p.on&&(p.ready||p.host)?'<span class="ook" aria-hidden="true"></span>':''}</div></li>`).join('')}</ul>
-   ${free.length&&on.length<r.cap?`<h3>Friends online</h3><ul class="list">${free.map(f=>`<li class="li"><b data-raw>${esc(f.name)}</b><button class="btn osm" data-a="ask:${f.ref}">Invite</button></li>`).join('')}</ul>`:''}
-   <h3>${host?'What you play':'What you will play'}</h3><div class="oset">${opt('kind',[['duel','Duel'],['group','Group']],r.kind)}${opt('mode',MODES.map(m=>[m.id,m.name]),r.mode)}${opt('diff',DIFFS.map(d=>[d.id,d.name]),r.diff)}${r.mode==='training'?opt('drill',Object.keys(DRILLS).map(d=>[d,cap(d)]),r.drill):''}</div><p class="hint">${r.mode==='training'?'One minute of practice. The best score wins.':r.mode==='rush'?'One minute. The best score wins.':MODES.find(m=>m.id===r.mode).blurb}</p>
-   <div class="obar">${host?`<button class="play" data-a="start" ${few||wait?'disabled':''}>Start</button><p class="hint" role="status">${few?r.kind==='group'?'A group game needs at least 3 players.':'Waiting for a second player.':wait?`${ready} of ${on.length} are ready`:'Everyone is ready'}</p>`:`<button class="play" data-a="ready">${me.ready?'Not ready':'Ready'}</button><p class="hint" role="status">${me.ready?'The owner starts the game.':'Press Ready when you want to play.'}</p>`}</div>`,
-   {back:quit,ready:()=>N.send({t:'ready',v:!me.ready}),start:()=>N.send({t:'start',...go.extra()}),kick:s=>N.send({t:'kick',slot:+s}),ask:ref=>N.invite(ref,r),...shareActs(url,T('Play ECHOSKIM with me. The same attacks for both of us, the last one alive wins.'))},go);
-  for(const s of document.querySelectorAll('.oset select'))s.onchange=()=>{const v=s.value;if(s.dataset.k==='kind'&&v==='duel'&&r.pl.length>2){U.toast('A duel has room for two.');lobby();return}N.send({t:'set',[s.dataset.k]:v})}}
+  const r=net.room;if(!r||!go.idle())return;if(held&&U.screen()==='lobby'){later=()=>U.screen()==='lobby'&&lobby();return}
+  const me=r.pl.find(p=>p.slot===r.you)||{},host=me.host,on=r.pl.filter(p=>p.on),ready=on.filter(p=>p.ready||p.host).length,few=on.length<r.min,wait=on.some(p=>!p.ready&&!p.host),cap=s=>s[0].toUpperCase()+s.slice(1),url=SITE+'?o='+r.code;
+  const free=pals.list?pals.list.friends.filter(f=>pals.on.has(f.ref)&&!r.pl.some(p=>p.name===f.name)):[],opts={kind:[['duel','Duel'],['group','Group']],mode:MODES.map(m=>[m.id,m.name]),diff:DIFFS.map(d=>[d.id,d.name]),drill:Object.keys(DRILLS).map(d=>[d,cap(d)])};
+  const part={
+   list:`<h3>${on.length} of ${r.cap} players</h3><ul class="list opl">${r.pl.map(p=>`<li class="li ${p.on?'':'away'}"><div class="onm"><i style="--c:${/^#[0-9a-f]{6}$/i.test(p.look.color)?p.look.color:'#ffe14d'}"></i><span class="onm2"><b data-raw>${esc(nameOf(p))}</b><small>${(p.on?p.host?'Owner':p.ready?'Ready':'Not ready':'Away')+(p.slot===r.you?' (you)':'')}</small></span></div><div class="row">${p.ms?`<span class="num oms">${p.ms} ms</span>`:''}${host&&p.slot!==r.you?`<button class="btn osm" data-a="kick:${p.slot}">Remove</button>`:p.on&&(p.ready||p.host)?'<span class="ook" aria-hidden="true"></span>':''}</div></li>`).join('')}</ul>`,
+   pals:free.length&&r.pl.length<r.cap?`<h3>Friends online</h3><ul class="list">${free.map(f=>`<li class="li"><b data-raw>${esc(f.name)}</b><button class="btn osm" data-a="ask:${f.ref}">Invite</button></li>`).join('')}</ul>`:'',
+   what:`<h3>${host?'What you play':'What you will play'}</h3>`,
+   blurb:r.mode==='training'?'One minute of practice. The best score wins.':r.mode==='rush'?'One minute. The best score wins.':MODES.find(m=>m.id===r.mode).blurb,
+   bar:host?`<button class="play" data-a="start" ${few?'disabled':''}>Start</button><p class="hint" role="status">${few?'Waiting for a second player.':wait?`${ready} of ${on.length} are ready`:'Everyone is ready'}</p>`:`<button class="play" data-a="ready">${me.ready?'Not ready':'Ready'}</button><p class="hint" role="status">${me.ready?'The owner starts the game.':'Press Ready when you want to play.'}</p>`};
+  const now=()=>{const q=net.room||r;return{q,me:q.pl.find(p=>p.slot===q.you)||{}}};
+  if(U.screen()!=='lobby'||lobby.code!==r.code||!$('#lb')){
+    lobby.code=r.code;lobby.was={};
+    kit.sheet('lobby',r.kind==='duel'?'Duel':'Group',`<div id="lb"><div class="ocode"><span>Room code</span><b class="sel num" data-raw>${r.code}</b></div>${shareRow()}<input type="text" id="ol" readonly hidden aria-label="Room link" style="margin-top:10px"><p class="hint" style="margin-top:8px">You can switch to another app to send it. Your seat waits for you.</p>
+     <div data-p="list"></div><div data-p="pals"></div><div data-p="what"></div><div class="oset">${Object.keys(opts).map(k=>`<select data-raw data-k="${k}" aria-label="${T({kind:'Room',mode:'Mode',diff:'Difficulty',drill:'Hazard'}[k])}">${opts[k].map(([i,n])=>`<option value="${i}">${T(n)}</option>`).join('')}</select>`).join('')}</div><p class="hint" data-p="blurb"></p><div class="obar" data-p="bar"></div></div>`,
+     {back:quit,ready:()=>N.send({t:'ready',v:!now().me.ready}),start:()=>N.send({t:'start',...go.extra()}),kick:s=>N.send({t:'kick',slot:+s}),ask:ref=>N.invite(ref,now().q),...shareActs(url,T('Play ECHOSKIM with me. The same attacks for both of us, the last one alive wins.')+' '+T('Room code')+': '+r.code)},go);
+    for(const s of document.querySelectorAll('.oset select'))s.onchange=()=>{const v=s.value;s.blur();if(s.dataset.k==='kind'&&v==='duel'&&now().q.pl.length>2){U.toast('A duel has room for two.');lobby();return}N.send({t:'set',[s.dataset.k]:v})}}
+  for(const k in part)if(lobby.was[k]!==part[k]){lobby.was[k]=part[k];$(`[data-p=${k}]`).innerHTML=part[k]}
+  const h=$('.sheet h2'),t=r.kind==='duel'?'Duel':'Group';if(h&&lobby.t!==t){lobby.t=t;h.textContent=t}
+  for(const s of document.querySelectorAll('.oset select')){const k=s.dataset.k;s.hidden=k==='drill'&&r.mode!=='training';if(s.disabled===!!host)s.disabled=!host;if(document.activeElement!==s&&s.value!==r[k])s.value=r[k]}}
 // ---------- friends ----------
 let tab='';
 export async function friendsPage(quiet){
@@ -73,8 +87,8 @@ export function next(){
 export const hideAsk=()=>{if(showing){showing.style.display='none'}};export const showAsk=()=>{if(showing)showing.style.display='';else next()};
 // ---------- the end ----------
 export function results(rows,rec,mine){
-  const me=rows.find(x=>x.slot===mine)||rows[0],top=rows.filter(x=>x.rank===1),L=rec&&rec.L1,duel=rows.length===2;
-  const title=me.rank===1?top.length>1?'A draw':duel?'You win':'You are first':duel?'They win':null;
+  const me=rows.find(x=>x.slot===mine)||{rank:0},top=rows.filter(x=>x.rank===1),L=rec&&rec.L1,duel=rows.length===2;
+  const title=!me.rank?'The round is over':me.rank===1?top.length>1?'A draw':duel?'You win':'You are first':duel?'They win':null;
   U.form('netres',`<div class="over"><div class="card"><h2 ${title?'':'data-raw'}>${title||`${T('Place')} ${me.rank}`}</h2><table class="ores"><tr><th>Place</th><th>Player</th><th>Survived</th><th>Score</th></tr>${rows.map(x=>`<tr class="${x.slot===mine?'you':''}"><td class="num">${x.rank}</td><td class="nm"><span data-raw>${esc(nameOf(x))}</span>${x.left?'<small>Left the game</small>':x.win?'<small>Finished</small>':''}</td><td class="num" data-raw>${kit.dur(x.time)}</td><td class="num">${fmt(x.score)}</td></tr>`).join('')}</table>
    ${rec?`<p class="pb" style="margin:12px 0 0"><span class="coin num">+${rec.coins}</span> <span class="num">+${fmt(rec.xp)} XP</span></p>`:''}${L&&rec.L0&&L.level>rec.L0.level?`<p class="pb new">Level ${L.level}</p>`:''}<p class="hint">Online scores do not count for the rankings.</p>
    <div class="row" style="margin-top:14px"><button class="play" data-a="again" style="flex:1">Play again</button></div><div class="row" style="margin-top:10px"><button class="btn" data-a="room" style="flex:1">Back to room</button><button class="btn" data-a="menu" style="flex:1">Menu</button></div></div></div>`,

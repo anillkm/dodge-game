@@ -261,3 +261,5 @@ p.decree{font-size:14px;line-height:1.35;color:var(--dim);margin-top:8px}.decree
 body:has(#ui .over .pickwrap) #tip{visibility:hidden}
 @media (max-height:560px) and (orientation:landscape){.home .plays{flex:1 1 100%}.home .plays .play{padding-left:12px;padding-right:12px}.home .how{display:none}}
 body:has(#ask) #toast{bottom:calc(200px + env(safe-area-inset-bottom))}
+.owhy{background:var(--panel);border-left:4px solid var(--hot);padding:14px 16px;margin-bottom:16px;display:grid;gap:12px;max-width:760px}.owhy .btn{justify-self:start}.oset select[hidden]{display:none}
+.watching #banner{margin-top:110px}

@@ -5,12 +5,21 @@ import {find} from './cosmetics.js';
 import {call,pack} from './leaderboard.js';
 import {guest} from './friends.js';
 import {T} from './lang.js';
-export const nameOf=p=>p.guest?T('Guest')+' '+p.name.replace(/\D/g,''):p.name;
+export const nameOf=p=>p.guest?T('Guest')+' '+p.name.replace(/^Guest /,''):p.name;
 const now=()=>performance.now(),enc=o=>{let s='';for(const b of new TextEncoder().encode(JSON.stringify(o)))s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+// Every open page has a seat of its own. The seat is remembered on the device, so a reload or a closed tab finds it again.
+const SEAT='echoskim.seat',rnd=()=>[...crypto.getRandomValues(new Uint8Array(12))].map(x=>(x%36).toString(36)).join('');let dev=rnd();
+const keepSeat=on=>{try{on&&net.room?localStorage.setItem(SEAT,JSON.stringify({code:net.room.code,dev,at:Date.now()})):localStorage.removeItem(SEAT)}catch(e){}};
+let bc=null;try{bc=new BroadcastChannel('echoskim-seat');bc.onmessage=e=>{if(e.data&&e.data.ask===dev&&want)bc.postMessage({have:dev});else if(e.data&&e.data.have&&recall.f)recall.f(e.data.have)}}catch(e){}
+// The room this device was in, if its seat still waits and no other tab sits on it.
+export async function recall(code){let s;try{s=JSON.parse(localStorage.getItem(SEAT))}catch(e){}if(!s||!/^[A-Z0-9]{6}$/.test(s.code||'')||!/^[a-z0-9]{8,24}$/.test(s.dev||'')||Date.now()-s.at>9e5||code&&code!==s.code)return null;
+  let held=false;if(bc){recall.f=d=>{if(d===s.dev)held=true};bc.postMessage({ask:s.dev});await new Promise(r=>setTimeout(r,180));recall.f=null}if(held||want)return null;dev=s.dev;return s.code}
+// A code as people really send it: a whole link, lower case, spaces, a Turkish keyboard.
+export function codeOf(v){v=String(v||'');const l=v.match(/[?&]o=([A-Za-z0-9]{6})/);if(l)return l[1].toUpperCase();const c=v.replace(/[iıİI1]/g,'L').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');return c.length===6?c:''}
 const look=()=>({skin:store.eq.skin,color:find('color',store.eq.color).hex});
-const open=path=>{const w=new WebSocket((API_BASE||location.origin).replace(/^http/,'ws')+path,['echoskim','a.'+enc({...(store.acct?{auth:store.acct}:{guest:guest()}),look:look()})]);w.binaryType='arraybuffer';return w};
+const open=path=>{const w=new WebSocket((API_BASE||location.origin).replace(/^http/,'ws')+path,['echoskim','a.'+enc({...(store.acct?{auth:store.acct}:{guest:guest()}),dev,look:look()})]);w.binaryType='arraybuffer';return w};
 export const net={room:null,ms:0,on:{},live:null}; // on: go, over, dead, room, bye, no, lost, back
-let ws=null,want=null,tries=0,since=0,timer=0,beat=0;
+let ws=null,want=null,tries=0,since=0,timer=0,beat=0,fails=0,rt=0;
 const say=(k,...a)=>net.on[k]&&net.on[k](...a);
 export const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))};
 // ---- the clock: the quickest of the last answers is the most exact one ----
@@ -31,11 +40,11 @@ function at(L,o,t){const l=o.l;if(!l.length)return null;const T=t-o.lag;if(T<=l[
 function shown(L,t){const r=[];for(const s in L.others){const o=L.others[s];if(L.dead[s])continue;const q=at(L,o,t);if(q)r.push({x:q[0],y:q[1],a:q[2],name:o.name,skin:o.skin,color:o.color,watched:+s===L.watching})}return r}
 export const alive=()=>{const L=net.live;return L?L.slots.filter(s=>!L.dead[s]).length:0};
 export function follow(step=0){const L=net.live;if(!L)return null;const l=L.slots.filter(s=>!L.dead[s]&&L.others[s]);if(!l.length){L.watching=null;return null}const i=l.indexOf(L.watching);if(i<0)L.watching=l[0];else if(step)L.watching=l[(i+step)%l.length];return L.others[L.watching]}
-export const rival=()=>{const L=net.live;if(!L||L.n!==2)return null;const o=Object.values(L.others)[0];return o&&o.l.length?{hp:L.dead[o.slot]?0:o.hp,score:o.score}:null};
+export const rival=()=>{const L=net.live;if(!L||L.n!==2)return null;const l=Object.values(L.others),o=l[0];return l.length===1&&o.l.length?{hp:L.dead[o.slot]?0:o.hp,score:o.score}:null};
 export const watch=t=>{const L=net.live,o=L&&L.watching!==null&&L.others[L.watching];return o?at(L,o,t):null};
 // Called every frame: own place out, and the answers the room is waiting for.
 export function frame(g){
-  const L=net.live;if(!L||!ws||ws.readyState!==1)return;const t=now();if(t-beat>3000){beat=t;ping()}
+  const L=net.live;if(!L||!ws||ws.readyState!==1)return;const t=now();if(t-beat>3000){beat=t;ping()}if(t-(ws.alive||t)>7000){again();return}
   if(L.chk!==null&&g.tick>=L.chk&&!g.out){send({t:'at',no:L.no,tick:g.tick,run:pack(g.result(false))});L.chk=null}
   if(g.out||g.tick<1)return;const p=g.player,x=Math.round(p.x*80),y=Math.round(p.y*80),d=Math.round(g.dmgOut*10),since=t-L.sent;
   if(since<gapOf(L)/.12-4)return;if(since<2000&&x===L.px&&y===L.py&&g.hp===L.hp&&d===L.sd)return;L.sent=t;L.px=x;L.py=y;L.hp=g.hp;L.sd=d;
@@ -51,29 +60,39 @@ function bytes(b){
 function text(m){
   const L=net.live,g=net.game;
   switch(m.t){
-    case'room':{const old=net.room;net.room=m;tries=0;since=0;if(!old)burst(5),setTimeout(()=>send({t:'ms',v:net.ms}),1300);say('room',m,!old);break}
-    case'go':if(L&&L.no===m.no){if(L.outMsg)send(L.outMsg);else if(g&&g.state==='ready')picked(g.offerNo);break}burst(7);say('go',m);break;
+    case'room':{const old=net.room;net.room=m;keepSeat(true);if(since||!old){tries=0;since=0;fails=0;if(document.hidden)send({t:'hide',v:true})}if(!old)burst(5),setTimeout(()=>send({t:'ms',v:net.ms}),1300);say('room',m,!old);break}
+    case'go':if(L&&L.no===m.no){if(L.outMsg)send(L.outMsg);else if(m.out)say('late');else if(g&&g.state==='ready')picked(g.offerNo);break}burst(7);say('go',m);break;
     case'hp':if(g&&L&&!g.ledger.some(e=>e.tick===m.tick)&&!(L.led||={})[m.tick]){L.led[m.tick]=1;g.ledger.push(m)}break;
     case'pick':if(g)g.go(m.no,m.tick);break;
     case'check':if(L)L.chk=m.tick;break;
     case'dead':if(L){L.dead[m.slot]=m;say('dead',m)}break;
-    case'over':if(!L||L.no===m.no)say('over',m);break;
+    case'over':if(L&&L.no===m.no&&!L.done){L.done=1;say('over',m)}break;
     case'lost':say('lost');break;
     case'no':say('no',m.e);break;
     case'bye':finish(m.why);break;
   }}
-function finish(why){want=null;const w=ws;ws=null;clearInterval(timer);net.room=null;if(w)try{w.close(1000)}catch(e){}say('bye',why)}
+function finish(why){want=null;clearTimeout(rt);keepSeat(false);const w=ws;ws=null;clearInterval(timer);net.room=null;if(w)try{w.close(1000)}catch(e){}say('bye',why)}
 function link(path,first){
-  let w;try{w=open(path)}catch(e){finish('lost');return}ws=w;let got=false;const slow=setTimeout(()=>{if(!got)try{w.close()}catch(e){}},9000);
-  w.onmessage=e=>{if(w!==ws)return;got=true;clearTimeout(slow);if(typeof e.data!=='string')bytes(e.data);else if(e.data==='pong')pong(now()-(w.askedAt||now()));else{let m;try{m=JSON.parse(e.data)}catch(x){return}text(m)}};
+  let w;try{w=open(path)}catch(e){net.room?again():missed(path,first);return}ws=w;let got=false;w.alive=now();const slow=setTimeout(()=>{if(!got)try{w.close()}catch(e){}},6000);
+  w.onmessage=e=>{if(w!==ws)return;got=true;w.alive=now();clearTimeout(slow);if(typeof e.data!=='string')bytes(e.data);else if(e.data==='pong')pong(now()-(w.askedAt||now()));else{let m;try{m=JSON.parse(e.data)}catch(x){return}text(m)}};
   w.onclose=async e=>{clearTimeout(slow);if(w!==ws)return;ws=null;if(!want)return;if(e.code===4001){finish('elsewhere');return}
-    if(!net.room){const s=await state(first);finish(s.state==='full'?'full-day':s.state!=='on'?s.state:s.why||'lost');return}
-    if(!since)since=now();if(now()-since>11000){const s=await state();finish(s.state==='full'?'full-day':'lost');return}say('back',false);setTimeout(()=>want&&!ws&&link('/api/online/join?c='+net.room.code),tries++?900:150)}}
+    net.room?again():missed(path,first)}}
+async function missed(path,first){
+    // The first connection: three tries, then a reason somebody can act on.
+    const s=await state(first);if(!want||ws)return;if(s.state==='on'&&s.why||['off','full','busy'].includes(s.state)){finish(s.state==='full'?'full-day':s.state!=='on'?s.state:s.why);return}
+    if(++fails<3){say('retry',fails+1);rt=setTimeout(()=>want&&!ws&&link(path,first),fails*1000);return}finish(s.state==='offline'?'offline':'blocked')}
+// The line dropped. The seat waits for 15 minutes, so keep trying quietly, and at once when the page is in front again.
+function again(quickly){
+  if(!want||!net.room)return;const o=ws;ws=null;if(o)try{o.close()}catch(e){}if(!since){since=now();say('back')}clearTimeout(rt);if(now()-since>9e5){finish('lost');return}
+  const go=()=>want&&!ws&&net.room&&link('/api/online/join?c='+net.room.code);if(quickly){tries=0;go();return}
+  rt=setTimeout(go,[100,700,1500,3000,5000][Math.min(4,tries)]);if(++tries===5)state(net.room.code).then(s=>{if(want&&!ws&&s.state==='full')finish('full-day')})}
+function wake(){
+  if(!want||!net.room||document.hidden)return;if(!ws){again(true);return}if(ws.readyState!==1)return;const w=ws,t=now();quick();setTimeout(()=>{if(w===ws&&w.alive<t)again(true)},2000)}
 export const state=async code=>{try{return await call('/api/online/state'+(code?'?c='+encodeURIComponent(code):''),undefined,true)}catch(e){return{state:'offline'}}};
-function enter(path,code){leave(true);want=path;tries=0;since=0;samples=[];off=0;aim=null;net.live=null;net.game=null;clearInterval(timer);timer=setInterval(()=>{if(net.room&&net.room.phase==='lobby'){quick();const p=net.room.pl.find(p=>p.slot===net.room.you);if(p&&Math.abs(p.ms-net.ms)>40)send({t:'ms',v:net.ms})}},10000);link(path,code)}
+function enter(path,code){leave(true);want=path;fails=0;tries=0;since=0;samples=[];off=0;aim=null;net.live=null;net.game=null;clearInterval(timer);timer=setInterval(()=>{if(net.room&&!document.hidden)keepSeat(true);if(net.room&&net.room.phase==='lobby'&&!document.hidden){if(ws&&now()-ws.alive>26000){again(true);return}quick();const p=net.room.pl.find(p=>p.slot===net.room.you);if(p&&Math.abs(p.ms-net.ms)>40)send({t:'ms',v:net.ms})}},10000);link(path,code)}
 export const create=(kind,mode,diff)=>enter(`/api/online/new?kind=${kind}&mode=${mode}&diff=${diff}`);
 export const join=code=>enter('/api/online/join?c='+code,code);
-export function leave(quiet){want=null;clearInterval(timer);if(ws){send({t:'leave'});const w=ws;ws=null;setTimeout(()=>{try{w.close(1000)}catch(e){}},200)}net.room=net.live=net.game=null;if(!quiet)say('left')}
+export function leave(quiet){const had=net.room;want=null;clearTimeout(rt);clearInterval(timer);keepSeat(false);if(!ws&&had)try{const w=open('/api/online/join?c='+had.code);w.onopen=()=>{w.send(JSON.stringify({t:'leave'}));setTimeout(()=>w.close(),300)}}catch(e){}if(ws){send({t:'leave'});const w=ws;ws=null;setTimeout(()=>{try{w.close(1000)}catch(e){}},200)}net.room=net.live=net.game=null;if(!quiet)say('left')}
 export const codeParam=()=>{const m=location.search.match(/[?&]o=([A-Za-z0-9]{6})(?:&|$)/);if(!m)return null;history.replaceState(null,'',location.pathname+location.search.replace(/([?&])o=\w{6}&?/,'$1').replace(/[?&]$/,''));return m[1].toUpperCase()};
 export const friendParam=()=>{const m=location.search.match(/[?&]f=([^&]{1,120})(?:&|$)/);if(!m)return null;history.replaceState(null,'',location.pathname+location.search.replace(/([?&])f=[^&]*&?/,'$1').replace(/[?&]$/,''));try{return decodeURIComponent(m[1])}catch(e){return null}};
 // ---- friends ----
@@ -87,6 +106,6 @@ export function hub(){
   w.onclose=()=>{if(hw===w)hw=null;pals.on=new Set();hear('changed');if(!document.hidden&&hTry<8)hTimer=setTimeout(hub,Math.min(3e5,4000*Math.pow(2,hTry++)))}}
 export const invite=(ref,r)=>{if(!hw||hw.readyState!==1){hear('note','Your friend just went offline.');return}hw.send(JSON.stringify({t:'ask',to:ref,code:r.code,kind:r.kind,mode:r.mode,diff:r.diff}))};
 export const answer=(ref,v)=>{if(hw&&hw.readyState===1)hw.send(JSON.stringify({t:'ans',to:ref,v}))};
-if(typeof document!=='undefined'){let t=0;document.addEventListener('visibilitychange',()=>{send({t:'hide',v:document.hidden});clearTimeout(t);if(document.hidden)t=setTimeout(()=>{if(hw){const w=hw;hw=null;w.close(1000)}},6e4);else{if(net.room)burst(4);let had='';try{had=localStorage.getItem('echoskim.pals')}catch(e){}if(had)hub()}})}
+if(typeof document!=='undefined'){let t=0;addEventListener('online',()=>wake());addEventListener('pageshow',e=>{if(e.persisted)wake()});document.addEventListener('visibilitychange',()=>{send({t:'hide',v:document.hidden});if(document.hidden&&net.room)keepSeat(true);else wake();clearTimeout(t);if(document.hidden)t=setTimeout(()=>{if(hw){const w=hw;hw=null;w.close(1000)}},6e4);else{if(net.room)burst(4);let had='';try{had=localStorage.getItem('echoskim.pals')}catch(e){}if(had)hub()}})}
 export const wakeHub=()=>{let had='';try{had=localStorage.getItem('echoskim.pals')}catch(e){}if(store.acct&&had)friends().then(()=>hear('changed')).catch(()=>{})};
 export const dropHub=()=>{if(hw){const w=hw;hw=null;w.close(1000)}pals.list=null;pals.on=new Set()};

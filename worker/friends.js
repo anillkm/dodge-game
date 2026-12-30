@@ -54,7 +54,7 @@ export async function online(path,sp,req,{db,env,out,no,sha,auth,limit}){
   const pl=who.auth?await auth(who.auth):null,go=async(o,p,u)=>o.fetch(new Request(u,{headers:{upgrade:'websocket','x-p':encodeURIComponent(JSON.stringify(p))}}));
   try{
     if(path==='/api/online/hub'){if(!pl)return no('Pick a nickname first',403);return await go(hub(env),{ref:await mark(sha,pl.id),name:pl.name,fr:(await marked(sha,await mates(db,pl.id))).map(x=>x.ref)},'https://hub/')}
-    if(!pl&&!/^[a-f0-9]{32}$/.test(who.guest||''))return no('Bad request');const g=pl?null:await sha('guest'+who.guest),p=pl?{id:pl.id,name:pl.name,look:look(who.look)}:{id:'g'+g.slice(0,20),name:'Guest '+(1000+parseInt(g.slice(20,28),16)%9000),guest:1,look:look(who.look)};
+    if(!pl&&!/^[a-f0-9]{32}$/.test(who.guest||''))return no('Bad request');const g=pl?null:await sha('guest'+who.guest),dv=/^[a-z0-9]{8,24}$/.test(who.dev||'')?who.dev:'x',p=pl?{id:pl.id+'~'+dv,acc:pl.id,name:pl.name,look:look(who.look)}:{id:'g'+g.slice(0,20)+'~'+dv,acc:'g'+g.slice(0,20),name:'Guest '+(1000+parseInt(g.slice(20,28),16)%9000),guest:1,look:look(who.look)};
     if(path==='/api/online/join'){const c=(sp.get('c')||'').toUpperCase();return C.test(c)?await go(room(c),p,'https://room/'):no('Bad request')}
     if(path==='/api/online/new'){if(!await limit('on',150))return no('Too many tries. Come back tomorrow.',429);const k=Object.hasOwn(CAP,sp.get('kind')||'')?sp.get('kind'):'duel',w=x=>/^[a-z]{2,12}$/.test(sp.get(x)||'')?sp.get(x):'';for(let i=0;i<4;i++){const c=code(),r=await go(room(c),p,`https://room/?make=${c}&kind=${k}&mode=${w('mode')}&diff=${w('diff')}`);if(r.status!==409)return r}}
   }catch(e){console.error('online',e&&e.message);return no('Online is full today',503)}

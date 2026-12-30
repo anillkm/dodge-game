@@ -9,7 +9,7 @@ async def main():
         b=await pw.chromium.launch(args=['--autoplay-policy=no-user-gesture-required','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']);n=str(random.randint(1000,9999))
         async def dev(name=None,w=390,h=844,url=U,lang='en'):
             c=await b.new_context(viewport={'width':w,'height':h},has_touch=w<700,is_mobile=w<700,locale='tr-TR' if lang=='tr' else 'en-US');p=await c.new_page();p.on('pageerror',lambda e:errs.append(str(e)+(e.stack or '')[:300]))
-            await p.add_init_script("if(!localStorage.getItem('t0')){localStorage.setItem('t0',1);localStorage.setItem('echoskim.v1',JSON.stringify({}))}");await p.goto(url);await p.wait_for_function('window.__t')
+            await p.add_init_script("{const W=WebSocket;window.__ws=[];window.WebSocket=class extends W{constructor(...a){if(window.__block)a[0]=a[0].replace(/api.*/,'api/online/none');super(...a);__ws.push(this)}};let h=false;Object.defineProperty(document,'hidden',{get:()=>h});window.__bg=v=>{h=v;if(v)setTimeout(()=>__ws.forEach(w=>w.close(3001)),50);document.dispatchEvent(new Event('visibilitychange'))}}if(!localStorage.getItem('t0')){localStorage.setItem('t0',1);localStorage.setItem('echoskim.v1',JSON.stringify({}))}");await p.goto(url);await p.wait_for_function('window.__t')
             await p.evaluate("async n=>{const s=__t.store;s.tut=true;s.asked=99;s.set.mute=true;if(n){const L=await import('/js/leaderboard.js');await L.setName(n)}}",name);return p
         async def shot(p,k):
             if OUT:await p.wait_for_timeout(250);await p.screenshot(path=f'{OUT}/{k}.png')
@@ -17,9 +17,12 @@ async def main():
             p=await b.new_page();await p.goto(f'{B}test/lag?ms={ms}&late={late}&broken={broken}');await p.close()
         a=await dev('Ada'+n);await shot(a,'home');await a.click('[data-a=online]');await a.wait_for_selector('.onl');await shot(a,'online')
         await a.evaluate("()=>{__t.store.mode='endless';__t.store.diff='sharp'}");await a.click('[data-a="new:duel"]');await a.wait_for_selector('.ocode');code=await a.inner_text('.ocode b');print('room',code)
-        g=await dev(None,1366,768,U+'&o='+code);await g.wait_for_selector('.ocode');assert 'o=' not in g.url;await a.wait_for_selector('text=Guest');assert await a.is_disabled('[data-a=start]');await shot(g,'lobby-guest')
+        g=await dev(None,1366,768,U+'&o='+code);await g.wait_for_selector('.ocode');assert 'o=' not in g.url;await a.wait_for_selector('text=Guest');await a.wait_for_selector('text=1 of 2 are ready');await a.click('[data-a=start]');await a.wait_for_selector('text=Not everyone is ready yet');await shot(g,'lobby-guest')
         await g.click('[data-a=ready]');await a.wait_for_selector('[data-a=start]:not([disabled])');await shot(a,'lobby')
-        c=await dev(None,390,844,U+'&o='+code);await c.wait_for_selector('text=This room is full');await c.close()
+        c=await dev(None,390,844,U+'&o='+code);await c.wait_for_selector('text=This room is full');assert await c.is_visible('[data-a=retry]');await c.fill('#oc','zzzzzz');await c.click('#oj button');await c.wait_for_selector('text=no longer exists');await c.fill('#oc','abc');await c.click('#oj button');await c.wait_for_selector('text=A room code has 6 characters');await c.close()
+        # an open menu, a tap and the scroll position survive messages from the room
+        await a.evaluate("()=>{window.__s=document.querySelector('[data-k=mode]');__s.focus();document.querySelector('.sheet').scrollTop=60}");y=await a.evaluate("document.querySelector('.sheet').scrollTop");await g.click('[data-a=ready]');await a.wait_for_selector('text=Not ready');assert await a.evaluate("y=>document.activeElement===__s&&__s.isConnected&&document.querySelector('.sheet').scrollTop===y",y);await g.click('[data-a=ready]');await a.wait_for_function("!document.querySelector('[data-p=list]').innerText.includes('Not ready')")
+        await a.evaluate("()=>{window.__b=document.querySelector('[data-a=start]');__b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))}");await g.click('[data-a=ready]');await a.wait_for_timeout(400);assert await a.evaluate('__b.isConnected'),'nothing moves under a finger';await a.evaluate("()=>dispatchEvent(new PointerEvent('pointerup'))");await a.wait_for_selector('text=Not ready');await g.click('[data-a=ready]')
         async def play(ps,ms,late,secs,mode='endless'):
             await lag(ms,late);await ps[0].evaluate("m=>__t.N.send({t:'set',mode:m,diff:'sharp'})",mode);await ps[0].wait_for_timeout(300+ms*2)
             for p in ps[1:]:await p.evaluate("()=>__t.N.send({t:'ready',v:true})")
@@ -59,6 +62,23 @@ async def main():
             rows=await a.evaluate("[...document.querySelectorAll('.ores tr')].slice(1).map(r=>+r.cells[0].innerText)");assert rows==list(range(1,9)),rows
             if ms==150:await shot(ps[3],'group-result')
             for p in ps:await p.click('[data-a=again]')
+        # WhatsApp: the owner is away for longer than the old ten seconds, a friend joins by a pasted link, the owner comes back by itself
+        o=await dev('Eda'+n);await o.click('[data-a=online]');await o.click('[data-a="new:group"]');await o.wait_for_selector('.ocode');k0=await o.inner_text('.ocode b');await o.evaluate('__bg(true)');await o.wait_for_timeout(13000)
+        q=await dev(None);await q.click('[data-a=online]');await q.fill('#oc','Play with me '+'https://echoskim.pages.dev/?o='+k0+' ');await q.click('#oj button');await q.wait_for_selector('.ocode');await q.wait_for_selector('text=Away');await shot(q,'away');await o.evaluate('__bg(false)');await q.wait_for_function("!document.querySelector('[data-p=list]').innerText.includes('Away')",timeout=4000);assert await o.inner_text('.ocode b')==k0
+        # a reload finds the same seat; a second tab and a second device of the same player get their own
+        await o.reload();await o.wait_for_selector('.ocode');assert await q.evaluate('__t.N.net.room.pl.length')==2;tb=await o.context.new_page();await tb.goto(U);await tb.wait_for_timeout(900);assert await tb.query_selector('.ocode') is None;await tb.goto(U+'&o='+k0);await tb.wait_for_selector('.ocode');await q.wait_for_selector(f'text=Eda{n} (2)');assert await o.query_selector('.ocode');await tb.click('[data-a=back]');await q.wait_for_function("__t.N.net.room.pl.length===2")
+        # two are a group. Somebody who joins during the round watches, then plays the next one. A reload during the round watches too
+        await q.click('[data-a=ready]');await o.click('[data-a=start]:not([disabled])');await o.wait_for_function("__t.phase==='play'");await o.wait_for_function('__t.g.tick>400',timeout=15000);await o.evaluate('()=>{__t.g.s.maxHp=__t.g.hp=99}');await q.evaluate('()=>{__t.g.s.maxHp=__t.g.hp=99}')
+        z=await dev(None,390,844,U+'&o='+k0);await z.wait_for_selector('text=You play in the next round');await z.wait_for_function('Math.abs(__t.g.tick-__t.g.net.tick())<4',timeout=20000);await shot(z,'late');assert await z.evaluate("__t.g.wave")==await o.evaluate('__t.g.wave')
+        # the line drops for a moment, then for too long
+        t=await q.evaluate('__t.g.tick');await q.evaluate('()=>__ws.at(-1).close(3001)');await q.wait_for_timeout(2500);assert await q.evaluate("t=>!__t.g.out&&__t.g.tick>t+200",t);assert await o.evaluate("Object.keys(__t.N.net.live.dead).length")==0
+        await q.evaluate('__bg(true)');await o.wait_for_selector('.ores',timeout=20000);await q.evaluate('__bg(false)');await q.wait_for_selector('.ores',timeout=6000);assert 'They win' in await q.inner_text('.card h2');assert 'The round is over' in await z.inner_text('.card h2');
+        for p in(o,q,z):await p.click('[data-a=again]')
+        await o.wait_for_selector('text=Everyone is ready');await o.click('[data-a=start]');await z.wait_for_function("__t.phase==='play'&&!__t.g.guest&&__t.g.tick>10",timeout=15000);await z.reload();await z.wait_for_selector('#tip:not([hidden])',timeout=9000);await end([o,q])
+        for p in(o,q,z):await p.wait_for_selector('.ores',timeout=20000)
+        for p in(z,q,o):await p.close()
+        # a network that blocks live connections says so
+        v=await dev(None);await v.evaluate('()=>{__block=true}');await v.click('[data-a=online]');await v.click('[data-a="new:duel"]');await v.wait_for_selector('text=Try 2 of 3',timeout=9000);await v.wait_for_selector('text=This network blocks live connections',timeout=20000);await shot(v,'blocked');await v.evaluate('()=>{__block=false}');await v.click('[data-a=retry]');await v.wait_for_selector('.ocode');await v.close()
         # a line that drops: the run goes on and comes back by itself
         await play(ps[:1]+ps[1:],50,0,1);await ps[2].evaluate("()=>{const W=WebSocket.prototype,s=W.send;let n=0;W.send=function(x){if(!n&&x.byteLength===16){n=1;this.close(3001);return}return s.call(this,x)}}");t=await ps[2].evaluate('__t.g.tick');await ps[2].wait_for_timeout(2500);assert await ps[2].evaluate('__t.g.tick')>t+200;assert await a.evaluate("s=>!__t.N.net.live.dead[s]",2);await end(ps)
         for p in ps[1:]:await p.close()
