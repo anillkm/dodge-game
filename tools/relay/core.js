@@ -8,7 +8,7 @@ export function headers(req,ip,key){const h=new Headers({'user-agent':'echoskim-
 export const protocols=(req,ip,key)=>[...(req.headers.get('sec-websocket-protocol')||'').split(',').map(s=>s.trim()).filter(s=>s&&!s.startsWith('r.')).slice(0,3),...(key?['r.'+key+'.'+b64(ip)]:[])];
 export async function pass(req,{up,ip,key}){
   const u=new URL(req.url),o=req.headers.get('origin');if(!own(o))return refuse('Not allowed',403);if(!['GET','POST'].includes(req.method))return refuse('Not found',404,o);
-  let body;if(req.method==='POST'){body=await req.arrayBuffer();if(body.byteLength>1e6)return refuse('Too large',413,o)}
+  let body;if(req.method==='POST'){try{body=await req.arrayBuffer()}catch(e){return refuse('Bad request',400,o)}if(body.byteLength>1e6)return refuse('Too large',413,o)}
   try{const r=await fetch(up+u.pathname+u.search,{method:req.method,headers:headers(req,ip,key),body,redirect:'manual',signal:AbortSignal.timeout(28000)});
     if(!/json/.test(r.headers.get('content-type')||''))return refuse('Server error',502,o);const h=new Headers(H);if(o){h.set('access-control-allow-origin',o);h.set('vary','origin')}return new Response(r.body,{status:r.status,headers:h})}
   catch(e){return refuse('Server error',502,o)}

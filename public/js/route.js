@@ -17,12 +17,14 @@ export const use=w=>{if(cur!==w){cur=w;LS(K,w)}};
 export function find(not=[]){return picking||=race(order().filter(w=>!not.includes(w)),350,w=>ping(w)).then(w=>{use(w);return w}).finally(()=>{picking=null})}
 // One request that finds its own way. Throws an error without a status only when no way is open.
 export async function ask(path,body){
-  const lost=[];let w=cur??await find();
+  // A connection that hiccups gets one more round before the game says it is offline.
+  const lost=[],t0=now();let again=typeof navigator==='undefined'||navigator.onLine!==false,w=cur??await find();
   for(;;){
     const c=new AbortController(),t=setTimeout(()=>c.abort(),ways.length>lost.length+1?6000:9000);
     try{const r=await fetch(w+path,body?{method:'POST',body:JSON.stringify(body),signal:c.signal}:{signal:c.signal}),j=await r.json();if(!j||typeof j!=='object'||j.relay)throw new Error('not the game');use(w);return{r,j}}
     catch(e){lost.push(w)}finally{clearTimeout(t)}
-    if(lost.length>=ways.length)throw new Error('offline');w=await find(lost)}
+    const next=lost.length<ways.length?await find(lost).catch(()=>null):null;if(next!==null){w=next;continue}
+    if(!again||now()-t0>7000)throw new Error('offline');again=false;lost.length=0;await sleep(700);w=await find().catch(()=>base())}
 }
 // ---- live connections ----
 export const probe=(w,ms=4000)=>new Promise((ok,no)=>{let s;const a=now(),t=setTimeout(()=>end(new Error('slow')),ms),end=e=>{clearTimeout(t);if(s){s.onclose=s.onerror=null;try{s.close()}catch(x){}}e?no(e):ok(now()-a)};
