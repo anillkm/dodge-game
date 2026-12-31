@@ -4,22 +4,27 @@ import {prepare,style} from './draw.js';
 import {UPGRADES,CURSES} from './content.js';
 import {store} from './store.js';
 import {T,lang} from './lang.js';
-const REST={beat:0,graze:0,dash:0,mult:.2,enter:0,under:true},H=60,cv=n=>prepare(Object.assign(document.createElement('canvas'),{width:n,height:n}).getContext('2d'));
-// A skin is painted once into a picture of its own and copied from there. The pictures are renewed in turn, one in a frame, so eight players cost no more than one and still move.
-const pics=new Map();let turn=0,frame=0;
-function paint(p,o,t){const Z=style.low?1:1.6,n=Math.ceil(H*2*Z),c=p.c;if(c.canvas.width!==n)c.canvas.width=c.canvas.height=n;c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.clearRect(0,0,n,n);c.setTransform(Z,0,0,Z,n/2,n/2);drawSkin(c,o.skin,0,0,o.color,t,0,.92,REST);p.key=o.skin+o.color+style.fx+style.light}
+const REST={beat:0,graze:0,dash:0,mult:.2,enter:0,under:true},H=60;
+// Everything about the others is painted into one sheet and copied from there: 4 x 4 fields, the upper half for skins, the lower half for trails, two fields for each place in the room.
+// The sheet is touched only every fourth frame, on a slow device every tenth, because every change costs Safari a whole copy of it. Then all trails are renewed and the skins in turn, so eight players cost little more than one and still move.
+let sheet=null,C=0,frame=0,at=-9,turn=0;const face=new Map(),way=new Map();
+const field=(slot,low)=>[(slot&3)*C,((slot>>2&1)+(low?2:0))*C];
+function into(slot,low,f){const[x,y]=field(slot,low);sheet.save();sheet.setTransform(1,0,0,1,0,0);sheet.globalAlpha=1;sheet.clearRect(x,y,C,C);sheet.beginPath();sheet.rect(x,y,C,C);sheet.clip();f(x,y);sheet.restore()}
+const key=o=>o.skin+o.color+style.fx+style.light,put=(c,slot)=>c.drawImage(sheet.canvas,...field(slot),C,C,-H,-H,H*2,H*2);
+const paint=(o,t)=>{into(o.slot,0,(x,y)=>{const k=C/(H*2);sheet.setTransform(k,0,0,k,x+C/2,y+C/2);drawSkin(sheet,o.skin,0,0,o.color,t,0,.92,REST)});face.set(o.slot,key(o))};
+const trail=(c,o,t)=>drawTrail(c,o.trail,o.way,o.color,t,g=>{put(g&&g.drawImage?g:c,o.slot)},REST);
+const area=o=>{let a=1e9,b=1e9,x=-1e9,y=-1e9;for(let i=0;i<=8;i++){const q=o.way(i/8);if(!q)break;a=Math.min(a,q[0]);b=Math.min(b,q[1]);x=Math.max(x,q[0]);y=Math.max(y,q[1])}const w=Math.max(x-a,y-b)+90;return x<a?null:{x:(a+x-w)/2,y:(b+y-w)/2,w,X:o.x,Y:o.y,k:o.trail+o.color}};
+const few=l=>l.length<=3&&!style.low;
 export function pictures(l,t){
-  frame++;let fresh=0;for(const o of l){let p=pics.get(o.slot);if(!p)pics.set(o.slot,p={c:cv(H*2),key:''});if(p.key!==o.skin+o.color+style.fx+style.light){paint(p,o,t);fresh=1}}
-  if(!fresh&&l.length&&(!style.low||frame%4===0)){const o=l[turn++%l.length];paint(pics.get(o.slot),o,t)}}
-export function figure(c,o){const p=pics.get(o.slot),d=find('skin',o.skin).dir;if(!p)return;c.save();c.translate(o.x,o.y);if(d)c.rotate(o.a);c.drawImage(p.c.canvas,-H,-H,H*2,H*2);c.restore()}
-// Trails follow the way each player took. In a crowd they share one smaller sheet that is painted every third frame, on a slow device every sixth.
-let sheet=null,at=-9;
-const trail=(c,o,t)=>drawTrail(c,o.trail,o.way,o.color,t,g=>{const p=pics.get(o.slot);p&&g&&g.drawImage?g.drawImage(p.c.canvas,-H,-H,H*2,H*2):p&&c.drawImage(p.c.canvas,-H,-H,H*2,H*2)},REST);
+  frame++;const n=style.low?96:160;if(!sheet||C!==n){C=n;sheet=prepare(Object.assign(document.createElement('canvas'),{width:C*4,height:C*4}).getContext('2d'));face.clear();way.clear();at=-9}
+  const due=frame-at>=(style.low?10:4)||frame<at;for(const o of l)if(face.get(o.slot)!==key(o))paint(o,t);
+  if(due){at=frame;if(l.length)for(let i=0;i<Math.min(l.length,style.low?2:4);i++)paint(l[turn++%l.length],t)}
+  if(!few(l))for(const o of l){const w=way.get(o.slot);if(!due&&w&&w.k===o.trail+o.color)continue;const b=area(o);if(!b){way.delete(o.slot);continue}into(o.slot,1,(x,y)=>{const k=C/b.w;sheet.setTransform(k,0,0,k,x-b.x*k,y-b.y*k);trail(sheet,o,t)});way.set(o.slot,b)}}
+export function figure(c,o){if(!sheet)return;const d=find('skin',o.skin).dir;c.save();c.translate(o.x,o.y);if(d)c.rotate(o.a);put(c,o.slot);c.restore()}
+// Trails follow the way each player took. Only the small part of the arena where a trail lies is copied, and it moves along with the player until it is painted again.
 export function trails(c,l,t){
-  if(l.length<=3&&!style.low){for(const o of l){c.save();trail(c,o,t);c.restore()}return}
-  const N=style.low?320:560;if(!sheet||sheet.canvas.width!==N){sheet=cv(N);at=-9}
-  if(frame-at>=(style.low?6:3)||frame<at){at=frame;sheet.setTransform(1,0,0,1,0,0);sheet.globalAlpha=1;sheet.clearRect(0,0,N,N);sheet.setTransform(N/800,0,0,N/800,0,0);for(const o of l){sheet.save();trail(sheet,o,t);sheet.restore()}}
-  c.drawImage(sheet.canvas,0,0,800,800)}
+  if(few(l)){for(const o of l){c.save();trail(c,o,t);c.restore()}return}
+  for(const o of l){const b=way.get(o.slot);if(b)c.drawImage(sheet.canvas,...field(o.slot,1),C,C,b.x+o.x-b.X,b.y+o.y-b.Y,b.w,b.w)}}
 // ---------- the list at the edge ----------
 // Two pieces: the short line (#crew, only on small screens, a tap opens the rest) and the whole list (#crewx, always there on wide screens). The list never takes a touch.
 const NAME=Object.fromEntries([...UPGRADES,...CURSES].map(u=>[u.id,u.name]));let box=null,all=null,was='',open=false;
