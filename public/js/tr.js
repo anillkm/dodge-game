@@ -1522,4 +1522,8 @@ Your progress came with you. = İlerlemen seninle geldi.
 Your progress could not be brought over. Open the old address again to retry. = İlerlemen getirilemedi. Yeniden denemek için eski adresi tekrar aç.
 No connection. You fight the boss as it was last seen, and this fight does not count. = Bağlantı yok. Boss son görüldüğü haliyle geldi, bu dövüş sayılmaz.
 This link was already used. = Bu bağlantı zaten kullanıldı.
+World top 10 = Dünya ilk 10
+The ranking shows up here when you are online. = Sıralama çevrimiçi olduğunda burada görünür.
+All rankings = Tüm sıralamalar
+Close the list = Listeyi kapat
 `);

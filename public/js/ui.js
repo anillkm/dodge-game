@@ -11,7 +11,7 @@ import {plate,who,setMaker} from './plate.js';
 import {T,fmt,setLang,lang} from './lang.js';
 import * as A from './cloud.js';
 import * as X from './friends.js';
-import {top,homeInfo,setName,sendMessage,report,sendDecree,rivalInfo,monumentInfo,sendWord,wearTitle} from './leaderboard.js';
+import {top,topTen,homeInfo,setName,sendMessage,report,sendDecree,rivalInfo,monumentInfo,sendWord,wearTitle} from './leaderboard.js';
 import {checkName,checkMessage,MSG_MAX} from './names.js';
 import {setVolume,sfx,initAudio} from './audio.js';import {netPage} from './nettest.js';
 import {captureKey} from './input.js';
@@ -41,6 +41,23 @@ function paintChamp(){
   const c=d.champion;if(!c){b.innerHTML='<p><b>Today\'s top score</b> is still open. The first message can be yours.</p>'+champRule;return}
   b.innerHTML=`<p class="sel"><b>Today's top score (${who(c.name)}):</b> ${c.message?`<q data-raw>${esc(c.message)}</q>`:d.mine?'You hold it. Leave everyone a message.':'no message yet.'}</p><div class="crow"><span class="num">${fmt(c.score)} points</span>${d.mine?`<button data-a="write">${c.message?'Change message':'Write a message'}</button>${d.next?`<button data-a="decree">${d.next.pick?'Tomorrow: '+DECREES[d.next.pick].name:'Choose tomorrow\'s decree'}</button>`:''}`:c.message?`<button data-a="report" ${store.reported===c.message?'disabled':''}>${store.reported===c.message?'Reported':'Report'}</button>`:''}</div>${d.mine?'':champRule}`;
 }
+// ---------- the ten best of the chosen mode, on the main menu ----------
+// Wide screens show the list beside the menu. Where there is no room a small button opens it, so Play never moves.
+const mt={p:'all',got:new Map(),on:new Set()},PER=[['day','Today'],['week','This week'],['all','All time']],mtKey=()=>[store.mode,['daily','event','rival'].includes(store.mode)?'standard':store.diff,mt.p,store.acct?store.acct.id:''].join('|');
+const mtName=()=>T(MODES.find(m=>m.id===store.mode).name)+(['daily','event','rival'].includes(store.mode)?'':', '+T(DIFFS.find(d=>d.id===store.diff).name));
+const mtHtml=()=>`<h3>World top 10</h3><p class="hint" data-raw>${mtName()}</p><div class="tabs mtp" role="group">${PER.map(([i,n])=>`<button class="chip" data-a="tp:${i}" aria-pressed="${i===mt.p}">${n}</button>`).join('')}</div><div class="mtl" aria-live="polite"></div>`;
+export const topStale=()=>mt.got.clear();
+function paintTop(){
+  const d=mt.got.get(mtKey()),v=d&&d.data,row=(x,i,me)=>`<li class="${me?'you':''}"><i class="num">${i}</i>${plate(x.name,x.title)}<b class="num">${fmt(x.score)}</b></li>`;
+  const h=!d||v===undefined?'<p class="hint">Loading scores</p>':!v?'<p class="hint">The ranking shows up here when you are online.</p>':!v.rows.length?'<p class="hint">No scores here yet. Play a run and take first place.</p>'
+    :`<ol>${v.rows.map((x,i)=>row(x,i+1,x.me)).join('')}</ol>${v.me&&v.me.rank>10?`<ol class="mine" aria-label="Your place">${row({name:store.nick,...v.me},fmt(v.me.rank),1)}</ol>`:store.acct&&!v.me?'<p class="hint">You have no score on this board yet.</p>':''}`;
+  for(const e of document.querySelectorAll('.mtl'))if(e.dataset.was!==h){e.dataset.was=h;e.innerHTML=h}}
+async function loadTop(){
+  if(store.mode==='training')return;const k=mtKey(),old=mt.got.get(k);paintTop();if(old&&Date.now()-old.at<6e4||mt.on.has(k))return;mt.on.add(k);const[m,d,p]=k.split('|');
+  try{const v=await topTen(m,d,p);mt.got.set(k,{at:Date.now(),data:v});while(mt.got.size>40)mt.got.delete(mt.got.keys().next().value)}catch(e){mt.got.set(k,{at:Date.now()-45e3,data:old&&old.data||null})}mt.on.delete(k);if(k===mtKey())paintTop()}
+const pickPer=p=>{mt.p=PER.some(x=>x[0]===p)?p:'all';for(const b of document.querySelectorAll('.mtp [data-a]'))b.setAttribute('aria-pressed',String(b.dataset.a==='tp:'+mt.p));loadTop()};
+export function topPage(go){const out=()=>go.home();show('top10',`<div class="over"><div class="card tcard"><button class="x" data-a="back" aria-label="Close the list">×</button>${mtHtml()}<div class="row"><button class="btn" data-a="back">Back</button><button class="btn" data-a="all">All rankings</button></div></div></div>`,{back:out,tp:pickPer,all:()=>ranks(go,store.mode,store.diff,mt.p)});
+  $('.tcard').parentElement.addEventListener('click',e=>{if(e.target===e.currentTarget)out()});loadTop();const b=ui.querySelector('.row .btn');b&&b.focus({preventScroll:true})}
 // ---------- the Throne's Decree ----------
 const kept=()=>{try{return JSON.parse(localStorage.getItem('decree')||'null')}catch(e){return null}};
 // Today's rule: what the server said, else what it said earlier today, else the rule of a day nobody chose for.
@@ -109,15 +126,15 @@ export function home(go){
     const pk=(k,label,name,text,off)=>`<button class="pk" data-a="${k}" ${off?'disabled':''} aria-label="${label}: ${name}"><small>${label}</small><b>${name}</b><span>${text}</span></button>`;
     show('home',`<div class="home"><div class="top"><h1 class="logo" data-t="ECHOSKIM">ECHOSKIM</h1>
       <div class="me"><span class="lv">Level ${L.level}</span>${bar(L.into/L.need).replace('<span',`<span role="img" aria-label="${L.into} of ${L.need} XP"`)}<button class="coin num" data-a="shop" aria-label="${store.coins} coins">${fmt(store.coins)}</button></div><div id="champ" aria-live="polite"></div>${m==='daily'?'':'<p class="decree" data-raw></p>'}<p id="fates" data-raw></p></div>
-      <div class="stage-wrap"><div class="slot" id="slot-home"></div></div>
+      <div class="stage-wrap"><div class="slot" id="slot-home"></div>${m==='training'?'':`<div class="mtop"><button class="mtb" data-a="top10">World top 10</button><section class="mts" aria-label="World top 10">${mtHtml()}</section></div>`}</div>
       <div class="cfg"><div class="pks">${pk('choose:mode','Mode',mo.name,mo.blurb)}${pk('choose:diff','Difficulty',fixed?'Standard':D.name,fixed?'The same for everyone':D.blurb,fixed)}</div>${lower}</div>
       <div class="go"><div class="plays"><button class="play" data-a="play">Play</button><button class="play onb" data-a="online">Online</button></div>${fresh?`<p class="how"><b>Dodge everything. Passing close scores more.</b> <span>${touch?'Slide your thumb to move. Tap with a second finger to dash through danger.':'Move with WASD or the arrow keys. Space dashes through danger.'}</span></p>`:`${b0&&m!=='training'?`<span class="rec num">Your best: ${fmt(b0)}</span>`:''}${rs?`<span class="rest">Double XP and coins for your next ${rs>1?rs+' runs':'run'}</span>`:!gl&&giftOpen()?`<span class="gift">Finish a run for today's gift: ${GIFTS[store.gift.n%7]} coins</span>`:''}`}${gl?`<button class="goal" data-a="goal"><span>Goal: ${gl.c.name}</span><span class="num">${fmt(Math.min(store.coins,gl.p))} / ${fmt(gl.p)}</span>${bar(gl.f)}</button>`:''}</div>${appHint()?`<div class="apphint"><button data-a="app">Add ECHOSKIM to your home screen</button><button class="x" data-a="noapp" aria-label="Close">×</button></div>`:''}
       <nav class="nav" aria-label="Menu">${[['locker','Locker'],['season','Season'],['missions','Missions'],['ranks','Ranks'],['profile','Profile'],['settings','Settings']].map(([k,n])=>`<button data-a="open:${k}" class="${k==='missions'&&dot?'dot':''}"><svg viewBox="0 0 24 24" aria-hidden="true">${ico[k]}</svg>${n}</button>`).join('')}</nav>
       <div class="legal"><a href="${lang()==='tr'?'tr/':''}how-to-play">How to play</a><a href="${lang()==='tr'?'tr/':''}privacy">Privacy</a><button data-raw lang="${lang()==='tr'?'en':'tr'}" data-a="lang:${lang()==='tr'?'en':'tr'}">${lang()==='tr'?'English':'Türkçe'}</button></div></div>`,
-      {app:()=>addApp(()=>go.home()),noapp:()=>{store.set.app=1;save();draw()},choose:k=>choose(go,k),shop:()=>locker(go),ghost:x=>{store.ghost=x;save();draw();X.loadGhost()},world:i=>{sel.world=+i;draw();go.preview(+i)},drill:x=>{sel.drill=x;draw()},play:()=>go.play(),online:()=>go.online(),goal:()=>locker(go,gl.kind,gl.c.id),rival:()=>rivalPage(go),open:k=>open(k,go),lang:switchLang,chase:()=>{store.mode='endless';store.diff='hairline';save();draw();const p=ui.querySelector('.play');p&&p.focus({preventScroll:true});toast('Endless on Hairline is ready')},...champActs(()=>go.home())});
+      {top10:()=>topPage(go),tp:pickPer,app:()=>addApp(()=>go.home()),noapp:()=>{store.set.app=1;save();draw()},choose:k=>choose(go,k),shop:()=>locker(go),ghost:x=>{store.ghost=x;save();draw();X.loadGhost()},world:i=>{sel.world=+i;draw();go.preview(+i)},drill:x=>{sel.drill=x;draw()},play:()=>go.play(),online:()=>go.online(),goal:()=>locker(go,gl.kind,gl.c.id),rival:()=>rivalPage(go),open:k=>open(k,go),lang:switchLang,chase:()=>{store.mode='endless';store.diff='hairline';save();draw();const p=ui.querySelector('.play');p&&p.focus({preventScroll:true});toast('Endless on Hairline is ready')},...champActs(()=>go.home())});
     paintChamp();const b=ui.querySelector('.opts');if(b)b.scrollLeft=keep;
     const q=b&&b.querySelector('[aria-pressed=true]');if(q&&b.scrollWidth>b.clientWidth&&(q.offsetLeft<b.scrollLeft||q.offsetLeft+q.offsetWidth>b.scrollLeft+b.clientWidth))b.scrollLeft=q.offsetLeft-16;
-    if(foc){const f=ui.querySelector(`[data-a="${foc}"]`);f&&f.focus({preventScroll:true})}go.placed&&go.placed();paintDecree();if(m==='rival')loadRival();
+    if(foc){const f=ui.querySelector(`[data-a="${foc}"]`);f&&f.focus({preventScroll:true})}go.placed&&go.placed();paintDecree();loadTop();if(m==='rival')loadRival();
   };draw();
 }
 // One list with one sentence each: what the mode is, or how hard the difficulty is.
@@ -325,7 +342,7 @@ export function results(run,rec,o,go,tk){
   requestAnimationFrame(()=>requestAnimationFrame(()=>{const b=$('#xb');b&&b.style.setProperty('--p',L.into/L.need*100+'%')}));
 }
 const ord=n=>lang()==='tr'?fmt(n)+'.':fmt(n)+(n%100>10&&n%100<14?'th':{1:'st',2:'nd',3:'rd'}[n%10]||'th');
-export function rankNote(r,o){if(o)o.note=r;
+export function rankNote(r,o){if(o)o.note=r;if(r.all)topStale();
   const e=$('#rk2');if(!e)return;if(r.champion){champ.at=0;store.stats.champion=1;refresh();save();sfx('record')}
   const R=r.rival,rd=rival();if(R&&!R.why){if(rd){rd.hp=Math.ceil(R.hp);rv.at=0;if(R.fell&&!rd.fell)rd.fell=Date.now()}if(R.fell&&R.dmg&&!store.stats.fate_rival){store.stats.fate_rival=1;refresh();save();setTimeout(()=>toast('Unlocked: Ash of the Fallen'),900)}if(R.last)sfx('win')}
   const line=R?R.why?`<b>${esc(R.why)}</b>`:`<b>${R.last?'The last hit was yours. Your name goes on its tombstone.':R.fell?'It has fallen. Sign its monument.':`${fmt(Math.ceil(R.hp))} of ${fmt(R.max)} health left`}</b>`:'';

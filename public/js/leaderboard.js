@@ -32,6 +32,7 @@ export async function submit(run,mode,diff,ticket){
 const PK='echoskim.waiting',waiting=()=>{try{const l=JSON.parse(localStorage.getItem(PK));return Array.isArray(l)?l.filter(x=>x&&x.b&&Date.now()-x.at<6*36e5):[]}catch(e){return[]}},keepWaiting=l=>{try{l.length?localStorage.setItem(PK,JSON.stringify(l)):localStorage.removeItem(PK)}catch(e){}};let sending=null;
 export function sendWaiting(){return sending||=(async()=>{await null;let n=0;try{for(const x of waiting()){if(!store.acct||store.acct.id!==x.p)continue;try{await call('/api/submit',{...x.b,auth:store.acct},true);n++}catch(e){if(!e.status||e.status>=500)break}keepWaiting(waiting().filter(y=>y.b.ticket!==x.b.ticket))}}finally{sending=null}return n})()}
 export async function top(mode,diff,period,day){try{const r=await call(`/api/top?mode=${mode}&diff=${dOf(mode,diff)}&period=${period}&id=${id()}`);return{global:true,...r}}catch(e){return{global:false,rows:store.boards[key(mode,diff,day)]||[]}}}
+export const topTen=(mode,diff,period)=>call(`/api/top?mode=${mode}&diff=${dOf(mode,diff)}&period=${period}&n=10&id=${id()}`);
 export const rivalInfo=()=>call('/api/rival?id='+id());
 export const monumentInfo=()=>call('/api/monuments?id='+id());
 export const sendWord=(week,words)=>call('/api/word',{auth:store.acct,week,words});
