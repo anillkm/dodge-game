@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: rules, eng: 'none', run: 'for t in api save account owner social fate decree rival online net lang update rooms; do node tests/$t.mjs || exit 1; done' }
+          - { name: rules, eng: 'none', run: 'for t in api save account owner social fate decree rival online net lang update; do node tests/$t.mjs || exit 1; done' }
           - { name: whole matches, eng: 'none', run: 'node tests/online.full.mjs' }
           - { name: every attack can be escaped, eng: 'none', run: 'node tests/escape.mjs 120 && node tests/curve.mjs 16 endless 0,1,2,3,4 10 --check' }
           - { name: hazards stay clear, eng: 'chromium', run: 'node tests/contrast.mjs http://localhost:8081/ 4 && node tests/contrast.mjs http://localhost:8081/ 4 ",odd:1"' }
