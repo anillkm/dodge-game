@@ -6,6 +6,7 @@ import * as social from './social.js';
 import * as rival from './rival.js';
 import * as friends from './friends.js';
 import * as titles from './titles.js';
+import * as season from './season.js';
 import {SITES} from '../public/js/config.js';
 const N0=o=>Object.assign(Object.create(null),o); // no inherited names, so odd input is simply unknown
 const MODES=N0({adventure:1,endless:1,rush:1,bossrush:1,daily:1,event:1,rival:1}),DIFF=N0({calm:.6,standard:1,sharp:1.5,brutal:2.2,hairline:3.2}),FIXED=N0({daily:'standard',event:'standard',rival:'standard'});
@@ -42,7 +43,7 @@ async function setup(db){
     q('CREATE TABLE IF NOT EXISTS fates(pid TEXT PRIMARY KEY,at INTEGER NOT NULL)'),
     ...rival.tables.map(t=>q(t)),
     ...friends.tables.map(t=>q(t)),
-    ...titles.tables.map(t=>q(t)),
+    ...titles.tables.map(t=>q(t)),...season.tables.map(t=>q(t)),
     ...T1.map(t=>q(t)),
     q('INSERT OR IGNORE INTO meta(k,v) VALUES(?,?)').bind('secret',crypto.randomUUID()+crypto.randomUUID()),
   ]);
@@ -115,6 +116,7 @@ async function api(req,env,url){
       await titles.shown(db,env,r.results);await titles.shown(db,env,above);if(me)me.title=await titles.worn(db,env,sp.get('id'));return out({rows:r.results,me,above});
     }
     if(path.startsWith('/api/online/'))return friends.online(path,sp,req,online);
+    if(path==='/api/season')return season.get(sp,{db,env,now,out});
     if(path==='/api/rival')return out(await rival.state(db,now,sp.get('id')||''));
     if(path==='/api/monuments')return out(await rival.monuments(db,now,sp.get('id')||''));
     return await social.get(path,sp,{db,env,now,out,no,sha})||no('Not found',404);
@@ -159,7 +161,7 @@ async function api(req,env,url){
       db.prepare('DELETE FROM used WHERE at<?').bind(now-12*36e5),db.prepare('DELETE FROM rate WHERE at<?').bind(now-2*864e5)]);
     if(crypto.getRandomValues(new Uint8Array(1))[0]<4)await db.batch([db.prepare("DELETE FROM best WHERE period LIKE 'd%' AND at<?").bind(now-10*864e5),db.prepare("DELETE FROM best WHERE period LIKE 'w%' AND at<?").bind(now-60*864e5),db.prepare('DELETE FROM reports WHERE day<?').bind(dayKey(now-10*864e5))]);
     if(b.run.fate==='death'){const f=await fateOf(id,m);if(f&&f.doom&&b.run.time>=f.doom-1)await db.prepare('INSERT INTO fates(pid,at) VALUES(?,?) ON CONFLICT(pid) DO UPDATE SET at=excluded.at').bind(pl.id,now).run()}
-    await social.leagueRun(db,pl.id,s,now,+ts);
+    await social.leagueRun(db,pl.id,s,now,+ts);await season.add(db,pl.id,b.run,now,+ts);
     const r=[];for(const q of P)r.push(await rankOf(db,bd,q,pl.id));let champ=false;if(bd===CHAMP){const c=await champion(db,now);champ=!!c&&c.pid===pl.id}
     const rv=m==='rival'?await rival.strike(db,b.run,pl.id,now,+ts):null;
     const ghost=m==='daily'&&r[0]&&r[0].rank===1&&r[0].score===s&&day0(now)===day0(+ts);
@@ -180,6 +182,7 @@ async function api(req,env,url){
     await db.batch([db.prepare('INSERT INTO decrees(day,rule,pid,at) VALUES(?,?,?,?) ON CONFLICT(day) DO UPDATE SET rule=excluded.rule,pid=excluded.pid,at=excluded.at').bind(day,b.rule,pl.id,now),db.prepare('DELETE FROM decrees WHERE day<?').bind(dayKey(now-30*864e5))]);return out({ok:true});
   }
   if(path==='/api/friends'){const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);if(!await limit(db,'q'+pl.id+dayKey(now),600,now))return no('Too many tries. Come back tomorrow.',429);return friends.post(b,pl,{db,env,now,out,no,sha:s=>sha(secret+s),limit:(k,n)=>limit(db,k+pl.id+dayKey(now),n,now)})}
+  if(path==='/api/season/round')return season.round(b,{db,env,now,out,no,auth:a=>auth(db,a),limit:(k,n)=>limit(db,k+dayKey(now),n,now)});
   if(path==='/api/report'){
     const c=await champion(db,now);if(!c||!c.message||c.message!==b.message)return out({ok:true});
     await db.prepare('INSERT OR IGNORE INTO reports(day,pid,who) VALUES(?,?,?)').bind(dayKey(now),c.pid,await who(req,now)).run();

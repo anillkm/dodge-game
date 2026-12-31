@@ -12,11 +12,12 @@ import {plate,who,setMaker} from './plate.js';
 import {T,fmt,setLang,lang} from './lang.js';
 import * as A from './cloud.js';
 import * as X from './friends.js';
-import {top,topTen,homeInfo,setName,sendMessage,report,sendDecree,rivalInfo,monumentInfo,sendWord,wearTitle} from './leaderboard.js';
+import {top,topTen,homeInfo,setName,sendMessage,report,sendDecree,rivalInfo,monumentInfo,sendWord,wearTitle,seasonTop,seasonPast} from './leaderboard.js';
 import {checkName,checkMessage,MSG_MAX} from './names.js';
 import {setVolume,sfx,initAudio} from './audio.js';import {netPage} from './nettest.js';
 import {captureKey} from './input.js';
-import {weekEnds,seasonEnds,seasonNo,dayEnds} from './period.js';
+import {weekEnds,seasonEnds,dayEnds} from './period.js';
+import {theme,number,tierOf,TITLE_AT} from './season.js';
 import {TAU,style} from './draw.js';
 export const $=s=>document.querySelector(s);
 const ui=$('#ui'),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -114,7 +115,7 @@ async function addApp(done){
   show('form',`<div class="over"><div class="card"><h2>Add to home screen</h2><ol class="steps">${(App.ios?['Tap the Share button of your browser, the square with an arrow','Scroll down and tap Add to Home Screen','Tap Add']:['Open the menu of your browser','Choose Install or Add to home screen']).map(x=>`<li>${x}</li>`).join('')}</ol><p class="hint">${App.ios&&!A.signedIn()?'The app on an iPhone or iPad keeps its own save. Sign in with Google in Profile first to take your progress along.':'It opens full screen and also works without a connection.'}</p><div class="row" style="margin-top:14px"><button class="btn sun" data-a="ok">Done</button></div></div></div>`,{ok:done});
 }
 export function home(go){
-  if(store.world<sel.world)sel.world=store.world;loadChamp();leagueNews(go);
+  if(store.world<sel.world)sel.world=store.world;loadChamp();leagueNews(go);seasonOver();
   const draw=()=>{
     const L=levelOf(store.xp),m=store.mode,df=store.diff,ms=missions(),dot=ms.some(x=>!x.claimed&&x.have>=x.goal),ev=event(),rs=rested(),gl=goal(),mo=MODES.find(x=>x.id===m);
     const keep=(ui.querySelector('.opts')||{}).scrollLeft||0,foc=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.a:null;
@@ -203,20 +204,38 @@ export function tickUI(t){
     else{c.setTransform(.55,0,0,.55,132,78);const f=((t*.55+i*.13)%1.3);if(f<1){c.save();o.d(c,f,col);c.restore()}else{c.globalAlpha=(f-1)/.3;drawSkin(c,look.skin,0,0,col,t,0,2)}}}
 }
 // ---------- season ----------
-function seasonUI(go){
-  const s=season(),row=t=>{const r=tierReward(t),d=t<=s.tier,nm=r.item?find(...r.item).name:r.coins+' coins';return`<li class="tier ${d?'done':''} ${r.item?'prize':''}">${r.item?`<canvas width="264" height="156" data-k="${r.item[0]}" data-id="${r.item[1]}"></canvas>`:'<span class="gem"></span>'}<b>${nm}</b><small>${d?'Collected':'Tier '+t}</small></li>`};
-  const e=event(),rw=find(...e.reward);
-  sheet('season',`Season ${s.n-seasonNo(Date.UTC(2026,11,20))+1}`,`<p>Every run moves you along the track. Rewards arrive by themselves, and they return in a later season if you miss them. Ends in ${left(seasonEnds())}.</p><div class="prog"><div class="t"><b>Tier ${s.tier} of ${TIERS}</b><span class="num">${s.tier>=TIERS?'Complete':fmt(s.into)+' / '+TIER_XP+' XP'}</span></div>${bar(s.into/TIER_XP)}</div><ul class="tiers">${Array.from({length:TIERS},(_,i)=>row(i+1)).join('')}</ul>
-   <h3>Weekly event</h3><div class="cset"><canvas width="264" height="156" data-k="${e.reward[0]}" data-id="${e.reward[1]}"></canvas><div><b>${e.name}</b><p>${e.rule} Score ${fmt(e.goal)} in one run to win ${rw.name}. Ends in ${left(weekEnds())}.</p>${bar(Math.min(1,e.best/e.goal))}<p class="num">${e.won?'Reward won':`Best this week: ${fmt(e.best)}`}</p><button class="btn sun" data-a="play">Play the event</button></div></div>`,{play:()=>{store.mode='event';save();go.play()}},go);
-  look=eqNow();anim=[...ui.querySelectorAll('canvas')].map((cv,i)=>({c:cv.getContext('2d'),k:cv.dataset.k,o:find(cv.dataset.k,cv.dataset.id),i,col:cv.dataset.k==='color'?find('color',cv.dataset.id).hex:find('color',store.eq.color).hex}));
+const mission=m=>`<li class="li ${m.claimed?'done':''}"><div><b>${m.text}</b><p class="num">${m.stat==='time'?dur(m.have)+' of '+dur(m.goal):fmt(m.have)+' of '+fmt(m.goal)}, pays ${m.coins} coins and ${m.xp} ${m.sea?'season XP':'XP'}</p></div>${m.claimed?'<b>Claimed</b>':`<button class="btn ${m.have>=m.goal?'sun':''}" data-a="claim:${m.kind}:${m.i}" ${m.have<m.goal?'disabled':''}>Claim</button>`}${bar(m.have/m.goal)}</li>`;
+const claimed=(k,i)=>{const m=claim(k,+i);if(!m)return;refresh();save();sfx('unlock');toast(m.sea?`+${m.coins} coins, +${m.xp} season XP`:`+${m.coins} coins, +${m.xp} XP`);if(m.got&&m.got.b>m.got.a)toast(`Season tier ${m.got.b}`)};
+let seaT=null;
+function seasonUI(go,tab='track'){
+  const s=season(),th=theme(s.n),tk=seaT={},pic=(k,id)=>`<canvas width="264" height="156" data-k="${k}" data-id="${id}"></canvas>`,nameOf=r=>r.item?find(...r.item).name:r.coins+' coins',fin=find('skin',th.skin);
+  const row=t=>{const r=tierReward(t),d=t<=s.tier;return`<li class="tier ${d?'done':''} ${r.item?'prize':''} ${t===s.tier+1?'next':''}">${r.item?pic(...r.item):'<span class="gem"></span>'}<b>${nameOf(r)}</b><small>${d?'Collected':'Tier '+t}</small></li>`};
+  const e=event(),rw=find(...e.reward),nx=s.tier<TIERS?tierReward(s.tier+1):null,big=s.tier<TIERS?Math.ceil((s.tier+1)/5)*5:0,toBig=big*TIER_XP-s.xp,near=nx&&nx.item?'':big?`<p>Next look: ${nameOf(tierReward(big))} at tier ${big}, ${fmt(toBig)} XP to go</p>`:'';
+  const done=(ok,t)=>`<p class="${ok?'got':''}">${t}</p>`;
+  const body={track:()=>`<div class="snext">${nx?`${nx.item?pic(...nx.item):'<span class="gem"></span>'}<div><h3>Next reward: ${nameOf(nx)}</h3><p class="num">Tier ${s.tier+1}, ${fmt(TIER_XP-s.into)} XP to go</p>${near}</div>`:`${pic('skin',th.skin)}<div><h3>The track is complete</h3><p>${fin.name} is yours when the season ends.</p></div>`}</div>
+   <ul class="tiers">${Array.from({length:TIERS},(_,i)=>row(i+1)).join('')}</ul>
+   <h3>When the season ends</h3><div class="cset">${pic('skin',th.skin)}<div>${done(s.tier>=TITLE_AT,`Tier ${TITLE_AT}: the title ${TITLES[th.title]}`)}${done(s.tier>=TIERS,`Tier ${TIERS}: the skin ${fin.name}`)}<p class="dimtxt">They come by themselves and stay yours. No coins can buy them. They return with this theme.</p></div></div>
+   <h3>Weekly event</h3><div class="cset">${pic(...e.reward)}<div><b>${e.name}</b><p>${e.rule} Score ${fmt(e.goal)} in one run to win ${rw.name}. Ends in ${left(weekEnds())}.</p>${bar(Math.min(1,e.best/e.goal))}<p class="num">${e.won?'Reward won':`Best this week: ${fmt(e.best)}`}</p><button class="btn sun" data-a="play">Play the event</button></div></div>`,
+   missions:()=>`<ul class="list">${missions().filter(m=>m.sea).map(mission).join('')}</ul><p class="hint">New season missions every Monday. The one for online rounds is an extra.</p>`,
+   ranks:()=>'<div id="sr"><p class="hint">Loading scores</p></div>',
+   past:()=>'<div id="sr"><p class="hint">Loading scores</p></div>'}[tab]();
+  const dot=missions().some(m=>m.sea&&!m.claimed&&m.have>=m.goal);
+  sheet('season',`Season ${number(s.n)}: ${th.name}`,`<div class="shead" style="--sc:${th.hex}"><p class="sab">${th.about}</p><p>Every run and every online round moves you along the track.</p><p class="num">Ends in ${left(seasonEnds())}.</p><div class="prog"><div class="t"><b>Tier ${s.tier} of ${TIERS}</b><span class="num">${s.tier>=TIERS?'Complete':fmt(s.into)+' / '+TIER_XP+' XP'}</span></div>${bar(s.into/TIER_XP)}</div></div>${tabs('tab',[['track','Rewards'],['missions',dot?'Missions ready':'Missions'],['ranks','Ranking'],['past','Past seasons']],tab)}${body}`,
+   {tab:t=>seasonUI(go,t),claim:(k,i)=>{claimed(k,i);seasonUI(go,'missions')},nick:()=>askName(()=>seasonUI(go,tab)),play:()=>{store.mode='event';save();go.play()}},go);
+  look=eqNow();const paint=()=>{anim=[...ui.querySelectorAll('canvas[data-k]')].map((cv,i)=>({c:cv.getContext('2d'),k:cv.dataset.k,o:find(cv.dataset.k,cv.dataset.id),i,col:cv.dataset.k==='color'?find('color',cv.dataset.id).hex:find('color',store.eq.color).hex}))};paint();
   const n=ui.querySelectorAll('.tier')[Math.max(0,s.tier-1)];if(n)n.parentElement.scrollLeft=n.offsetLeft-60;
+  const line=(x,i,me)=>`<tr class="${me?'you':''}"><td class="num">${fmt(i)}</td><td class="nm">${plate(x.name,x.title)}</td><td class="num">${fmt(x.pts)}</td></tr>`,ok=()=>seaT===tk&&$('#sr');
+  if(tab==='ranks')seasonTop().then(r=>{const box=ok();if(!box)return;const l=r.rows,far=r.me&&r.me.rank>l.length;box.innerHTML=`<p class="hint" style="margin:0 0 6px">${r.me?`You are number ${fmt(r.me.rank)} this season, with ${fmt(r.me.pts)} points.`:store.acct?'Finish a run to enter the season ranking.':'Choose a nickname to enter the season ranking.'}</p>${l.length?`<table><tr><th>Place</th><th>Player</th><th>Points</th></tr>${l.map((x,i)=>line(x,i+1,x.me)).join('')}${far?`<tr class="gapr"><td colspan="3">Your place</td></tr>${line({name:store.nick,...r.me},r.me.rank,1)}`:''}</table>`:'<p>Nobody is in the ranking yet. Play a run and take first place.</p>'}<p class="hint">Runs in every mode and online rounds count. This ranking is separate from the world rankings and pays no advantage.</p>${store.acct?'':'<button class="btn sun" data-a="nick">Choose a nickname</button>'}`}).catch(()=>{const b=ok();if(b)b.innerHTML='<p>The ranking needs a connection. Your season progress is saved on this device.</p>'});
+  if(tab==='past'){const draw=srv=>{const box=ok();if(!box)return;const by=new Map();for(const p of store.past)by.set(p.n,{mine:p});for(const p of srv||[])if(p.rows.length||by.has(p.n))by.set(p.n,{...by.get(p.n),srv:p});const l=[...by].sort((a,b)=>b[0]-a[0]);
+    box.innerHTML=l.length?l.map(([n,{mine,srv}])=>{const t=theme(n),r=mine?tierOf(mine.xp):0;return`<div class="spast" style="--sc:${t.hex}"><h3>Season ${number(n)}: ${t.name}</h3><p>${mine?`You reached tier ${r} of ${TIERS} with ${fmt(mine.xp)} XP.`:'You did not play this season on this account.'}</p>${srv&&srv.me?`<p>Place ${fmt(srv.me.rank)} in the ranking</p>`:''}${r>=TITLE_AT?`<p class="got">Won: ${r>=TIERS?`${find('skin',t.skin).name} and the title ${TITLES[t.title]}`:`the title ${TITLES[t.title]}`}</p>`:''}${srv&&srv.rows.length?`<table>${srv.rows.map((x,i)=>line(x,i+1,x.me)).join('')}</table>`:''}</div>`}).join(''):'<p>This is the first season with an archive. When it ends, your tier, your place and the best three stay here.</p>'};draw();seasonPast().then(r=>draw(r.past)).catch(()=>draw())}
 }
-// ---------- missions ----------
+// Once, after a season is over: what it was and what it brought.
+export function seasonOver(){season();const p=store.past[0];if(!p||(store.stats.seasonSeen||0)>=p.n)return;store.stats.seasonSeen=p.n;save();const t=theme(p.n),r=tierOf(p.xp);toast(r>=TIERS?`${t.name} is over. You won ${find('skin',t.skin).name} and the title ${TITLES[t.title]}`:r>=TITLE_AT?`${t.name} is over. You won the title ${TITLES[t.title]}`:`${t.name} is over. You reached tier ${r}`)}
 function missionsUI(go,tab='now'){
-  const ms=missions(),li=m=>`<li class="li ${m.claimed?'done':''}"><div><b>${m.text}</b><p class="num">${m.stat==='time'?dur(m.have)+' of '+dur(m.goal):fmt(m.have)+' of '+fmt(m.goal)}, pays ${m.coins} coins and ${m.xp} XP</p></div>${m.claimed?'<b>Claimed</b>':`<button class="btn ${m.have>=m.goal?'sun':''}" data-a="claim:${m.kind}:${m.i}" ${m.have<m.goal?'disabled':''}>Claim</button>`}${bar(m.have/m.goal)}</li>`,now=chapterNow();
+  const ms=missions(),li=mission,now=chapterNow();
   const story=CHAPTERS.map((c,i)=>i>now?`<div class="chapter lock"><h3>Chapter ${i+1}: ${c.name}</h3><p class="dimtxt">Finish chapter ${i} to open it.</p></div>`:`<div class="chapter ${chapterDone(i)?'done':''}"><h3>Chapter ${i+1}: ${c.name}</h3><ul class="list">${c.steps.map(([t,k,n],j)=>{const d=stepDone(i,j),h=Math.min(n,store.stats[k]||0);return`<li class="li ${d?'done':''}"><b>${t}</b><span class="num">${d?'Done':fmt(h)+' / '+fmt(n)}</span>${d?'':bar(h/n)}</li>`}).join('')}</ul>${chapterDone(i)?`<p class="dimtxt">Title earned: ${TITLES['ch'+(i+1)]}</p>`:`<p class="dimtxt">Each step pays 40 coins. The chapter pays 200 and the title ${TITLES['ch'+(i+1)]}.</p>`}</div>`);
-  sheet('missions','Missions',tabs('tab',[['now','Today and this week'],['story','Story']],tab)+(tab==='story'?story.join(''):`<div class="two"><div><h3>Today</h3><ul class="list">${ms.filter(m=>m.kind==='daily').map(li).join('')}</ul></div><div><h3>This week</h3><ul class="list">${ms.filter(m=>m.kind==='weekly').map(li).join('')}</ul></div></div><p class="hint">New daily missions at midnight UTC. Weekly missions change on Monday.</p>`),
-   {tab:t=>missionsUI(go,t),claim:(k,i)=>{const m=claim(k,+i);if(m){refresh();save();sfx('unlock');toast(`+${m.coins} coins, +${m.xp} XP`)}missionsUI(go,tab)}},go);
+  sheet('missions','Missions',tabs('tab',[['now','Today and this week'],['story','Story']],tab)+(tab==='story'?story.join(''):`<div class="two"><div><h3>Today</h3><ul class="list">${ms.filter(m=>m.kind==='daily').map(li).join('')}</ul></div><div><h3>This week</h3><ul class="list">${ms.filter(m=>m.kind==='weekly').map(li).join('')}</ul></div></div><h3>This week for the season</h3><ul class="list">${ms.filter(m=>m.sea).map(li).join('')}</ul><p class="hint">New daily missions at midnight UTC. Weekly missions change on Monday.</p>`),
+   {tab:t=>missionsUI(go,t),claim:(k,i)=>{claimed(k,i);missionsUI(go,tab)}},go);
 }
 // ---------- profile ----------
 const dur=s=>s>=3600?`${Math.floor(s/3600)}h ${Math.floor(s%3600/60)}m`:s>=60?`${Math.floor(s/60)}m ${Math.floor(s%60)}s`:Math.floor(s||0)+'s';

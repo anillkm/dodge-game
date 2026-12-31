@@ -5,6 +5,7 @@ import {WEEKLY,MODES,DIFFS,UPGRADES,CURSES} from '../public/js/content.js';
 import {plausible} from './index.js';
 import {CrowdCore,seal,fits,goodPw} from './crowd.js';
 import * as hunt from './hunt.js';
+import {roundPoints} from '../public/js/season.js';
 const J=JSON.stringify,own=(o,k)=>Object.hasOwn(o,k),MODE=new Set([...MODES.map(m=>m.id),hunt.HUNT]),DIFF=new Set(DIFFS.map(d=>d.id)),DRILL=new Set(['lasers','bullets','shockwaves','walls','spinners','missiles','zones','pendulums','nets','boomerangs','shears','fuses','tides','echo']);
 export const VIS=['open','locked','private'];
 export const CAP={duel:2,group:8},MIN={duel:2,group:2},WAIT=4500,GRACE=3e4,KEEP=9e5,HOST=12e4,AWAY=3e4,SILENT=3e4; // half a minute: a tunnel, a phone call or the change from Wi-Fi to mobile data does not cost the round
@@ -79,7 +80,11 @@ export class RoomCore{
   end(won){
     const s=this.s,m=s.m;if(m.boss){m.endAt=Math.max(0,Math.min(hunt.END,Math.round(this.tick)));if(this.pend)this.all({t:'bhp',v:m.hp});this.pend=0}
     const rows=m.boss?hunt.rows(m,won):ranks(Object.entries(m.out).map(([id,o])=>({slot:m.sl[id],name:m.nm[id],title:(m.ti||{})[id]||'',guest:m.gu.includes(id),...o})));
-    s.phase='lobby';m.led=[];m.gos=[];s.last={no:m.no,ids:m.ids,rows,...(won?{won}:{})};this.all({t:'over',no:m.no,rows,...(won?{won}:{})});this.crown();this.state();this.keep()}
+    this.worth(m,rows);s.phase='lobby';m.led=[];m.gos=[];s.last={no:m.no,ids:m.ids,rows,...(won?{won}:{})};this.all({t:'over',no:m.no,rows,...(won?{won}:{})});this.crown();this.state();this.keep()}
+  // What the round is worth for the season ranking, for everybody with a nickname. The main worker asks for it once per player.
+  worth(m,rows){if(m.mode==='training'||new Set(m.ids.map(i=>i.split('~')[0])).size<2)return;const id=Object.fromEntries(m.ids.map(i=>[m.sl[i],i])),pts={};
+    for(const r of rows){const i=id[r.slot];if(i===undefined||m.gu.includes(i))continue;const a=i.split('~')[0],v=roundPoints(Math.min(r.time??(r.tick||0)/120,Math.max(0,this.tick)/120),r.won===undefined?r.rank===1:r.won);pts[a]=Math.max(pts[a]||0,v)}this.s.sea=[...(this.s.sea||[]),{no:m.no,at:m.at,pts}].slice(-3)}
+  score(no,acc){const r=((this.s||{}).sea||[]).find(x=>x.no===no);return r&&own(r.pts,acc)?{pts:r.pts[acc],at:r.at}:{pts:0}}
   crown(){const s=this.s,h=own(s.pl,s.host)?s.pl[s.host]:null;if(h&&(this.here(h)||this.io.now()-this.since(h)<HOST-50))return;const l=this.list(),n=l.find(p=>this.here(p))||(h?null:l.find(p=>p.on)||l[0]);if(n)s.host=n.id}
   leave(id){
     const s=this.s;if(!s||!own(s.pl,id))return;const play=s.phase==='play'&&s.m.ids.includes(id);s.pl[id].on=0;if(play)this.drop(id,{left:1});if(!own(s.pl,id))return;delete s.pl[id];this.crown();
@@ -204,6 +209,7 @@ export class Room{
   async fetch(req){
     const u=new URL(req.url),p=player(req),q=u.searchParams,k=q.get('make'),make=k?{code:k,kind:q.get('kind'),mode:q.get('mode'),diff:q.get('diff'),vis:q.get('vis')}:null;if(k&&this.core.s)return new Response('taken',{status:409});if(make&&make.vis==='locked'&&goodPw(p.pw))make.pw=await seal(p.pw);
     if(u.pathname==='/poll')return this.poll(p,await req.json(),make);
+    if(u.pathname==='/score')return Response.json(this.core.score(+q.get('no'),q.get('acc')||''));
     if(u.pathname==='/look')return Response.json({why:this.core.deny('?')});
     const why=make?null:await this.door(p),[c,s]=pair();if(make&&this.core.s)return new Response('taken',{status:409});this.ctx.acceptWebSocket(s,[p.id]);
     if(why){s.send(J({t:'bye',why}));s.close(4004,why);return up(c)}

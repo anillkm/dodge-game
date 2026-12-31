@@ -15,7 +15,7 @@ async def main():
             await g.wait_for_timeout(500);await g.evaluate("async()=>{const s=__t.store;s.coins=9000;s.xp=9000;s.world=4;s.stats.runs=3;s.asked=99;s.own.push('skin:origami','trail:scraps','burst:crumple','theme:paper');__t.go.home()}")
             for m in ['adventure','endless','rush','bossrush','daily','event','rival','training']:
                 await g.evaluate("m=>{__t.store.mode=m;__t.go.home()}",m);await snap('home_'+m)
-            for s,tabs in {'locker':['shop','set','skin','color','trail','burst','theme','fit'],'season':[],'missions':['now','story'],'profile':['me','records','awards','account'],'settings':[]}.items():
+            for s,tabs in {'locker':['shop','set','skin','color','trail','burst','theme','fit'],'season':['track','missions','ranks','past'],'missions':['now','story'],'profile':['me','records','awards','account'],'settings':[]}.items():
                 await g.evaluate("s=>__t.UI.open(s,__t.go)",s);await snap(s)
                 for t in tabs:await g.click(f'[data-a="tab:{t}"]');await snap(s+'_'+t)
             await g.evaluate("()=>{__t.store.set.drag=true;__t.UI.open('settings',__t.go)}");await snap('settings2');await g.evaluate("__t.store.set.drag=false")

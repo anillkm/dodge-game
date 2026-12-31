@@ -33,6 +33,10 @@ const PK='echoskim.waiting',waiting=()=>{try{const l=JSON.parse(localStorage.get
 export function sendWaiting(){return sending||=(async()=>{await null;let n=0;try{for(const x of waiting()){if(!store.acct||store.acct.id!==x.p)continue;try{await call('/api/submit',{...x.b,auth:store.acct},true);n++}catch(e){if(!e.status||e.status>=500)break}keepWaiting(waiting().filter(y=>y.b.ticket!==x.b.ticket))}}finally{sending=null}return n})()}
 export async function top(mode,diff,period,day){try{const r=await call(`/api/top?mode=${mode}&diff=${dOf(mode,diff)}&period=${period}&id=${id()}`);return{global:true,...r}}catch(e){return{global:false,rows:store.boards[key(mode,diff,day)]||[]}}}
 export const topTen=(mode,diff,period)=>call(`/api/top?mode=${mode}&diff=${dOf(mode,diff)}&period=${period}&n=10&id=${id()}`);
+export const seasonTop=()=>call('/api/season?id='+id());
+export const seasonPast=()=>call('/api/season?past=1&id='+id());
+// Tells the server which online round just ended. The room itself says what it was worth.
+export async function seasonRound(c,no){if(!store.acct||!c)return;for(let i=0;i<3;i++)try{return await call('/api/season/round',{auth:store.acct,c,no},true)}catch(e){if(e.status&&e.status<500)return;await new Promise(r=>setTimeout(r,2000+i*3000))}}
 export const rivalInfo=()=>call('/api/rival?id='+id());
 export const monumentInfo=()=>call('/api/monuments?id='+id());
 export const sendWord=(week,words)=>call('/api/word',{auth:store.acct,week,words});

@@ -11,18 +11,20 @@ export function clean(j,def){
   for(const k of['xp','coins'])o[k]=Math.floor(N(j[k],1e10));o.own=[...new Set((Array.isArray(j.own)?j.own:[]).filter(x=>id(x)))].slice(0,1000);o.paid=map(j.paid);
   o.eq=eqOf(j.eq,d.eq);o.best=map(j.best);o.stats=map(j.stats,v=>typeof v==='string'?(/^\d{4}-\d\d-\d\d$/.test(v)?v:0):N(v));o.ach=map(j.ach);
   for(const k of Object.keys(O(j.boards)).filter(k=>ID.test(k)).slice(0,120))if(Array.isArray(j.boards[k]))o.boards[k]=j.boards[k].slice(0,20).map(x=>({name:S(O(x).name,20),score:N(O(x).score),wave:N(O(x).wave,1e5),at:N(O(x).at,1e14)}));
-  for(const k of['daily','weekly']){const m=O(O(j.missions)[k]);if(id(m.key))o.missions[k]={key:m.key,prog:map(m.prog),done:map(m.done)}}
+  for(const k of['daily','weekly','season']){const m=O(O(j.missions)[k]);if(id(m.key))o.missions[k]={key:m.key,prog:map(m.prog),done:map(m.done)}}
   o.world=Math.floor(N(j.world,4));o.tut=!!j.tut;o.title=id(j.title);o.fav=map(j.fav);o.fits=[0,1,2,3].map(i=>Array.isArray(j.fits)&&j.fits[i]?eqOf(j.fits[i],d.eq):null);
-  const s=O(j.season);o.season={n:Number.isFinite(s.n)?s.n:-1,xp:N(s.xp)};o.chap=map(j.chap);o.mast=map(j.mast);const q=O(j.rest);o.rest={day:/^\d{4}-\d\d-\d\d$/.test(q.day)?q.day:'',n:q.n===undefined?3:N(q.n,9)};
+  const s=O(j.season);o.season={n:Number.isFinite(s.n)?s.n:-1,xp:N(s.xp)};o.past=ended((Array.isArray(j.past)?j.past:[]).map(O).filter(p=>Number.isInteger(p.n)&&p.n>0).map(p=>({n:p.n,xp:N(p.xp)})));o.chap=map(j.chap);o.mast=map(j.mast);const q=O(j.rest);o.rest={day:/^\d{4}-\d\d-\d\d$/.test(q.day)?q.day:'',n:q.n===undefined?3:N(q.n,9)};
   o.ev=map(j.ev);o.lg=map(j.lg);o.reported=S(j.reported,80);if(j.asked!==undefined)o.asked=N(j.asked);o.mode=id(j.mode,d.mode);o.diff=id(j.diff,d.diff);o.ghost=['world','mine','off'].includes(j.ghost)?j.ghost:d.ghost;
   o.goal=typeof j.goal==='string'&&/^(skin|trail|burst|theme|color):[\w-]{1,40}$/.test(j.goal)?j.goal:'';const gf=O(j.gift);o.gift={day:/^\d{4}-\d\d-\d\d$/.test(gf.day)?gf.day:'',n:Math.floor(N(gf.n,1e6))};
   const c=O(j.set);if(c.reduced===true&&c.fx===undefined)o.set.fx=0; // the old reduced motion switch
 for(const k in d.set)if(k==='keys')for(const n in d.set.keys){const v=O(c.keys)[n];if(typeof v==='string'&&/^[A-Za-z0-9]{1,24}$/.test(v))o.set.keys[n]=v}else if(typeof c[k]===typeof d.set[k]&&(typeof c[k]!=='number'||Number.isFinite(c[k])))o.set[k]=typeof c[k]==='string'?S(c[k],12):c[k];
   o.lid=id(j.lid)||newId();o.lids=[...new Set([o.lid,...(Array.isArray(j.lids)?j.lids:[]).filter(x=>id(x))])].slice(0,60);o.moved=(Array.isArray(j.moved)?j.moved:[]).filter(x=>id(x)).slice(0,60);o.mt=N(j.mt,1e14);o.v=1;return o;
 }
+// The seasons that are over: one line each, the newest first, never fewer XP than any copy had.
+export const ended=l=>{const m=new Map();for(const p of l)if(p.xp>0)m.set(p.n,Math.max(m.get(p.n)||0,p.xp));return[...m].map(([n,xp])=>({n,xp})).sort((a,b)=>b.n-a.n).slice(0,30)};
 export const isFresh=s=>!s.xp&&!(s.stats.runs>0)&&!s.own.length;
 // Totals add up, records keep the best.
-const MAX=k=>/^(best|run[A-Z]|end|hair)/.test(k)||['maxMult','longest','level','owned','collections','mastTop','seasonTier','chapters','champion','league'].includes(k);
+const MAX=k=>/^(best|run[A-Z]|end|hair)/.test(k)||['maxMult','longest','level','owned','collections','mastTop','seasonTier','seasonSeen','chapters','champion','league'].includes(k);
 export const counters=s=>JSON.parse(JSON.stringify({xp:s.xp,stats:s.stats,mast:s.mast,season:s.season,missions:s.missions}));
 const earned=s=>s.stats.coinsTotal||0;
 export function cost(s,price){let n=0;for(const k of s.own)n+=s.paid[k]??price(k);return n}
@@ -37,8 +39,9 @@ export function merge(a,b,price,base=null){
   o.xp=add(a.xp,b.xp,B.xp);o.stats=maps(a.stats,b.stats,B.stats,MAX);o.mast=maps(a.mast,b.mast,B.mast);o.own=[...new Set([...a.own,...b.own])];o.paid={...a.paid};for(const k in b.paid)o.paid[k]=Math.min(o.paid[k]??1e9,b.paid[k]);
   o.best=most(a.best,b.best);o.ev=most(a.ev,b.ev);o.lg=most(a.lg,b.lg);o.chap=most(a.chap,b.chap);o.fav={...a.fav,...b.fav};o.ach={...a.ach};for(const k in b.ach)o.ach[k]=Math.min(o.ach[k]||1e14,b.ach[k]);
   o.boards={...a.boards};for(const k in b.boards){const seen=new Set();o.boards[k]=[...(a.boards[k]||[]),...b.boards[k]].filter(x=>{const q=x.at+':'+x.score;return!seen.has(q)&&seen.add(q)}).sort((x,y)=>y.score-x.score).slice(0,20)}
-  for(const k of['daily','weekly']){const x=a.missions[k],y=b.missions[k];o.missions[k]=!x?y:!y?x:x.key!==y.key?(x.key>y.key?x:y):{key:x.key,prog:maps(x.prog,y.prog,B.missions[k]&&B.missions[k].key===x.key?B.missions[k].prog:{}),done:{...x.done,...y.done}};if(!o.missions[k])delete o.missions[k]}
+  for(const k of['daily','weekly','season']){const x=a.missions[k],y=b.missions[k];o.missions[k]=!x?y:!y?x:x.key!==y.key?(x.key>y.key?x:y):{key:x.key,prog:maps(x.prog,y.prog,B.missions[k]&&B.missions[k].key===x.key?B.missions[k].prog:{}),done:{...x.done,...y.done}};if(!o.missions[k])delete o.missions[k]}
   o.season=a.season.n!==b.season.n?(a.season.n>b.season.n?a.season:b.season):{n:a.season.n,xp:add(a.season.xp,b.season.xp,B.season.n===a.season.n?B.season.xp:0)};
+  o.past=ended([...a.past,...b.past,...[a.season,b.season].filter(s=>s.n>0&&s.n<o.season.n)]);
   o.rest=a.rest.day===b.rest.day?{day:a.rest.day,n:Math.min(a.rest.n,b.rest.n)}:a.rest.day>b.rest.day?a.rest:b.rest;
   o.gift=a.gift.day===b.gift.day?{day:a.gift.day,n:Math.max(a.gift.n,b.gift.n)}:a.gift.day>b.gift.day?a.gift:b.gift;o.goal=newer.goal||'';
   o.world=Math.max(a.world,b.world);o.tut=a.tut||b.tut;o.fits=[0,1,2,3].map(i=>newer.fits[i]||a.fits[i]||b.fits[i]);
