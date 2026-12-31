@@ -76,7 +76,9 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/wr" wrangler@4 esbuild playwright --no-audit --no-fund
           printf 'Acquire::Retries "4";\nAcquire::http::Timeout "12";\nAcquire::https::Timeout "12";\n' | sudo tee /etc/apt/apt.conf.d/99quick > /dev/null # a silent package server is given up on quickly
-          cd "$RUNNER_TEMP/wr"; for i in 1 2 3 4; do timeout -k 5 150 ./node_modules/.bin/playwright install --with-deps webkit firefox chromium > /dev/null && break; [ $i = 4 ] && exit 1; sudo pkill -9 -x 'apt-get|apt|dpkg' || true; sleep 3; sudo dpkg --configure -a || true; done # an install can hang and keeps its lock
+          # Only WebKit needs system packages. A slow package server is left for another one after the first try; what is already here is kept.
+          cd "$RUNNER_TEMP/wr"; P=./node_modules/.bin/playwright; again() { for i in 1 2 3 4 5; do timeout -k 5 $1 "${@:2}" > "$RUNNER_TEMP/in.log" 2>&1 && return 0; echo "try $i did not finish"; tail -4 "$RUNNER_TEMP/in.log"; sudo pkill -9 -x 'apt-get|apt|dpkg' || true; sudo sed -i 's#azure.archive.ubuntu.com#archive.ubuntu.com#g' /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null || true; sleep 3; sudo dpkg --configure -a || true; done; return 1; }
+          again 150 $P install webkit firefox chromium; again 200 $P install-deps webkit
       - name: Build
         run: node tools/release.mjs "$RUNNER_TEMP/site" "$RUNNER_TEMP/wr/node_modules/.bin/esbuild"
       - name: Publish, then check the live site
