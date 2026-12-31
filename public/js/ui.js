@@ -1,3 +1,4 @@
+import {crowd} from './crowd.js';
 import {store,save,reset,levelOf,missions,claim,ACH,achHave,unlocked,howText,buy,nextUnlock,refresh,today,mastery,MAST_MAX,titles,CHAPTERS,chapterNow,stepDone,chapterDone,season,tierReward,TIERS,TIER_XP,event,rested,setOwned,auraId,exportCode,importCode,bestKey,all,shop,price,featured,LEAGUES,LEAGUE_PAY,leagueClaim,goal,giftOpen,GIFTS,fitCheck} from './store.js';
 import {MODES,DIFFS,WORLDS,TAGS,SETS,UPGRADES,CURSES,DECREES} from './content.js';
 import {DRILLS} from './patterns.js';
@@ -126,7 +127,7 @@ export function home(go){
     const pk=(k,label,name,text,off)=>`<button class="pk" data-a="${k}" ${off?'disabled':''} aria-label="${label}: ${name}"><small>${label}</small><b>${name}</b><span>${text}</span></button>`;
     show('home',`<div class="home"><div class="top"><h1 class="logo" data-t="ECHOSKIM">ECHOSKIM</h1>
       <div class="me"><span class="lv">Level ${L.level}</span>${bar(L.into/L.need).replace('<span',`<span role="img" aria-label="${L.into} of ${L.need} XP"`)}<button class="coin num" data-a="shop" aria-label="${store.coins} coins">${fmt(store.coins)}</button></div><div id="champ" aria-live="polite"></div>${m==='daily'?'':'<p class="decree" data-raw></p>'}<p id="fates" data-raw></p></div>
-      <div class="stage-wrap"><div class="slot" id="slot-home"></div>${m==='training'?'':`<div class="mtop"><button class="mtb" data-a="top10">World top 10</button><section class="mts" aria-label="World top 10">${mtHtml()}</section></div>`}</div>
+      <div class="stage-wrap"><div class="slot" id="slot-home"></div><p id="now" class="num" data-raw></p>${m==='training'?'':`<div class="mtop"><button class="mtb" data-a="top10">World top 10</button><section class="mts" aria-label="World top 10">${mtHtml()}</section></div>`}</div>
       <div class="cfg"><div class="pks">${pk('choose:mode','Mode',mo.name,mo.blurb)}${pk('choose:diff','Difficulty',fixed?'Standard':D.name,fixed?'The same for everyone':D.blurb,fixed)}</div>${lower}</div>
       <div class="go"><div class="plays"><button class="play" data-a="play">Play</button><button class="play onb" data-a="online">Online</button></div>${fresh?`<p class="how"><b>Dodge everything. Passing close scores more.</b> <span>${touch?'Slide your thumb to move. Tap with a second finger to dash through danger.':'Move with WASD or the arrow keys. Space dashes through danger.'}</span></p>`:`${b0&&m!=='training'?`<span class="rec num">Your best: ${fmt(b0)}</span>`:''}${rs?`<span class="rest">Double XP and coins for your next ${rs>1?rs+' runs':'run'}</span>`:!gl&&giftOpen()?`<span class="gift">Finish a run for today's gift: ${GIFTS[store.gift.n%7]} coins</span>`:''}`}${gl?`<button class="goal" data-a="goal"><span>Goal: ${gl.c.name}</span><span class="num">${fmt(Math.min(store.coins,gl.p))} / ${fmt(gl.p)}</span>${bar(gl.f)}</button>`:''}</div>${appHint()?`<div class="apphint"><button data-a="app">Add ECHOSKIM to your home screen</button><button class="x" data-a="noapp" aria-label="Close">×</button></div>`:''}
       <nav class="nav" aria-label="Menu">${[['locker','Locker'],['season','Season'],['missions','Missions'],['ranks','Ranks'],['profile','Profile'],['settings','Settings']].map(([k,n])=>`<button data-a="open:${k}" class="${k==='missions'&&dot?'dot':''}"><svg viewBox="0 0 24 24" aria-hidden="true">${ico[k]}</svg>${n}</button>`).join('')}</nav>
@@ -134,9 +135,11 @@ export function home(go){
       {top10:()=>topPage(go),tp:pickPer,app:()=>addApp(()=>go.home()),noapp:()=>{store.set.app=1;save();draw()},choose:k=>choose(go,k),shop:()=>locker(go),ghost:x=>{store.ghost=x;save();draw();X.loadGhost()},world:i=>{sel.world=+i;draw();go.preview(+i)},drill:x=>{sel.drill=x;draw()},play:()=>go.play(),online:()=>go.online(),goal:()=>locker(go,gl.kind,gl.c.id),rival:()=>rivalPage(go),open:k=>open(k,go),lang:switchLang,chase:()=>{store.mode='endless';store.diff='hairline';save();draw();const p=ui.querySelector('.play');p&&p.focus({preventScroll:true});toast('Endless on Hairline is ready')},...champActs(()=>go.home())});
     paintChamp();const b=ui.querySelector('.opts');if(b)b.scrollLeft=keep;
     const q=b&&b.querySelector('[aria-pressed=true]');if(q&&b.scrollWidth>b.clientWidth&&(q.offsetLeft<b.scrollLeft||q.offsetLeft+q.offsetWidth>b.scrollLeft+b.clientWidth))b.scrollLeft=q.offsetLeft-16;
-    if(foc){const f=ui.querySelector(`[data-a="${foc}"]`);f&&f.focus({preventScroll:true})}go.placed&&go.placed();paintDecree();loadTop();if(m==='rival')loadRival();
+    if(foc){const f=ui.querySelector(`[data-a="${foc}"]`);f&&f.focus({preventScroll:true})}go.placed&&go.placed();paintDecree();loadTop();here();if(m==='rival')loadRival();
   };draw();
 }
+// How many people have the game open. Counted by the server; without an answer nothing is shown.
+export function here(){const e=$('#now'),n=crowd.n;if(!e)return;const t=!n?'':n===1?T('Only you are here right now'):T('{} people are here right now').replace('{}',fmt(n));if(e.textContent!==t)e.textContent=t}
 // One list with one sentence each: what the mode is, or how hard the difficulty is.
 function choose(go,k){
   const mode=k==='mode',on=mode?store.mode:store.diff,ev=event(),row=(id,name,text,side)=>`<button class="way" data-a="${k}:${id}" aria-pressed="${id===on}"><b>${name}</b><span>${text}</span><em class="num">${side}</em></button>`;

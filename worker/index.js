@@ -105,7 +105,7 @@ async function api(req,env,url){
   if(req.method==='OPTIONS')return new Response(null,{headers:H});
   if(path0(url)==='/api/ping')return out({echoskim:1,now:Date.now(),sites:SITES.map(s=>s.url)}); // is this way open? Costs no database
   if(path0(url)==='/api/online/echo')return friends.echo(req,no);
-  const db=env.DB;if(!db)return no('No database',503);await setup(db);const now=Date.now(),path=url.pathname,sp=url.searchParams;const online={db,env,now,out,no,sign,same,sha:s=>sha(secret+s),auth:a=>auth(db,a),limit:async(k,n)=>limit(db,k+await who(req,now),n,now)};
+  const db=env.DB;if(!db)return no('No database',503);await setup(db);const now=Date.now(),path=url.pathname,sp=url.searchParams;const online={db,env,now,out,no,sign,same,sha:s=>sha(secret+s),auth:a=>auth(db,a),limit:async(k,n)=>limit(db,k+await who(req,now),n,now),ip:async()=>(await who(req,now)).slice(0,12)};
   if(req.method==='GET'){
     if(path==='/api/home'){const c=await champion(db,now);const f=(await db.prepare('SELECT p.name FROM fates f JOIN players p ON p.id=f.pid WHERE f.at>? AND p.banned=0 ORDER BY f.at DESC LIMIT 3').bind(now-864e5).all()).results.map(x=>x.name);const mine=!!(c&&sp.get('id')===c.pid),dy=await decree(db,dayKey(now)),x=mine&&c.wrote?await decree(db,dayKey(now+864e5)):null;return out({now,champion:pub(c),mine,maker:await titles.maker(db,env),fates:f,decree:dy&&{day:dy.day,rule:dy.rule,by:dy.by},...(x?{next:{options:decreeChoices(x.day),pick:x.chosen?x.rule:''}}:{})})}
     if(path==='/api/top'){
@@ -122,6 +122,7 @@ async function api(req,env,url){
   if(req.method!=='POST')return no('Not found',404);
   const text=await req.text();if(text.length>({'/api/account/save':4e5,'/api/move':9e5,'/api/ghost':5e4}[path]||16000))return no('Too large',413);let b;try{b=JSON.parse(text)}catch(e){return no('Bad JSON')}if(!b||typeof b!=='object')return no('Bad JSON');
   if(path==='/api/online/poll')return friends.poll(b,req,online);
+  if(path==='/api/online/here')return friends.here(b,online);
   // Progress on its way from one of our addresses to another. The page locks it with a key that never comes here; it can be fetched once, within ten minutes.
   if(path==='/api/move'){
     if(!/^[a-f0-9]{32}$/.test(b.id||'')||typeof b.data!=='string'||!/^[\w-]{20,}$/.test(b.data))return no('Bad request');if(!await limit(db,'m'+await who(req,now),60,now))return no('Too many tries. Come back tomorrow.',429);

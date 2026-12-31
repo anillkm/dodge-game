@@ -43,8 +43,8 @@ async function solo(s){
   await p.context().close()}
 async function online(s,kind,modes){
   const n=kind==='duel'?2:3,l=[];try{
-    if(s==='off'){const p=await open(s);l.push(p);await p.click('[data-a=online]');await p.click(`[data-a="new:${kind}"]`);await p.waitForSelector('.owhy',{timeout:20000});if(!/reach the server/.test(await p.innerText('.owhy')))throw new Error(await p.innerText('.owhy'));say('online '+kind,s,true);return}
-    for(let i=0;i<n;i++)l.push(await open(s,i===1));const a=l[0];await a.click('[data-a=online]');await a.click(`[data-a="new:${kind}"]`);await a.waitForSelector('.ocode b',{timeout:40000});const code=(await a.innerText('.ocode b')).trim();
+    if(s==='off'){const p=await open(s);l.push(p);await p.click('[data-a=online]');await p.click(`[data-a="new:${kind}"]`);await p.click('[data-a="vis:private"]');await p.click('#onew [type=submit]');await p.waitForSelector('.owhy',{timeout:20000});if(!/reach the server/.test(await p.innerText('.owhy')))throw new Error(await p.innerText('.owhy'));say('online '+kind,s,true);return}
+    for(let i=0;i<n;i++)l.push(await open(s,i===1));const a=l[0];await a.click('[data-a=online]');await a.click(`[data-a="new:${kind}"]`);await a.click('[data-a="vis:private"]');await a.click('#onew [type=submit]');await a.waitForSelector('.ocode b',{timeout:40000});const code=(await a.innerText('.ocode b')).trim();
     for(const p of l.slice(1)){await p.click('[data-a=online]');await p.fill('#oc',code);await p.click('#oj button');await p.waitForSelector('.ocode b',{timeout:40000})}
     const poll=await a.evaluate(()=>__t.N.net.poll);if(poll!==(s==='ws'))throw new Error('wrong kind of line, polling '+poll);
     for(const m of modes)try{

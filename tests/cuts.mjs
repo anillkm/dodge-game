@@ -20,7 +20,7 @@ async function player(name,o={},{start=0,way,poll,nets}={}){
   const p=await c.newPage();p.n=n;p.name=name;p.err=[];p.on('pageerror',e=>p.err.push(e.message));p.url0=n.sites[start].url+'?test';await p.goto(p.url0);await p.waitForSelector('.home .play');
   p.end=async()=>{await c.close();n.stop()};return p}
 const ev=(p,f,a)=>p.evaluate(f,a),tick=p=>ev(p,()=>__t.g.tick||0);
-async function room(l,kind,mode,diff='calm'){const a=l[0];await a.click('[data-a=online]');await a.click(`[data-a="new:${kind}"]`);await a.waitForSelector('.ocode b');const code=(await a.innerText('.ocode b')).trim();
+async function room(l,kind,mode,diff='calm'){const a=l[0];await a.click('[data-a=online]');await a.click(`[data-a="new:${kind}"]`);await a.click('[data-a="vis:private"]');await a.click('#onew [type=submit]');await a.waitForSelector('.ocode b');const code=(await a.innerText('.ocode b')).trim();
   await Promise.all(l.slice(1).map(async p=>{await p.click('[data-a=online]');await p.fill('#oc',code);await p.click('#oj button');await p.waitForSelector('.ocode b')}));await a.waitForFunction(n=>__t.N.net.room.pl.length===n,l.length);await a.selectOption('[data-k=mode]',mode);await a.waitForFunction(m=>__t.N.net.room.mode===m,mode);await a.selectOption('[data-k=diff]',diff);await a.waitForFunction(m=>__t.N.net.room.diff===m,diff);return code}
 // Everybody presses Ready, the owner starts. Every page then writes down at which tick each round began, and stays alive until it is told to go.
 async function begin(l){

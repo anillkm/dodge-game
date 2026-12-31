@@ -6,6 +6,7 @@ import {find} from './cosmetics.js';
 import {call,pack} from './leaderboard.js';
 import {guest} from './friends.js';
 import {T} from './lang.js';
+import {device} from './crowd.js';
 export const nameOf=p=>p.guest?T('Guest')+' '+p.name.replace(/^Guest /,''):p.name;
 const now=()=>performance.now(),enc=o=>{let s='';for(const b of new TextEncoder().encode(JSON.stringify(o)))s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 // Every open page has a seat of its own. The seat is remembered on the device, so a reload or a closed tab finds it again.
@@ -19,7 +20,7 @@ export async function recall(code){let s;try{s=JSON.parse(localStorage.getItem(S
 export function codeOf(v){v=String(v||'');const l=v.match(/[?&]o=([A-Za-z0-9]{6})/);if(l)return l[1].toUpperCase();const c=v.replace(/[iıİI1]/g,'L').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');return c.length===6?c:''}
 const look=()=>({skin:store.eq.skin,trail:store.eq.trail,color:find('color',store.eq.color).hex});
 // l: the way that is open right now. Live where the network allows it, by plain requests where it does not.
-let kth=0;const open=(path,l)=>{const me={...(store.acct?{auth:store.acct}:{guest:guest()}),dev,k:kth=Math.max(kth+1,Date.now()),look:look()};if(l.poll)return new Line(l.way,path,me);const w=new WebSocket((l.way||location.origin).replace(/^http/,'ws')+path,['echoskim','a.'+enc(me)]);w.binaryType='arraybuffer';return w};
+let secret='',kth=0;const open=(path,l)=>{const me={...(store.acct?{auth:store.acct}:{guest:guest()}),dev,k:kth=Math.max(kth+1,Date.now()),look:look(),d:device(),...(secret&&path!=='/api/online/hub'?{pw:secret}:{})};if(l.poll)return new Line(l.way,path,me);const w=new WebSocket((l.way||location.origin).replace(/^http/,'ws')+path,['echoskim','a.'+enc(me)]);w.binaryType='arraybuffer';return w};
 export const net={room:null,ms:0,on:{},live:null,poll:false}; // on: go, over, dead, room, bye, no, lost, back
 let ws=null,want=null,tries=0,since=0,timer=0,beat=0,fails=0,rt=0;
 const say=(k,...a)=>net.on[k]&&net.on[k](...a);
@@ -66,7 +67,7 @@ function bytes(b){
 function text(m){
   const L=net.live,g=net.game;
   switch(m.t){
-    case'room':{const old=net.room;net.room=m;if(old&&m.phase==='play'&&L&&!L.done)for(const p of m.pl){const q=old.pl.find(q=>q.slot===p.slot);if(q&&q.on!==p.on&&p.slot!==m.you&&L.slots.includes(p.slot)&&!L.dead[p.slot])say('line',nameOf(p),p.on)}keepSeat(true);if(since||!old){tries=0;since=0;fails=0;if(document.hidden)send({t:'hide',v:true})}if(!old)burst(5),setTimeout(()=>send({t:'ms',v:net.ms}),1300);say('room',m,!old);break}
+    case'room':{const old=net.room;net.room=m;secret='';if(old&&m.phase==='play'&&L&&!L.done)for(const p of m.pl){const q=old.pl.find(q=>q.slot===p.slot);if(q&&q.on!==p.on&&p.slot!==m.you&&L.slots.includes(p.slot)&&!L.dead[p.slot])say('line',nameOf(p),p.on)}keepSeat(true);if(since||!old){tries=0;since=0;fails=0;if(document.hidden)send({t:'hide',v:true})}if(!old)burst(5),setTimeout(()=>send({t:'ms',v:net.ms}),1300);say('room',m,!old);break}
     case'go':if(L&&L.no===m.no){if(L.outMsg)send(L.outMsg);else if(m.out)say('late');else if(g&&g.state==='ready')picked(g.offerNo);break}burst(7);say('go',m);break;
     case'hp':if(g&&L&&!g.ledger.some(e=>e.tick===m.tick)&&!(L.led||={})[m.tick]){L.led[m.tick]=1;g.ledger.push(m)}break;
     case'pick':if(g)g.go(m.no,m.tick);break;
@@ -78,7 +79,7 @@ function text(m){
     case'no':say('no',m.e);break;
     case'bye':finish(m.why);break;
   }}
-function finish(why){want=null;clearTimeout(rt);keepSeat(false);const w=ws;ws=null;clearInterval(timer);net.room=null;if(w)try{w.close(1000)}catch(e){}say('bye',why)}
+function finish(why){want=null;secret='';clearTimeout(rt);keepSeat(false);const w=ws;ws=null;clearInterval(timer);net.room=null;if(w)try{w.close(1000)}catch(e){}say('bye',why)}
 let linking=0;
 async function link(path,first){
   const my=++linking,l=await lane(fails>0||tries>2);if(my!==linking||!want||ws)return;let w;if(!l){net.room?again():missed(path,first);return}try{w=open(path,l)}catch(e){net.room?again():missed(path,first);return}net.poll=l.poll;ws=w;let got=false;w.alive=now();const slow=setTimeout(()=>{if(!got)try{w.close()}catch(e){}},l.poll?12000:6000);
@@ -97,9 +98,9 @@ function again(quickly){
 function wake(){
   if(!want||!net.room||document.hidden)return;if(!ws){again(true);return}if(ws.readyState!==1)return;const w=ws,t=now();quick();setTimeout(()=>{if(w===ws&&w.alive<t)again(true)},2000)}
 export const state=async code=>{try{return await call('/api/online/state'+(code?'?c='+encodeURIComponent(code):''),undefined,true)}catch(e){return{state:'offline'}}};
-function enter(path,code){leave(true);want=path;fails=0;tries=0;since=0;samples=[];off=0;aim=null;net.live=null;net.game=null;clearInterval(timer);timer=setInterval(()=>{if(net.room&&!document.hidden)keepSeat(true);if(net.room&&net.room.phase==='lobby'&&!document.hidden){if(ws&&now()-ws.alive>26000){again(true);return}quick();const p=net.room.pl.find(p=>p.slot===net.room.you);if(p&&Math.abs(p.ms-net.ms)>40)send({t:'ms',v:net.ms})}},10000);link(path,code)}
-export const create=(kind,mode,diff)=>enter(`/api/online/new?kind=${kind}&mode=${mode}&diff=${diff}`);
-export const join=code=>enter('/api/online/join?c='+code,code);
+function enter(path,code,pw=''){leave(true);want=path;secret=pw;fails=0;tries=0;since=0;samples=[];off=0;aim=null;net.live=null;net.game=null;clearInterval(timer);timer=setInterval(()=>{if(net.room&&!document.hidden)keepSeat(true);if(net.room&&net.room.phase==='lobby'&&!document.hidden){if(ws&&now()-ws.alive>26000){again(true);return}quick();const p=net.room.pl.find(p=>p.slot===net.room.you);if(p&&Math.abs(p.ms-net.ms)>40)send({t:'ms',v:net.ms})}},10000);link(path,code)}
+export const create=(kind,mode,diff,vis='private',pw='')=>enter(`/api/online/new?kind=${kind}&mode=${mode}&diff=${diff}&vis=${vis}`,undefined,pw);
+export const join=(code,pw)=>enter('/api/online/join?c='+code,code,pw);
 export function leave(quiet){const had=net.room;want=null;clearTimeout(rt);clearInterval(timer);keepSeat(false);if(!ws&&had)lane().then(l=>{if(!l)return;const w=open('/api/online/join?c='+had.code,l);w.onopen=()=>{w.send(JSON.stringify({t:'leave'}));setTimeout(()=>w.close(),300)}}).catch(()=>{});if(ws){send({t:'leave'});const w=ws;ws=null;setTimeout(()=>{try{w.close(1000)}catch(e){}},200)}net.room=net.live=net.game=null;if(!quiet)say('left')}
 export const codeParam=()=>{const m=location.search.match(/[?&]o=([A-Za-z0-9]{6})(?:&|$)/);if(!m)return null;history.replaceState(null,'',location.pathname+location.search.replace(/([?&])o=\w{6}&?/,'$1').replace(/[?&]$/,''));return m[1].toUpperCase()};
 export const friendParam=()=>{const m=location.search.match(/[?&]f=([^&]{1,120})(?:&|$)/);if(!m)return null;history.replaceState(null,'',location.pathname+location.search.replace(/([?&])f=[^&]*&?/,'$1').replace(/[?&]$/,''));try{return decodeURIComponent(m[1])}catch(e){return null}};
@@ -113,7 +114,7 @@ export async function hub(){
   w.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}hTry=0;
     if(m.t==='who'){pals.on=new Set(m.on);hear('changed')}else if(m.t==='on'){m.v?pals.on.add(m.ref):pals.on.delete(m.ref);hear('changed')}else if(m.t==='friends'){friends().then(()=>hear('changed',m.ask)).catch(()=>{})}else if(m.t==='ask')hear('ask',m);else if(m.t==='ans')hear('ans',m);else if(m.t==='no')hear('note',m.e);else if(m.t==='sent')hear('note','Request sent')};
   w.onclose=()=>{if(hw===w)hw=null;pals.on=new Set();hear('changed');if(!document.hidden&&hTry<8)hTimer=setTimeout(hub,Math.min(3e5,4000*Math.pow(2,hTry++)))}}
-export const invite=(ref,r)=>{if(!hw||hw.readyState!==1){hear('note','Your friend just went offline.');return}hw.send(JSON.stringify({t:'ask',to:ref,code:r.code,kind:r.kind,mode:r.mode,diff:r.diff}))};
+export const invite=(ref,r)=>{if(r.vis==='locked')send({t:'let',ref});if(!hw||hw.readyState!==1){hear('note','Your friend just went offline.');return}hw.send(JSON.stringify({t:'ask',to:ref,code:r.code,kind:r.kind,mode:r.mode,diff:r.diff}))};
 export const answer=(ref,v)=>{if(hw&&hw.readyState===1)hw.send(JSON.stringify({t:'ans',to:ref,v}))};
 if(typeof document!=='undefined'){let t=0;addEventListener('online',()=>wake());addEventListener('pageshow',e=>{if(e.persisted)wake()});document.addEventListener('visibilitychange',()=>{send({t:'hide',v:document.hidden});if(document.hidden&&net.room)keepSeat(true);else wake();clearTimeout(t);if(document.hidden)t=setTimeout(()=>{if(hw){const w=hw;hw=null;w.close(1000)}},6e4);else{if(net.room)burst(4);let had='';try{had=localStorage.getItem('echoskim.pals')}catch(e){}if(had)hub()}})}
 export const wakeHub=()=>{let had='';try{had=localStorage.getItem('echoskim.pals')}catch(e){}if(store.acct&&had)friends().then(()=>hear('changed')).catch(()=>{})};

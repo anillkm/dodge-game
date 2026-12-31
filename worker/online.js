@@ -3,7 +3,9 @@
 import {lot,weekNo,dayKey,decreeDefault,DECREE_IDS} from '../public/js/period.js';
 import {WEEKLY,MODES,DIFFS,UPGRADES,CURSES} from '../public/js/content.js';
 import {plausible} from './index.js';
+import {CrowdCore,seal,fits,goodPw} from './crowd.js';
 const J=JSON.stringify,own=(o,k)=>Object.hasOwn(o,k),MODE=new Set(MODES.map(m=>m.id)),DIFF=new Set(DIFFS.map(d=>d.id)),DRILL=new Set(['lasers','bullets','shockwaves','walls','spinners','missiles','zones','pendulums','nets','boomerangs','shears','fuses','tides','echo']);
+export const VIS=['open','locked','private'];
 export const CAP={duel:2,group:8},MIN={duel:2,group:2},WAIT=4500,GRACE=3e4,KEEP=9e5,HOST=12e4,AWAY=3e4,SILENT=3e4; // half a minute: a tunnel, a phone call or the change from Wi-Fi to mobile data does not cost the round
 const WINS={adventure:300,rush:58,bossrush:40,rival:15,training:58}; // modes with an end, and the seconds it takes at the very least
 // Finishers first, the earlier the better, then the higher score. Then whoever lived longest. The same moment is the same place.
@@ -19,20 +21,32 @@ export class RoomCore{
   list(){return Object.values(this.s.pl).sort((a,b)=>a.slot-b.slot)}
   all(m,not){const d=typeof m==='object'&&!(m instanceof Uint8Array)?J(m):m;for(const p of this.list())if(p.on&&p.id!==not)this.io.send(p.id,d)}
   get tick(){return(this.io.now()-this.s.m.at)*.12}
-  state(){const s=this.s;for(const p of this.list())if(p.on)this.io.send(p.id,J({t:'room',code:s.code,kind:s.kind,cap:CAP[s.kind],min:MIN[s.kind],mode:s.mode,diff:s.diff,drill:s.drill,phase:s.phase,you:p.slot,pl:this.list().map(q=>({slot:q.slot,name:q.name,title:q.title||'',guest:!!q.guest,look:q.look,ready:!!q.ready,on:!!q.on&&!q.hid,ms:q.ms||0,host:q.id===s.host}))}))}
-  keep(){this.io.save(this.s);this.plan()}
+  state(){const s=this.s;for(const p of this.list())if(p.on)this.io.send(p.id,J({t:'room',code:s.code,kind:s.kind,cap:CAP[s.kind],min:MIN[s.kind],mode:s.mode,diff:s.diff,drill:s.drill,vis:s.vis||'private',phase:s.phase,you:p.slot,pl:this.list().map(q=>({slot:q.slot,name:q.name,title:q.title||'',guest:!!q.guest,look:q.look,ready:!!q.ready,on:!!q.on&&!q.hid,ms:q.ms||0,host:q.id===s.host}))}))}
+  keep(){this.report();this.io.save(this.s);this.plan()}
+  // What the list of rooms and the counter may know. Told when it changes, and every two minutes as a sign of life.
+  report(){
+    const s=this.s,h=s&&s.pl[s.host];if(!s||!this.io.tell||!h)return;const l=this.list().filter(p=>this.here(p)),now=this.io.now(),o={c:s.code,n:h.name,...(h.title?{ti:h.title}:{}),...(h.guest?{g:1}:{}),k:s.kind,m:s.mode,d:s.diff,p:l.length,cap:CAP[s.kind],ph:s.phase,v:s.vis||'private',...(s.vis==='locked'?{l:1}:{}),...(this.list().length>=CAP[s.kind]&&!this.idle()?{f:1}:{}),who:[...new Set(l.map(p=>p.did||p.id))]},k=J(o);
+    if(s.told&&s.told.k===k&&(now-s.told.at<115e3||!l.length))return;s.told={k,at:now};this.io.tell(o)}
   // Phones cut the line whenever another app is in front, so being away is normal: the seat waits.
   here(p){return!!p.on&&!p.hid&&!(this.io.stale&&this.io.stale(p.id))}
   since(p){return this.here(p)?0:!p.on?p.gone:p.hid||this.io.now()}
   idle(){const now=this.io.now();return this.list().filter(p=>!this.here(p)&&now-this.since(p)>=HOST&&!(this.s.phase==='play'&&this.s.m.ids.includes(p.id)&&!this.s.m.out[p.id])).sort((a,b)=>this.since(a)-this.since(b))[0]||null}
   // Why somebody cannot come in, or null.
-  deny(id,acc=id){const s=this.s;if(!s)return'gone';if(own(s.pl,id))return null;if(s.no.includes(acc))return'removed';return this.list().length>=CAP[s.kind]&&!this.idle()?'full':null}
+  // o: who has blocked this player, their mark, and what the password check said (null: right).
+  deny(id,acc=id,o={}){
+    const s=this.s;if(!s)return'gone';if(own(s.pl,id))return null;if(s.no.includes(acc))return'removed';if(o.nb&&own(s.pl,s.host)&&o.nb.includes(s.pl[s.host].acc))return'shut';
+    if(this.list().length>=CAP[s.kind]&&!this.idle())return'full';return s.vis==='locked'&&id!=='?'&&!(o.ref&&(s.let||[]).includes(o.ref))?o.pw===undefined?'pw':o.pw:null}
+  // Five wrong passwords from one place in ten minutes, or forty from anywhere, and the door stays shut for a while. Counted before the check, so asking faster does not help.
+  async knock(pw,from){
+    const s=this.s;if(!s||s.vis!=='locked')return null;if(!pw)return'pw';const now=this.io.now(),T=(s.tries||[]).filter(t=>now-t[1]<6e5);if(T.filter(t=>t[0]===from).length>=5||T.length>=40)return'tries';
+    const t=[from,now];s.tries=[...T,t];const ok=await fits(pw,s.pw);if(ok&&this.s){this.s.tries=this.s.tries.filter(x=>x!==t)}if(this.s)this.io.save(this.s);return ok?null:'pwbad'}
+  async lock(v,pw){const s=this.s;if(!s||!VIS.includes(v))return;if(v==='locked'){if(pw===undefined&&s.pw);else if(!goodPw(pw))return'A password has 4 to 20 characters.';else{const h=await seal(pw);if(this.s!==s)return;s.pw=h;s.tries=[]}}else{delete s.pw;delete s.tries}s.vis=v}
   join(p,make){
-    if(!this.s){if(!make)return'gone';this.s={code:make.code,kind:own(CAP,make.kind)?make.kind:'duel',mode:MODE.has(make.mode)?make.mode:'endless',diff:DIFF.has(make.diff)?make.diff:'standard',drill:'bullets',host:p.id,phase:'lobby',pl:{},no:[],m:null}}
-    const why=this.deny(p.id,p.acc);if(why)return why;const s=this.s,old=own(s.pl,p.id)?s.pl[p.id]:null,acc=p.acc||p.id;if(!old&&this.list().length>=CAP[s.kind]){const q=this.idle();this.io.send(q.id,J({t:'bye',why:'seat'}));this.io.cut(q.id,4003);delete s.pl[q.id]}
+    const mine=!this.s;if(!this.s){if(!make)return'gone';this.s={code:make.code,kind:own(CAP,make.kind)?make.kind:'duel',mode:MODE.has(make.mode)?make.mode:'endless',diff:DIFF.has(make.diff)?make.diff:'standard',drill:'bullets',host:p.id,phase:'lobby',pl:{},no:[],m:null,vis:VIS.includes(make.vis)&&(make.vis!=='locked'||make.pw)?make.vis:'private',...(make.vis==='locked'&&make.pw?{pw:make.pw}:{})}}
+    const why=mine?null:this.deny(p.id,p.acc,{nb:p.nb,ref:p.ref,pw:p.pass});if(why)return why;const s=this.s,old=own(s.pl,p.id)?s.pl[p.id]:null,acc=p.acc||p.id;if(!old&&this.list().length>=CAP[s.kind]){const q=this.idle();this.io.send(q.id,J({t:'bye',why:'seat'}));this.io.cut(q.id,4003);delete s.pl[q.id]}
     // The same account on a second device is a second player: "name (2)".
     let nth=1;if(!old)while(this.list().some(q=>q.acc===acc&&q.nth===nth))nth++;
-    if(old)Object.assign(old,{on:1,gone:0,hid:0,title:p.title||'',name:p.name+(old.nth>1?` (${old.nth})`:''),look:p.look});else{let i=0;while(this.list().some(q=>q.slot===i))i++;s.pl[p.id]={id:p.id,acc,nth,slot:i,name:p.name+(nth>1?` (${nth})`:''),title:p.title||'',guest:p.guest?1:0,look:p.look,ready:0,on:1,gone:0,ms:0}}
+    if(old)Object.assign(old,{...(p.did?{did:p.did}:{}),on:1,gone:0,hid:0,title:p.title||'',name:p.name+(old.nth>1?` (${old.nth})`:''),look:p.look});else{let i=0;while(this.list().some(q=>q.slot===i))i++;s.pl[p.id]={id:p.id,...(p.did?{did:p.did}:{}),acc,nth,slot:i,name:p.name+(nth>1?` (${nth})`:''),title:p.title||'',guest:p.guest?1:0,look:p.look,ready:0,on:1,gone:0,ms:0}}
     this.mem[p.id]={...this.mem[p.id],seen:this.io.now()};this.crown();this.state();
     // The round this player missed the end of. The page knows whether it still waits for it.
     if(s.phase==='lobby'&&s.last&&s.last.ids.includes(p.id))this.io.send(p.id,J({t:'over',no:s.last.no,rows:s.last.rows}));
@@ -64,11 +78,11 @@ export class RoomCore{
   crown(){const s=this.s,h=own(s.pl,s.host)?s.pl[s.host]:null;if(h&&(this.here(h)||this.io.now()-this.since(h)<HOST-50))return;const l=this.list(),n=l.find(p=>this.here(p))||(h?null:l.find(p=>p.on)||l[0]);if(n)s.host=n.id}
   leave(id){
     const s=this.s;if(!s||!own(s.pl,id))return;const play=s.phase==='play'&&s.m.ids.includes(id);s.pl[id].on=0;if(play)this.drop(id,{left:1});if(!own(s.pl,id))return;delete s.pl[id];this.crown();
-    if(!this.list().length){this.s=null;this.io.save(null);this.io.wake(null);return}this.state();this.keep()}
+    if(!this.list().length){if(this.io.tell)this.io.tell({c:s.code,gone:1});this.s=null;this.io.save(null);this.io.wake(null);return}this.state();this.keep()}
   gone(id){const s=this.s;if(!s||!own(s.pl,id)||!s.pl[id].on)return;s.pl[id].on=0;s.pl[id].gone=this.io.now();this.state();this.keep()}
   // The next moment something has to happen without anybody sending a message.
   plan(){
-    const s=this.s;if(!s)return;let t=Infinity;const now=this.io.now();for(const p of this.list()){const a=this.since(p),run=s.phase==='play'&&s.m.ids.includes(p.id)&&!s.m.out[p.id];if(!p.on)t=Math.min(t,p.gone+(run?GRACE:KEEP));if(p.id===s.host&&a&&now-a<HOST)t=Math.min(t,a+HOST);if(p.hid&&s.phase==='play'&&!s.m.out[p.id])t=Math.min(t,p.hid+AWAY)}
+    const s=this.s;if(!s)return;let t=Infinity;const now=this.io.now();for(const p of this.list()){const a=this.since(p),run=s.phase==='play'&&s.m.ids.includes(p.id)&&!s.m.out[p.id];if(this.io.tell&&!a&&s.told)t=Math.min(t,s.told.at+12e4);if(!p.on)t=Math.min(t,p.gone+(run?GRACE:KEEP));if(p.id===s.host&&a&&now-a<HOST)t=Math.min(t,a+HOST);if(p.hid&&s.phase==='play'&&!s.m.out[p.id])t=Math.min(t,p.hid+AWAY)}
     if(s.phase==='play')for(const i of s.m.ids)if(!s.m.out[i]&&own(s.pl,i)&&s.pl[i].on)t=Math.min(t,Math.max(now+1e3,Math.max((this.mem[i]||{}).seen||0,s.m.at,this.boot)+SILENT+50));if(t===Infinity)return;if(this.due&&this.due<=t&&this.due>now)return;this.due=t;this.io.wake(Math.max(now+50,t))}
   alarm(){
     this.due=0;const s=this.s;if(!s)return;const now=this.io.now();
@@ -100,6 +114,8 @@ export class RoomCore{
       case'ms':{const v=Math.max(0,Math.min(9999,b.v|0));if(Math.abs(v-(p.ms||0))>15&&lobby){p.ms=v;show()}break}
       case'set':if(host&&lobby){const was=[s.mode,s.diff,s.drill,s.kind].join();if(MODE.has(b.mode))s.mode=b.mode;if(DIFF.has(b.diff))s.diff=b.diff;if(DRILL.has(b.drill))s.drill=b.drill;if(own(CAP,b.kind)&&this.list().length<=CAP[b.kind])s.kind=b.kind;if([s.mode,s.diff,s.drill,s.kind].join()!==was){for(const q of this.list())q.ready=0}show()}break; // choosing what is already chosen must not undo a Ready that was on its way
       case'start':if(host&&lobby){const e=this.begin(b);if(e)say(e)}break;
+      case'vis':if(host&&lobby)return this.lock(b.v,b.pw).then(e=>{if(e)say(e);if(this.s)show()});break;
+      case'let':if(host&&/^[a-f0-9]{12}$/.test(b.ref||'')){s.let=[...(s.let||[]).filter(r=>r!==b.ref),b.ref].slice(-30);this.keep()}break; // a friend the owner invites needs no password
       case'kick':if(host&&lobby){const q=this.list().find(x=>x.slot===b.slot);if(q&&q.id!==id){s.no=[...s.no,q.acc].slice(-50);this.io.send(q.id,J({t:'bye',why:'removed'}));this.io.cut(q.id,4003);this.leave(q.id)}}break;
       case'leave':this.leave(id);this.io.cut(id,4000);break;
       case'hide':p.hid=b.v?p.hid||this.io.now():0;if(!b.v)this.crown();show();break;
@@ -155,9 +171,10 @@ class Line{
     this.seen=Date.now();return this.answer()}
 }
 export class Room{
-  constructor(ctx){this.ctx=ctx;this.busy=new Map();this.gone=new Set();
+  constructor(ctx,env){this.ctx=ctx;this.busy=new Map();this.gone=new Set();let telling=Promise.resolve();
     ctx.blockConcurrencyWhile(async()=>{const s=await ctx.storage.get('s');this.map=new Map();for(const w of ctx.getWebSockets()){const a=w.deserializeAttachment();if(a&&w.readyState===1)this.map.set(a.id,w)}
       this.core=new RoomCore({now:()=>Date.now(),send:(id,d)=>{const w=this.map.get(id);if(w)try{w.send(d)}catch(e){}},cut:(id,c)=>{const w=this.map.get(id);if(w){this.map.delete(id);try{w.close(c,'')}catch(e){}}},save:s=>{s?ctx.storage.put('s',s):ctx.storage.deleteAll()},wake:t=>{t===null?ctx.storage.deleteAlarm():ctx.storage.setAlarm(t)},
+        tell:o=>{if(env&&env.HUB)telling=telling.then(()=>env.HUB.get(env.HUB.idFromName('crowd')).fetch('https://hub/crowd/room',{method:'POST',body:J(o)})).catch(()=>{})}, // the list is a bonus: a room works without it
         // A phone can go silent without closing the line. The page asks for a sign of life every 10 seconds; the room answers in its sleep.
         stale:id=>{const w=this.map.get(id);if(w&&w.poll)return Date.now()-w.seen>35e3;const a=w&&ctx.getWebSocketAutoResponseTimestamp&&ctx.getWebSocketAutoResponseTimestamp(w);return!!a&&Date.now()-Math.max(+a,(this.core.mem[id]||{}).seen||0)>35e3}},s);
       ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping','pong'));
@@ -165,21 +182,23 @@ export class Room{
   async poll(p,b,make){
     if(make&&this.core.s&&this.core.s.code!==make)return new Response('taken',{status:409});if(this.gone.has(b.id))return Response.json({m:[],x:4001});let w=this.map.get(p.id);
     if(!w||w.sid!==b.id){
-      if(b.bye)return Response.json({m:[],x:1000});if(older(w,p))return Response.json({m:[],x:4009});const why=make?null:this.core.deny(p.id,p.acc);if(why)return Response.json({m:[[1,J({t:'bye',why})]],x:4004});
-      const old=w;w=new Line(p.id,b.id,p.k);w.no=w.told=b.a|0;w.done=(b.n|0)-(b.q.length?1:0);this.map.set(p.id,w);if(old){if(old.sid)this.gone.add(old.sid);try{old.close(4001,'')}catch(e){}}this.core.join(p,make)}
+      if(b.bye)return Response.json({m:[],x:1000});if(older(w,p))return Response.json({m:[],x:4009});const why=make?null:await this.door(p);if(why)return Response.json({m:[[1,J({t:'bye',why})]],x:4004});if(make&&this.core.s)return new Response('taken',{status:409});
+      const old=this.map.get(p.id);w=new Line(p.id,b.id,p.k);w.no=w.told=b.a|0;w.done=(b.n|0)-(b.q.length?1:0);this.map.set(p.id,w);if(old){if(old.sid)this.gone.add(old.sid);try{old.close(4001,'')}catch(e){}}this.core.join(p,make)}
     const hear=m=>{if(m==='ping')w.send('pong');else this.webSocketMessage(w,typeof m==='string'?m:m.buffer.slice(m.byteOffset,m.byteOffset+m.byteLength))};
     if(b.bye){b.q.push('');await w.turn(b,hear);if(this.map.get(p.id)===w)this.webSocketClose(w);return Response.json({m:[],x:1000})}
     const r=await w.turn(b,hear);
     clearTimeout(w.idle);if(w.readyState===3)this.gone.add(w.sid);else w.idle=setTimeout(()=>{if(!w.held&&Date.now()-w.seen>=QUIET-100&&this.map.get(p.id)===w){this.map.delete(p.id);w.readyState=3;this.core.gone(p.id)}},QUIET);
     return Response.json(r)}
+  // May this player come in? Asks for the password only when everything else is all right.
+  async door(p){const c=this.core,o={nb:p.nb,ref:p.ref};let why=c.deny(p.id,p.acc,o);if(why==='pw'){p.pass=await c.knock(p.pw,p.ip||p.acc);why=c.deny(p.id,p.acc,{...o,pw:p.pass})}return why}
   async fetch(req){
-    const u=new URL(req.url),p=player(req);if(u.pathname==='/poll'){const q=u.searchParams,k=q.get('make');if(k&&this.core.s)return new Response('taken',{status:409});return this.poll(p,await req.json(),k?{code:k,kind:q.get('kind'),mode:q.get('mode'),diff:q.get('diff')}:null)}
+    const u=new URL(req.url),p=player(req),q=u.searchParams,k=q.get('make'),make=k?{code:k,kind:q.get('kind'),mode:q.get('mode'),diff:q.get('diff'),vis:q.get('vis')}:null;if(k&&this.core.s)return new Response('taken',{status:409});if(make&&make.vis==='locked'&&goodPw(p.pw))make.pw=await seal(p.pw);
+    if(u.pathname==='/poll')return this.poll(p,await req.json(),make);
     if(u.pathname==='/look')return Response.json({why:this.core.deny('?')});
-    const make=u.searchParams.get('make');if(make&&this.core.s)return new Response('taken',{status:409});
-    const[c,s]=pair(),why=make?null:this.core.deny(p.id,p.acc);this.ctx.acceptWebSocket(s,[p.id]);
+    const why=make?null:await this.door(p),[c,s]=pair();if(make&&this.core.s)return new Response('taken',{status:409});this.ctx.acceptWebSocket(s,[p.id]);
     if(why){s.send(J({t:'bye',why}));s.close(4004,why);return up(c)}
     const old=this.map.get(p.id);if(older(old,p)){s.close(4009,'');return up(c)}s.serializeAttachment({id:p.id,k:p.k});this.map.set(p.id,s);if(old&&old.sid)this.gone.add(old.sid);if(old)try{old.close(4001,'')}catch(e){}
-    this.core.join(p,make?{code:make,kind:u.searchParams.get('kind'),mode:u.searchParams.get('mode'),diff:u.searchParams.get('diff')}:null);return up(c)}
+    this.core.join(p,make);return up(c)}
   webSocketMessage(w,m){
     const a=w.deserializeAttachment();if(!a||this.map.get(a.id)!==w)return;const n=Date.now(),b=this.busy.get(a.id)||{t:n,n:0};if(n-b.t>1e3){b.t=n;b.n=0}this.busy.set(a.id,b);if(++b.n>60)return;
     if(typeof m==='string'){if(m.length<2e4)this.core.text(a.id,m)}else if(m.byteLength<64)this.core.bytes(a.id,new Uint8Array(m))}
@@ -189,7 +208,8 @@ export class Room{
 }
 export class Hub{
   constructor(ctx){this.ctx=ctx;this.v={};const wrap=w=>({ws:w,get:()=>w.deserializeAttachment()||{ref:'',fr:[]},set:a=>w.serializeAttachment(a),send:d=>{try{w.send(d)}catch(e){}}});this.wrap=wrap;
-    this.core=new HubCore({now:()=>Date.now(),conns:()=>[...ctx.getWebSockets().filter(w=>w.readyState===1).map(wrap),...Object.values(this.v).map(o=>this.line(o))]});ctx.blockConcurrencyWhile(async()=>{this.v=await ctx.storage.get('v')||{}});ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping','pong'))}
+    this.core=new HubCore({now:()=>Date.now(),conns:()=>[...ctx.getWebSockets('hub').filter(w=>w.readyState===1).map(wrap),...Object.values(this.v).map(o=>this.line(o))]});ctx.blockConcurrencyWhile(async()=>{this.v=await ctx.storage.get('v')||{};
+      this.crowd=new CrowdCore({now:()=>Date.now(),socks:()=>ctx.getWebSockets('crowd').filter(w=>w.readyState===1).map(w=>this.face(w)),put:(k,v)=>ctx.storage.put(k,v),del:k=>ctx.storage.delete(k),wake:t=>ctx.storage.setAlarm(t),later:(ms,f)=>setTimeout(f,ms)},Object.fromEntries([...await ctx.storage.list({prefix:'r:'}),...await ctx.storage.list({prefix:'p:'}),...await ctx.storage.list({prefix:'b'})]))});ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping','pong'))}
   // Polling players ask every few seconds instead of holding a line, so this object can go back to sleep in between.
   line(o){return{ws:o,get:()=>o.a,set:a=>{o.a=a},send:d=>{o.q.push([++o.no,d]);if(o.q.length>60)o.q.shift()}}}
   prune(){for(const k in this.v)if(Date.now()-this.v[k].at>45e3){const o=this.v[k];delete this.v[k];this.core.left(this.line(o))}}
@@ -199,10 +219,14 @@ export class Hub{
     o.at=Date.now();o.q=o.q.filter(m=>m[0]>b.a);if(b.q.length&&b.n>o.done){o.done=b.n;for(const m of b.q.slice(0,20))if(typeof m==='string'&&m.length<2e3)this.core.text(this.line(o),m)}
     await this.ctx.storage.put('v',this.v);return Response.json({m:o.q,w:1e4})}
   async fetch(req){
-    const u=new URL(req.url);if(u.pathname==='/poll')return this.poll(player(req),await req.json());if(Object.keys(this.v).length)this.prune();if(u.pathname==='/ok')return Response.json({ok:true});if(u.pathname==='/set'){for(const x of await req.json())this.core.set(x.ref,x.fr);return Response.json({ok:true})}if(u.pathname==='/tell'){const x=await req.json();this.core.tell(x.ref,x.m);return Response.json({ok:true})}
-    const p=player(req),[c,s]=pair();this.ctx.acceptWebSocket(s);s.serializeAttachment({ref:p.ref,name:p.name,fr:p.fr,sent:[]});this.core.join(this.wrap(s));return up(c)}
-  webSocketMessage(w,m){if(typeof m==='string'&&m.length<2e3)this.core.text(this.wrap(w),m)}
-  webSocketClose(w){this.core.left(this.wrap(w));try{w.close(1000,'')}catch(e){}}
-  webSocketError(w){this.core.left(this.wrap(w))}
+    const u=new URL(req.url);if(u.pathname==='/crowd/room'){this.crowd.room(await req.json());return Response.json({ok:true})}if(u.pathname==='/crowd/here'){const p=player(req);return Response.json(this.crowd.here(p.d,p.w,await req.json()))}
+    if(u.pathname==='/poll')return this.poll(player(req),await req.json());if(Object.keys(this.v).length)this.prune();if(u.pathname==='/ok')return Response.json({ok:true});if(u.pathname==='/set'){for(const x of await req.json())this.core.set(x.ref,x.fr);return Response.json({ok:true})}if(u.pathname==='/tell'){const x=await req.json();this.core.tell(x.ref,x.m);return Response.json({ok:true})}
+    const p=player(req),[c,s]=pair();if(u.pathname==='/crowd'){this.ctx.acceptWebSocket(s,['crowd']);s.serializeAttachment({cr:1,d:p.d,w:p.w,at:Date.now()});this.crowd.join(this.face(s));return up(c)}this.ctx.acceptWebSocket(s,['hub']);s.serializeAttachment({ref:p.ref,name:p.name,fr:p.fr,sent:[]});this.core.join(this.wrap(s));return up(c)}
+  // The crowd is another object of this class: pages that only want to be counted, and to see the open rooms.
+  face(w){return{get:()=>w.deserializeAttachment()||{},set:a=>w.serializeAttachment(a),send:d=>{try{w.send(d)}catch(e){}},close:c=>{try{w.close(c,'')}catch(e){}},seen:()=>+(this.ctx.getWebSocketAutoResponseTimestamp&&this.ctx.getWebSocketAutoResponseTimestamp(w)||0)}}
+  alarm(){this.crowd.tick()}
+  webSocketMessage(w,m){if(typeof m!=='string'||m.length>=2e3)return;(w.deserializeAttachment()||{}).cr?this.crowd.text(this.face(w),m):this.core.text(this.wrap(w),m)}
+  webSocketClose(w){if((w.deserializeAttachment()||{}).cr)this.crowd.left();else this.core.left(this.wrap(w));try{w.close(1000,'')}catch(e){}}
+  webSocketError(w){this.webSocketClose(w)}
 }
 export default{fetch:()=>new Response('Not found',{status:404})};

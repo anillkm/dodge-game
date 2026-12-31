@@ -24,6 +24,7 @@ import * as O from './online.js';
 import {T,fmt,fmtNow,setLang} from './lang.js';
 import {sync,signedIn} from './cloud.js';
 import {crew,setup as crewReady} from './crew.js';
+import {start as beHere,crowd} from './crowd.js';
 const {$}=UI,cv=$('#cv'),c=cv.getContext('2d',{alpha:false});
 let g=null,phase='menu',W=0,H=0,dpr=1,q=1,view={x:0,y:0,k:1},last=0,ticket=null,opts=null,tut=null,slow=0,ticks=0,frames=0,beat=false,hudc={};
 {const v=store.set;setVolume({music:v.music,sfx:v.sfx,ui:v.ui,mute:v.mute})}refresh();setLang(store.set.lang);
@@ -153,7 +154,7 @@ on('key',(e,code)=>{if(phase!=='play'&&/^Arrow/.test(code)&&UI.arrow(code)){e.pr
 $('#b-pause').onclick=pause;crewReady();UI.setGo(go);document.addEventListener('visibilitychange',()=>{suspendAudio(document.hidden);if(document.hidden&&!(opts&&opts.net))pause();last=performance.now()});
 if(matchMedia('(pointer:coarse)').matches)document.documentElement.classList.add('touch');
 theme();layout();size();go.home();if(signedIn())sync();else if(store.nick&&!store.acct){const again=n=>store.nick&&!store.acct&&setName(store.nick).catch(e=>{if(!e.status&&n<20)setTimeout(()=>again(n+1),6e3+n*4e3)});again(0)} // the nickname was chosen while the server was out of reach
-document.fonts&&document.fonts.ready.then(()=>place());last=performance.now();requestAnimationFrame(loop);{const c=X.duelParam();if(c)UI.duelOpen(c,go);O.setup(UI,go,UI.kit);const oc=N.codeParam(),fn=N.friendParam();if(oc)O.resume(oc);else if(fn)O.friendOpen(fn);else O.resume();setTimeout(N.wakeHub,1500)}X.loadGhost();
+document.fonts&&document.fonts.ready.then(()=>place());last=performance.now();requestAnimationFrame(loop);{const c=X.duelParam();if(c)UI.duelOpen(c,go);O.setup(UI,go,UI.kit);beHere();const oc=N.codeParam(),fn=N.friendParam();if(oc)O.resume(oc);else if(fn)O.friendOpen(fn);else O.resume();setTimeout(N.wakeHub,1500)}X.loadGhost();
 keepCopy(()=>phase==='menu'&&UI.screen()==='home');const late=()=>sendWaiting().then(n=>{if(n&&phase==='menu')UI.toast('Your waiting scores are now in the ranking')}).catch(()=>{});setTimeout(late,2500);const dress=()=>wearTitle().catch(()=>{});setTimeout(dress,4000);setInterval(()=>phase==='menu'&&dress(),6e4);addEventListener('online',late);
 try{if(sessionStorage.getItem('moved')==='0'){sessionStorage.removeItem('moved');UI.toast('Your progress could not be brought over. Open the old address again to retry.')}else if(sessionStorage.getItem('moved')){sessionStorage.removeItem('moved');UI.toast('Your progress came with you.')}}catch(e){}
-if(location.hostname==='localhost'&&/[?&]test\b/.test(location.search))window.__t={get g(){return g},get phase(){return phase},get view(){return view},go,UI,store,begin,bot:()=>botInput(g),input,N,O};
+if(location.hostname==='localhost'&&/[?&]test\b/.test(location.search))window.__t={crowd,get g(){return g},get phase(){return phase},get view(){return view},go,UI,store,begin,bot:()=>botInput(g),input,N,O};
