@@ -6,8 +6,8 @@ import {store} from './store.js';
 import {T,lang} from './lang.js';
 const REST={beat:0,graze:0,dash:0,mult:.2,enter:0,under:true},H=60;
 // Everything about the others is painted into one sheet and copied from there: 4 x 4 fields, the upper half for skins, the lower half for trails, two fields for each place in the room.
-// The sheet is touched only every fourth frame, on a slow device every tenth, because every change costs Safari a whole copy of it. Then all trails are renewed and the skins in turn, so eight players cost little more than one and still move.
-let sheet=null,C=0,frame=0,at=-9,turn=0;const face=new Map(),way=new Map();
+// One thing is renewed at a time, in turn: two trails, then a skin. So no single frame takes long. A slow device does it every second frame, because every change costs Safari a whole copy of the sheet.
+let sheet=null,C=0,frame=0,at=-9,turn=0,next=0,step=0;const face=new Map(),way=new Map();
 const field=(slot,low)=>[(slot&3)*C,((slot>>2&1)+(low?2:0))*C];
 function into(slot,low,f){const[x,y]=field(slot,low);sheet.save();sheet.setTransform(1,0,0,1,0,0);sheet.globalAlpha=1;sheet.clearRect(x,y,C,C);sheet.beginPath();sheet.rect(x,y,C,C);sheet.clip();f(x,y);sheet.restore()}
 const key=o=>o.skin+o.color+style.fx+style.light,put=(c,slot)=>c.drawImage(sheet.canvas,...field(slot),C,C,-H,-H,H*2,H*2);
@@ -17,9 +17,9 @@ const area=o=>{let a=1e9,b=1e9,x=-1e9,y=-1e9;for(let i=0;i<=8;i++){const q=o.way
 const few=l=>l.length<=3&&!style.low;
 export function pictures(l,t){
   frame++;const n=style.low?96:160;if(!sheet||C!==n){C=n;sheet=prepare(Object.assign(document.createElement('canvas'),{width:C*4,height:C*4}).getContext('2d'));face.clear();way.clear();at=-9}
-  const due=frame-at>=(style.low?10:4)||frame<at;for(const o of l)if(face.get(o.slot)!==key(o))paint(o,t);
-  if(due){at=frame;if(l.length)for(let i=0;i<Math.min(l.length,style.low?2:4);i++)paint(l[turn++%l.length],t)}
-  if(!few(l))for(const o of l){const w=way.get(o.slot);if(!due&&w&&w.k===o.trail+o.color)continue;const b=area(o);if(!b){way.delete(o.slot);continue}into(o.slot,1,(x,y)=>{const k=C/b.w;sheet.setTransform(k,0,0,k,x-b.x*k,y-b.y*k);trail(sheet,o,t)});way.set(o.slot,b)}}
+  const due=frame-at>=(style.low?2:1)||frame<at,n2=l.length;for(const o of l)if(face.get(o.slot)!==key(o))paint(o,t);
+  let now=null;if(due&&n2){at=frame;if(few(l)||++step%3===0)paint(l[turn++%n2],t);else now=l[next++%n2]}
+  if(!few(l))for(const o of l){const w=way.get(o.slot);if(w&&w.k===o.trail+o.color&&now!==o)continue;const b=area(o);if(!b){way.delete(o.slot);continue}into(o.slot,1,(x,y)=>{const k=C/b.w;sheet.setTransform(k,0,0,k,x-b.x*k,y-b.y*k);trail(sheet,o,t)});way.set(o.slot,b)}}
 export function figure(c,o){if(!sheet)return;const d=find('skin',o.skin).dir;c.save();c.translate(o.x,o.y);if(d)c.rotate(o.a);put(c,o.slot);c.restore()}
 // Trails follow the way each player took. Only the small part of the arena where a trail lies is copied, and it moves along with the player until it is painted again.
 export function trails(c,l,t){
