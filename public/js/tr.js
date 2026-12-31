@@ -1526,4 +1526,8 @@ World top 10 = Dünya ilk 10
 The ranking shows up here when you are online. = Sıralama çevrimiçi olduğunda burada görünür.
 All rankings = Tüm sıralamalar
 Close the list = Listeyi kapat
+Show what the others have = Diğer oyuncuların nesi olduğunu göster
+Their hearts and upgrades at the edge of the screen, in online games = Online oyunlarda canları ve yükseltmeleri ekranın kenarında durur
+The other players = Diğer oyuncular
+out = elendi
 `);

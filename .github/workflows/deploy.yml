@@ -21,6 +21,7 @@ jobs:
           - { name: starts everywhere, run: 'node tests/smoke.mjs http://localhost:8080/ && node tests/offline.mjs $SITE' }
           - { name: titles, run: 'node --no-warnings tests/titles.mjs $SITE' }
           - { name: top ten in the menu, run: 'node --no-warnings tests/menutop.mjs $SITE' }
+          - { name: eight in a room, run: 'node --no-warnings tests/crew.mjs http://localhost:8080/ chromium && node --no-warnings tests/crew.mjs http://localhost:8080/ firefox --only=phone,desk && node --no-warnings tests/crew.mjs http://localhost:8080/ webkit --only=phone,desk' }
           - { name: controls, run: 'node --no-warnings tests/phone.mjs $SITE && node --no-warnings tests/delay.mjs http://localhost:8080/ chromium 75' }
           - { name: the same steps as alone, run: 'node --no-warnings tests/feel.mjs http://localhost:8080/ chromium --check --only=a,1,4,5' }
           - { name: the same steps in other engines, run: 'node --no-warnings tests/feel.mjs http://localhost:8080/ firefox --check --only=a,4 && node --no-warnings tests/feel.mjs http://localhost:8080/ webkit --check --only=a,4' }

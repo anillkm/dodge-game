@@ -6,8 +6,8 @@ import {CH} from './challenges.js';
 import {Death} from './fate.js';
 import {makeRng} from './rng.js';
 import {S} from './hazards.js';
-import {TAU,guarded,glow,style} from './draw.js';
-import {drawSkin} from './cosmetics.js';
+import {guarded,glow,style} from './draw.js';
+import {pictures,figure,trails} from './crew.js';
 import {T} from './lang.js';
 const STEP=1/120,PICK=960; // 8 seconds for a card
 export const RIVAL_HP=160;
@@ -84,11 +84,9 @@ export class NetGame extends Game{
   }
   // ---- the others, under every hazard ----
   drawGhost(c){
-    const l=this.net.others(this.tick);if(!l.length)return;const plain=l.length>3||style.fx<1;
-    guarded(c,this.pal.hz,()=>{for(const o of l){const w=!!(this.out&&o.watched);if(!w&&this.o.settings.rivals===false)continue;c.save();c.globalAlpha=w?.95:.42;
-      if(plain&&!w){c.strokeStyle=c.fillStyle=o.color;c.lineWidth=3;c.beginPath();c.arc(o.x,o.y,12,0,TAU);c.stroke();c.beginPath();c.arc(o.x,o.y,4,0,TAU);c.fill()}
-      else{if(w)glow(c,o.x,o.y,40,o.color,.6);c.globalAlpha=w?.95:.42;drawSkin(c,o.skin,o.x,o.y,o.color,this.t,o.a,.92,{beat:0,graze:0,dash:0,mult:.2,enter:0})}
-      c.restore();c.save();c.globalAlpha=w?.9:.5;c.fillStyle=style.light?'#3a1d5c':'#ffffff';c.font=`700 ${this.label||13}px Text, sans-serif`;c.textAlign='center';label(c,o.name,Math.max(50,Math.min(S-50,o.x)),o.y<40?o.y+30:o.y-20,this.label||13,'Text, sans-serif',plain);c.restore()}});
+    const all=this.net.others(this.tick),seen=o=>this.out&&o.watched,l=this.o.settings.rivals===false?all.filter(seen):all;if(!l.length)return;
+    guarded(c,this.pal.hz,()=>{pictures(l,this.t);c.save();c.globalAlpha=.5;trails(c,l,this.t);c.restore();
+      for(const o of l){const w=!!seen(o);c.save();c.globalAlpha=w?.95:.62;if(w)glow(c,o.x,o.y,40,o.color,.6);figure(c,o);c.globalAlpha=w?.9:.5;c.fillStyle=style.light?'#3a1d5c':'#ffffff';c.font=`700 ${this.label||13}px Text, sans-serif`;c.textAlign='center';label(c,o.name,Math.max(50,Math.min(S-50,o.x)),o.y<40?o.y+30:o.y-20,this.label||13,'Text, sans-serif',l.length>3||style.fx<1);c.restore()}});
   }
 }
 export const evOn=g=>g.ev.filter(e=>!e.over);

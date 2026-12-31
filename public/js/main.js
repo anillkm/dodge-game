@@ -23,6 +23,7 @@ import * as N from './net.js';
 import * as O from './online.js';
 import {T,fmt,fmtNow,setLang} from './lang.js';
 import {sync,signedIn} from './cloud.js';
+import {crew,setup as crewReady} from './crew.js';
 const {$}=UI,cv=$('#cv'),c=cv.getContext('2d',{alpha:false});
 let g=null,phase='menu',W=0,H=0,dpr=1,q=1,view={x:0,y:0,k:1},last=0,ticket=null,opts=null,tut=null,slow=0,ticks=0,frames=0,beat=false,hudc={};
 {const v=store.set;setVolume({music:v.music,sfx:v.sfx,ui:v.ui,mute:v.mute})}refresh();setLang(store.set.lang);
@@ -102,6 +103,7 @@ const set=(k,v,f)=>{if(hudc[k]!==v){hudc[k]=v;f(v)}};
 function hud(){
   const nt=!!opts.net,tr=g.mode==='training';set('sc',tr&&!nt?T(tut?'Tutorial':'Practice'):fmtNow(g.score),v=>$('#h-score').textContent=v);
   const ne=$('#h-net');if(ne.hidden!==!nt)ne.hidden=!nt;if(nt){const v=N.rival();set('nt',N.net.ms+'|'+(v?v.hp+'|'+Math.floor(v.score/50)*50:N.alive()+'/'+N.net.live.n),()=>{ne.innerHTML=`<b>${N.net.ms} ms</b><span>${v?`${T('Rival')} <em></em> ${fmtNow(v.score)}`:`${N.alive()} / ${N.net.live.n} ${T('alive')}`}</span>`;if(v&&!['rush','training'].includes(g.mode))ne.querySelector('em').textContent='♥'.repeat(Math.min(9,v.hp))});const b=$('.opick i');if(b&&g.state==='upgrade')b.style.width=Math.max(0,(g.pickBy-g.tick)/9.6)+'%'}
+  crew(nt?N.crewOf():[],!['rush','training'].includes(g.mode));
   const du=opts.duel,pbk=bestKey(opts.mode,opts.diff,opts.day),pb=nt?0:du?du.target:store.best[pbk]||0;
   set('pb',tr||!pb?-1:Math.min(100,Math.floor(g.score/pb*200)/2),v=>{const e=$('#h-best');e.hidden=v<(du?0:60);e.style.setProperty('--p',v+'%');e.lastElementChild.textContent=du?(v>=100?'Ahead':'Score to beat: '+fmt(pb)):v>=100?'New best':'Best '+fmt(pb)});
   if(pb&&!beat&&g.score>pb&&!tr){beat=true;du?hooks.banner('You are ahead','Now make it count',1.6):hooks.banner('New best','Everything from here is extra',1.6);sfx('record')}
@@ -148,7 +150,7 @@ on('restart',()=>{if(phase==='results'&&UI.screen()==='results'||phase==='play'&
 on('blur',()=>{if(phase==='play'&&!opts.net&&g.state==='play')pause()});
 on('mute',()=>{const v=store.set;v.mute=!v.mute;save();setVolume({mute:v.mute});UI.toast(v.mute?'Sound off':'Sound on')});on('nav',(d,side)=>{if(!(side&&UI.nudge(d)))UI.moveFocus(d)});on('ok',()=>{const a=document.activeElement;if(a&&a!==document.body&&a.click)a.click();else UI.moveFocus(1)});
 on('key',(e,code)=>{if(phase!=='play'&&/^Arrow/.test(code)&&UI.arrow(code)){e.preventDefault();return}if(UI.screen()==='upgrade')UI.upgrade.key(code);if((code==='Enter'||code==='Space')&&(document.activeElement===document.body||!document.activeElement)){if(UI.screen()==='home')go.play();else if(UI.screen()==='results'&&code==='Enter')go.restart()}});
-$('#b-pause').onclick=pause;UI.setGo(go);document.addEventListener('visibilitychange',()=>{suspendAudio(document.hidden);if(document.hidden&&!(opts&&opts.net))pause();last=performance.now()});
+$('#b-pause').onclick=pause;crewReady();UI.setGo(go);document.addEventListener('visibilitychange',()=>{suspendAudio(document.hidden);if(document.hidden&&!(opts&&opts.net))pause();last=performance.now()});
 if(matchMedia('(pointer:coarse)').matches)document.documentElement.classList.add('touch');
 theme();layout();size();go.home();if(signedIn())sync();else if(store.nick&&!store.acct){const again=n=>store.nick&&!store.acct&&setName(store.nick).catch(e=>{if(!e.status&&n<20)setTimeout(()=>again(n+1),6e3+n*4e3)});again(0)} // the nickname was chosen while the server was out of reach
 document.fonts&&document.fonts.ready.then(()=>place());last=performance.now();requestAnimationFrame(loop);{const c=X.duelParam();if(c)UI.duelOpen(c,go);O.setup(UI,go,UI.kit);const oc=N.codeParam(),fn=N.friendParam();if(oc)O.resume(oc);else if(fn)O.friendOpen(fn);else O.resume();setTimeout(N.wakeHub,1500)}X.loadGhost();
