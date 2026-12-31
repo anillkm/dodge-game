@@ -30,12 +30,12 @@ function pong(rtt,srv){samples.push({rtt,o:srv===undefined?null:srv+rtt/2-now()}
 const ping=()=>{if(!ws||ws.readyState!==1)return;const b=new DataView(new ArrayBuffer(9));b.setUint8(0,3);b.setFloat64(1,now());ws.send(b.buffer)};
 const burst=n=>{for(let i=0;i<n;i++)setTimeout(ping,i*180)};
 const quick=()=>{if(ws&&ws.readyState===1){ws.askedAt=now();ws.send('ping')}}; // answered without waking the room
-let last=0;const clock=()=>{const t=now(),d=Math.min(100,t-last);last=t;if(aim!==null)off+=Math.max(-d*.03,Math.min(d*.03,aim-off));return t+off};
+let last=0;const clock=(t=now())=>{const d=Math.max(0,Math.min(100,t-last));last=t;if(aim!==null)off+=Math.max(-d*.03,Math.min(d*.03,aim-off));return t+off};
 // ---- one run ----
 export function begin(m){
   const L=net.live={no:m.no,at:m.at,n:m.n,slots:m.slots,others:{},dead:{},sent:0,chk:null,watching:null,sd:0,wave:0,px:-1,py:-1};
   for(const s of m.slots)if(s!==net.room.you){const p=net.room.pl.find(p=>p.slot===s);L.others[s]={slot:s,l:[],lag:18,p,name:p?nameOf(p):'',skin:p?p.look.skin:'spark',color:p?p.look.color:'#ffe14d'}}
-  return{tick:()=>(clock()-L.at)*.12,others:t=>shown(L,t)}}
+  return{tick:t=>(clock(t)-L.at)*.12,others:t=>shown(L,t)}}
 const gapOf=L=>L.n<=4?12:24;
 function at(L,o,t){const l=o.l;if(!l.length)return null;const T=t-o.lag;if(T<=l[0][0])return[l[0][1],l[0][2],0];
   for(let i=l.length-1;i>=0;i--)if(l[i][0]<=T){const a=l[i],b=l[i+1];if(!b)return[a[1],a[2],o.a||0];const s=Math.max(a[0],b[0]-gapOf(L)*1.7),f=Math.max(0,Math.min(1,(T-s)/(b[0]-s||1)));if(Math.hypot(b[1]-a[1],b[2]-a[2])>2)o.a=Math.atan2(b[2]-a[2],b[1]-a[1]);return[a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f,o.a||0]}return null}

@@ -276,9 +276,9 @@ export class Game{
   }
   // The world moves in fixed steps. What is left over of a frame is drawn ahead, so motion is even at 60, 90, 120 or 144 Hz.
   draw(c){
-    const a=this.state==='play'&&this.stop<=0?Math.min(this.acc,STEP):0,p=this.player,x=p.x,y=p.y,b=a*(this.ts||1),l=a?this.hazards.filter(h=>h.kind==='bullet'&&h.vx!==undefined):[];
-    if(a){const lo=14+this.inset;p.x=cl(x+p.vx*a,lo,S-lo);p.y=cl(y+p.vy*a,lo,S-lo);for(const h of l){h.x+=h.vx*b;h.y+=h.vy*b}}
-    try{this.paint(c)}finally{if(a){p.x=x;p.y=y;for(const h of l){h.x-=h.vx*b;h.y-=h.vy*b}}}
+    const a=this.state==='play'&&this.stop<=0?Math.min(this.acc,STEP):0,m=this.own===undefined?a:this.own,p=this.player,x=p.x,y=p.y,b=a*(this.ts||1),l=a?this.hazards.filter(h=>h.kind==='bullet'&&h.vx!==undefined):[];
+    if(a||m){const lo=14+this.inset;p.x=cl(x+p.vx*m,lo,S-lo);p.y=cl(y+p.vy*m,lo,S-lo);for(const h of l){h.x+=h.vx*b;h.y+=h.vy*b}}
+    try{this.paint(c)}finally{if(a||m){p.x=x;p.y=y;for(const h of l){h.x-=h.vx*b;h.y-=h.vy*b}}}
   }
   paint(c){
     this.drawGhost(c);const p=this.player,pal=this.pal,cos=this.cos,R={...this.react,under:true,enter:style.calm?0:Math.max(0,1-this.t/1.5)},skin=x=>skinCopy(x,cos.skin,cos.color,this.t,R);

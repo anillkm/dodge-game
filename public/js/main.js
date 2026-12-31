@@ -126,7 +126,7 @@ function render(t){
 }
 function loop(now){
   requestAnimationFrame(loop);const raw=(now-last)/1000,dt=Math.min(.05,raw);last=now;if(!g||document.hidden)return;
-  if(phase==='play'){input.mirror=g.has('mirror');poll();g.focus=input.focus;g.sync(beatNow());g.update(dt,input);if(g.net)N.frame(g);if(tut&&g.state==='play'){tut.hold=(tut.hold||0)-dt;if(TS[tut.i].run(dt))next()}if(phase==='play'){hud();if(!g.fate)setMix({odd,intensity:Math.min(1,.18+(g.mult-1)/7*.7+(g.boss?.3:0)+(g.ev.length?.15:0)+Math.min(.22,g.k*.04)),rate:g.has('overdrive')?1.12:g.mode==='rush'&&g.waveT>50?1.06:1,low:g.state==='dying'||g.lowT>0||g.slowT>.2||g.has('slowmo')||g.has('still')&&g.still2<.35})}}
+  if(phase==='play'){input.mirror=g.has('mirror');poll();g.focus=input.focus;g.sync(beatNow());g.update(dt,input,now,raw);if(g.net)N.frame(g);if(tut&&g.state==='play'){tut.hold=(tut.hold||0)-dt;if(TS[tut.i].run(dt))next()}if(phase==='play'){hud();if(!g.fate)setMix({odd,intensity:Math.min(1,.18+(g.mult-1)/7*.7+(g.boss?.3:0)+(g.ev.length?.15:0)+Math.min(.22,g.k*.04)),rate:g.has('overdrive')?1.12:g.mode==='rush'&&g.waveT>50?1.06:1,low:g.state==='dying'||g.lowT>0||g.slowT>.2||g.has('slowmo')||g.has('still')&&g.still2<.35})}}
   else{pollMenu();if(phase==='menu'&&UI.screen()==='home'||phase==='results'){g.sync(beatNow());if(phase==='menu')g.update(dt,botInput(g));else g.fx(dt)}}
   if(phase==='menu'?UI.screen()==='home':phase!=='pause'||frames%4===0)render(now/1000);UI.tickUI(now/1000);
   // drop resolution when a device cannot keep up

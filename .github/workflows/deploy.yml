@@ -21,6 +21,8 @@ jobs:
           - { name: starts everywhere, run: 'node tests/smoke.mjs http://localhost:8080/ && node tests/offline.mjs $SITE' }
           - { name: titles, run: 'node --no-warnings tests/titles.mjs $SITE' }
           - { name: controls, run: 'node --no-warnings tests/phone.mjs $SITE && node --no-warnings tests/delay.mjs http://localhost:8080/ chromium 75' }
+          - { name: the same steps as alone, run: 'node --no-warnings tests/feel.mjs http://localhost:8080/ chromium --check --only=a,1,4,5' }
+          - { name: the same steps in other engines, run: 'node --no-warnings tests/feel.mjs http://localhost:8080/ firefox --check --only=a,4 && node --no-warnings tests/feel.mjs http://localhost:8080/ webkit --check --only=a,4' }
           - { name: alone 1, run: 'node --no-warnings tests/matrix.mjs $SITE chromium 8101 solo normal,main,api,ws,google' }
           - { name: alone 2, run: 'node --no-warnings tests/matrix.mjs $SITE chromium 8101 solo slow,flaky,drop,off' }
           - { name: together 1, run: 'node --no-warnings tests/matrix.mjs $SITE chromium 8101 online normal,main,api,ws' }

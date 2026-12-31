@@ -49,17 +49,23 @@ export class NetGame extends Game{
   lose(cause){if(this.out)return;this.tally();if(cause)this.run.fate=cause;this.killer=cause?'fate':this.killer;this.out={tick:this.tick,win:false,run:this.result(false)};this.dieT=cause?9:0;this.phoenix=this.grace=false;if(this.state==='upgrade'){this.pendingPicks=0;this.state='ready'}this.hooks.out&&this.hooks.out(this.out,this)}
   finish(win){if(this.scene){this.sceneDone=true;return}this.state='over';if(this.out)return;this.tally();this.out={tick:this.tick,win:!!win,run:this.result(win)};this.hooks.out&&this.hooks.out(this.out,this)}
   hit(h){if(this.out||this.fate)return;super.hit(h);if(this.state==='fate'){this.state='play';this.inv=99}else if(this.state==='dying'){this.state='play';this.lose()}}
-  check(h,dt){if(!this.out&&!this.fate)super.check(h,dt)}
+  check(h,dt){if(this.jolt&&!this.out){h.near=Infinity;return}if(!this.out&&!this.fate)super.check(h,dt)}
   // After the end you stay and watch. The attacks then follow the player you look at.
   move(dt,inp,first){
     if(this.inScene)return super.move(dt,inp,first);const p=this.player;
     if(this.out&&!this.fate){const q=this.watch&&this.watch(this.tick);if(q){p.vx=p.vy=0;p.x=q[0];p.y=q[1]}else p.vx=p.vy=0}
-    if(!this.out&&!this.fate)return super.move(dt,inp,first);
+    if(!this.out&&!this.fate)return super.move(this.mdt??dt,inp,first);
     this.hist[this.hi%960*2]=p.x;this.hist[this.hi%960*2+1]=p.y;this.hi++}
   updateEcho(dt){if(this.out||this.fate){this.echoes=[];return}super.updateEcho(dt)}
   // ---- time ----
-  update(dt,input){
-    if(this.state==='over'){this.fx(dt);return}this.fx(dt);this.dieT+=dt;const want=this.net.tick();this.steps=0;let first=true;const t0=performance.now();
+  // The attacks follow the shared clock. The own character follows this device's pictures, exactly as it does alone: when the device stutters or the clock is corrected,
+  // the attacks catch up at once, but nobody is carried on by a key that was held for a moment. now: when this picture began. raw: how long the last one really took.
+  update(dt,input,now,raw){
+    if(this.state==='over'){this.fx(dt);return}this.fx(dt);this.dieT+=dt;const want=this.net.tick(now);this.steps=0;let first=true;const t0=performance.now();this.mdt=null;this.jolt=false;
+    if(raw!==undefined){
+      // A device that is always slow still walks at full speed. Only a picture that took much longer than usual is a stutter, and nothing can hit during one.
+      this.pic=this.pic?this.pic+(Math.min(raw,.1)-this.pic)*.08:.017;const cap=Math.max(.05,Math.min(.1,this.pic*1.5));this.jolt=raw>cap+.01;this.own=(this.own||0)+Math.min(raw,cap);
+      const n=Math.min(2400,Math.floor(want-this.tick));if(want<1||!['play','clear'].includes(this.state))this.own=0;else if(n>0){const k=Math.floor(this.own/STEP);this.mdt=k*STEP/n;this.own-=k*STEP}else if(this.own>.02&&!this.out&&!this.fate){const o=this.own;this.own=0;super.move(o,input,true)}}
     while(this.tick+1<=want&&this.steps<2400&&(this.steps<240||performance.now()-t0<14)){this.far=want-this.tick>240;this.tick++;this.steps++;this.netStep(input,first);first=false;if(this.state==='over')return}
     this.far=want-this.tick>240;this.acc=Math.max(0,Math.min(1,want-this.tick))*STEP;
     if(this.fate){ // the scene plays on top; the shared run goes on underneath
