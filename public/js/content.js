@@ -32,7 +32,7 @@ export const MODES=[
  {id:'training',name:'Training',blurb:'Practice one hazard. You cannot lose'},
 ];
 // Only with other people, so it is not on the main menu.
-export const ONLINE=[...MODES,{id:'asboss',name:'Be the Boss',blurb:'One of you is the boss for 60 seconds. The others try to bring it down'}];
+export const ONLINE=[...MODES,{id:'asboss',name:'Be the Boss',blurb:'One of you is the boss for 60 seconds. The others bring it down or stay alive'}];
 export const TAGS={dash:'Blur',edge:'Knife Dancer',echo:'Duet',guard:'Phoenix',flux:'Tempo',beat:'Metronome',risk:'High Roller'};
 export const SETS={
  dash:'Every second dash costs nothing.',edge:'Perfect grazes score 60% more.',echo:'Your Echo wipes out every hazard it touches.',guard:'Once per run, come back with one heart.',flux:'After a hit, time slows for two seconds.',beat:'Every 16th beat clears the bullets around you.',risk:'Challenges pay double.'};

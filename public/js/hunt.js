@@ -21,8 +21,11 @@ export const FORMS=[
 ];
 export const SKILLS=FORMS.flatMap((f,i)=>f.skills.map(([name,cool,busy],j)=>({k:i*4+j,form:i,name,cool,busy})));
 // Health and strength by the number of players against the boss. Found by letting bots play, see tests/hunt.sim.mjs.
-const HP=[0,90,195,291,380,473,563,654],K=[0,3,3.3,3.6,3.8,4,4.2,4.4];
+// The players win when the minute is over. The boss is meant to be the underdog: its health follows the number of players, but stays low.
+const HP=[0,58,130,205,270,335,405,480],K=[0,2.7,3,3.3,3.5,3.8,4,4.2];
 export const power=n=>{const i=Math.max(1,Math.min(7,n));return{hp:HP[i],k:K[i]}};
+// What the end of a round is called.
+export const verdict=(won,rows)=>{const b=rows.find(x=>x.boss)||{};return won!=='run'?'Nobody is left':b.left?'The boss has left':b.hp>0?'Time is up':'The boss is down'};
 // Whose turn it is. In turn: whoever was the boss least often, then whoever waited longest. Volunteers: the same among those who want to. Never the same person twice in a row while somebody else can.
 export function nextBoss(l,turn='order',was={},last=null){
   if(!l.length)return null;const low=Math.min(...l.map(p=>was[p.id]?was[p.id][0]:0)),n=p=>was[p.id]?was[p.id][0]:low,at=p=>was[p.id]?was[p.id][1]:0;

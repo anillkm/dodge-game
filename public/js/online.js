@@ -1,4 +1,5 @@
 // Screens for playing together: the online page, the room, friends, the request card and the results.
+import {verdict} from './hunt.js';
 import {store,save,levelOf} from './store.js';
 import {ONLINE as MODES,DIFFS} from './content.js';
 import {DRILLS} from './patterns.js';
@@ -32,7 +33,7 @@ export function page(why=''){
     <div class="orow"><button class="play" data-a="quick">Quick join</button><p class="num" id="onn" data-raw role="status"></p></div>
     <div class="orow orh"><h3>Rooms</h3><select data-raw id="osift" aria-label="${T('Mode')}"><option value="">${T('All modes')}</option>${MODES.map(m=>`<option value="${m.id}" ${m.id===sift?'selected':''}>${T(m.name)}</option>`).join('')}</select></div><div id="orooms"></div>
     <h3>Play with friends</h3><div class="ways onl">
-    <button class="way" data-a="new:boss"><b>Be the Boss</b><span>One of you is the boss, the others have 60 seconds</span></button><button class="way" data-a="new:duel"><b>Open a duel</b><span>One on one. Send the link or ask a friend</span></button><button class="way" data-a="new:group"><b>Open a group room</b><span>2 to 8 players in one room</span></button>
+    <button class="way" data-a="new:boss"><b>Be the Boss</b><span>One of you is the boss, the others have to last 60 seconds</span></button><button class="way" data-a="new:duel"><b>Open a duel</b><span>One on one. Send the link or ask a friend</span></button><button class="way" data-a="new:group"><b>Open a group room</b><span>2 to 8 players in one room</span></button>
     <form class="way ojoin" id="oj"><b>Join with a code</b><div class="row"><input type="text"  id="oc" lang="en" maxlength="140" autocomplete="off" autocapitalize="characters" value="${why&&last&&last.code&&!last.listed?esc(last.code):''}" spellcheck="false" aria-label="Room code" placeholder="ABC234"><button class="btn sun" type="submit">Join</button></div></form>
     <button class="way ${ask?'dot2':''}" data-a="friends"><b>Friends</b><span>${ask?ask===1?'1 request is waiting for you':`${ask} requests are waiting for you`:n?n===1?'1 friend is online':`${n} friends are online`:'Add friends and ask them to play'}</span></button></div>
     <p class="hint">Rooms are free and need no account. Online scores do not count for the rankings.</p>`,{'new':k=>newPage(k),quick:()=>quick(),in:c=>{const r=(crowd.list||[]).find(r=>r.c===c);r&&r.l?password(c,'',true):enter(c,'',true)},retry:()=>last.code?enter(last.code):make(last.kind,last.ask,'private','',last.m),friends:()=>friendsPage(),back:()=>{look(false);go.home()}},go);
@@ -123,7 +124,7 @@ export const hideAsk=()=>{if(showing){showing.style.display='none'}};export cons
 // ---------- the end ----------
 export function results(rows,rec,mine,won){
   const me=rows.find(x=>x.slot===mine)||{rank:0},top=rows.filter(x=>x.rank===1),L=rec&&rec.L1,duel=rows.length===2;
-  const hunt=!!won,title=hunt?won==='run'?'The boss is down':'The boss stands':!me.rank?'The round is over':me.rank===1?top.length>1?'A draw':duel?'You win':'You are first':duel?'They win':null;
+  const hunt=!!won,title=hunt?verdict(won,rows):!me.rank?'The round is over':me.rank===1?top.length>1?'A draw':duel?'You win':'You are first':duel?'They win':null;
   U.form('netres',`<div class="over"><div class="card"><h2 ${title?'':'data-raw'}>${title||`${T('Place')} ${me.rank}`}</h2><table class="ores">${hunt?`<caption>${!me.rank?'':me.won?'You win':'You lose'}</caption>`:''}<tr><th>Place</th><th>Player</th><th>Survived</th><th>${hunt?'Damage':'Score'}</th></tr>${rows.map(x=>`<tr class="${x.slot===mine?'you':''}"><td class="num">${x.rank}</td><td class="nm">${plate(nameOf(x),x.title)}${x.left?'<small>Left the game</small>':x.boss?'<small>The boss</small>':x.win?'<small>Finished</small>':''}</td><td class="num" data-raw>${kit.dur(x.time)}</td><td class="num" ${x.boss?'':'data-raw'}>${!hunt?fmt(x.score):x.boss?`${fmt(x.hp)} left`:fmt(x.dmg)}</td></tr>`).join('')}</table>
    ${rec?`<p class="pb" style="margin:12px 0 0"><span class="coin num">+${rec.coins}</span> <span class="num">+${fmt(rec.xp)} XP</span></p>`:''}${L&&rec.L0&&L.level>rec.L0.level?`<p class="pb new">Level ${L.level}</p>`:''}<p class="hint">Online scores do not count for the rankings.</p>
    <div class="row" style="margin-top:14px"><button class="play" data-a="again" style="flex:1">Play again</button></div><div class="row" style="margin-top:10px"><button class="btn" data-a="room" style="flex:1">Back to room</button><button class="btn" data-a="menu" style="flex:1">Menu</button></div></div></div>`,

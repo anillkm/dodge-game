@@ -39,7 +39,7 @@ export class BossGame extends NetGame{
   constructor(o){super({...o,mode:HUNT,diff:DIFFS[1],mods:[]})}
   netInit(){super.netInit();const h=this.hunt=this.o.hunt,n=this.net;this.role=h.role;this.you=h.you||'';this.list=(h.casts||[]).slice();this.cd={};this.free=START;this.form=0;this.want=null;this.asked=0;this.won=null;this.net={...n,others:t=>n.others(t).filter(o=>o.slot!==h.boss)};for(const c of this.list)this.note(c)}
   nextWave(){
-    this.wave=1;this.waveT=this.wt=this.pt=0;this.main=this.light=null;this.gap=this.lgap=1e9;this.waveDur=1e9;this.plan=[];this.kin=1;this.hitWave=0;this.recent=[];this.state='play';this.clearT=0;this.k0=this.k=this.hunt.k;this.boss=new Overlord(this.hunt);
+    this.wave=1;this.waveT=this.wt=this.pt=0;this.main=this.light=null;this.gap=this.lgap=1e9;this.waveDur=1e9;this.plan=[];this.kin=1;this.hitWave=0;this.recent=[];this.state='play';this.clearT=0;this.k0=this.k=this.hunt.k;this.s.maxHp=this.hp=this.hunt.hearts||3;this.boss=new Overlord(this.hunt);
     if(this.role==='boss'){this.me={x:HOME[0],y:HOME[1],vx:0,vy:0,fx:0,fy:1};this.s.speed=PACE;this.s.charges=this.dashes=0}
     this.boss.net=n=>{if(!this.out&&this.role==='run'&&this.tick<=END)this.dmgOut+=n};
     this.track=TRACKS.mirror;this.sfx('boss');this.hooks.track&&this.hooks.track('mirror',true);this.hooks.wave&&this.hooks.wave(this)}
@@ -61,10 +61,10 @@ export class BossGame extends NetGame{
     // What the attacks aim at on this screen: whoever is nearest. On the others' screens they aim at them.
     if(first||!this.eye){let b=1e9;for(const o of this.net.others(this.tick)){const d=Math.hypot(o.x-this.me.x,o.y-this.me.y);if(d<b){b=d;this.eye=o}}if(this.eye){this.player.x=this.eye.x;this.player.y=this.eye.y;this.player.vx=this.player.vy=0}}}
   glide(dt,inp){if(this.me)this.swap(()=>super.glide(dt,inp));else super.glide(dt,inp)}
-  hits(l){for(const o of l){const w=(this.seen||={})[o.name]??3,v=o.dead?0:o.hp??w;if(v<w){this.gain(400*(w-v),false);this.run.hurt=(this.run.hurt||0)+w-v}this.seen[o.name]=Math.min(w,v)}}
+  hits(l){for(const o of l){const w=(this.seen||={})[o.name]??(this.hunt.hearts||3),v=o.dead?0:o.hp??w;if(v<w){this.gain(400*(w-v),false);this.run.hurt=(this.run.hurt||0)+w-v}this.seen[o.name]=Math.min(w,v)}}
   // ---- fairness: nobody is hurt after the bell, and the boss by nothing ----
   // The room has decided.
-  settle(won){this.won=won;this.list=[];this.boss.run=[];const b=this.boss;if(won==='run'){this.burst(b.x,b.y,'#ffffff',60,380);this.shake(16);this.clearHazards(true);b.gone=true;this.sfx('bosshit')}}
+  settle(won,left=0){this.won=won;this.list=[];this.boss.run=[];const b=this.boss;if(won==='run'&&left>0){this.clearHazards(true);b.gone=true}else if(won==='run'){this.burst(b.x,b.y,'#ffffff',60,380);this.shake(16);this.clearHazards(true);b.gone=true;this.sfx('bosshit')}}
   check(h,dt){if(this.me||this.won||this.tick>END){h.near=Infinity;return}const w=h.phased;super.check(h,dt);if(h===this.boss&&h.phased!==w&&!this.out)this.boss.damage(THROUGH-1.8)}
   hit(h){if(!this.me)super.hit(h)}
   admit(l,dt){if(this.me||this.out){this.held=[];this.hazards.push(...l);return}super.admit(l,dt)}
