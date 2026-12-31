@@ -4,7 +4,8 @@ import {lot,weekNo,dayKey,decreeDefault,DECREE_IDS} from '../public/js/period.js
 import {WEEKLY,MODES,DIFFS,UPGRADES,CURSES} from '../public/js/content.js';
 import {plausible} from './index.js';
 import {CrowdCore,seal,fits,goodPw} from './crowd.js';
-const J=JSON.stringify,own=(o,k)=>Object.hasOwn(o,k),MODE=new Set(MODES.map(m=>m.id)),DIFF=new Set(DIFFS.map(d=>d.id)),DRILL=new Set(['lasers','bullets','shockwaves','walls','spinners','missiles','zones','pendulums','nets','boomerangs','shears','fuses','tides','echo']);
+import * as hunt from './hunt.js';
+const J=JSON.stringify,own=(o,k)=>Object.hasOwn(o,k),MODE=new Set([...MODES.map(m=>m.id),hunt.HUNT]),DIFF=new Set(DIFFS.map(d=>d.id)),DRILL=new Set(['lasers','bullets','shockwaves','walls','spinners','missiles','zones','pendulums','nets','boomerangs','shears','fuses','tides','echo']);
 export const VIS=['open','locked','private'];
 export const CAP={duel:2,group:8},MIN={duel:2,group:2},WAIT=4500,GRACE=3e4,KEEP=9e5,HOST=12e4,AWAY=3e4,SILENT=3e4; // half a minute: a tunnel, a phone call or the change from Wi-Fi to mobile data does not cost the round
 const WINS={adventure:300,rush:58,bossrush:40,rival:15,training:58}; // modes with an end, and the seconds it takes at the very least
@@ -21,7 +22,9 @@ export class RoomCore{
   list(){return Object.values(this.s.pl).sort((a,b)=>a.slot-b.slot)}
   all(m,not){const d=typeof m==='object'&&!(m instanceof Uint8Array)?J(m):m;for(const p of this.list())if(p.on&&p.id!==not)this.io.send(p.id,d)}
   get tick(){return(this.io.now()-this.s.m.at)*.12}
-  state(){const s=this.s;for(const p of this.list())if(p.on)this.io.send(p.id,J({t:'room',code:s.code,kind:s.kind,cap:CAP[s.kind],min:MIN[s.kind],mode:s.mode,diff:s.diff,drill:s.drill,vis:s.vis||'private',phase:s.phase,you:p.slot,pl:this.list().map(q=>({slot:q.slot,name:q.name,title:q.title||'',guest:!!q.guest,look:q.look,ready:!!q.ready,on:!!q.on&&!q.hid,ms:q.ms||0,host:q.id===s.host}))}))}
+  state(){const s=this.s;for(const p of this.list())if(p.on)this.io.send(p.id,J({t:'room',code:s.code,kind:s.kind,cap:CAP[s.kind],min:MIN[s.kind],mode:s.mode,diff:s.diff,drill:s.drill,vis:s.vis||'private',phase:s.phase,...this.turns(),you:p.slot,pl:this.list().map(q=>({slot:q.slot,name:q.name,title:q.title||'',guest:!!q.guest,look:q.look,ready:!!q.ready,on:!!q.on&&!q.hid,ms:q.ms||0,host:q.id===s.host,...(q.vol?{vol:1}:{})}))}))}
+  // Who the next boss is, for the room page.
+  turns(){const s=this.s;if(s.mode!==hunt.HUNT)return{};const l=this.list().filter(p=>this.here(p)),b=s.pl[hunt.who(s,l)];return{turn:s.turn||'order',...(b?{next:b.slot}:{})}}
   keep(){this.report();this.io.save(this.s);this.plan()}
   // What the list of rooms and the counter may know. Told when it changes, and every two minutes as a sign of life.
   report(){
@@ -49,32 +52,34 @@ export class RoomCore{
     if(old)Object.assign(old,{...(p.did?{did:p.did}:{}),on:1,gone:0,hid:0,title:p.title||'',name:p.name+(old.nth>1?` (${old.nth})`:''),look:p.look});else{let i=0;while(this.list().some(q=>q.slot===i))i++;s.pl[p.id]={id:p.id,...(p.did?{did:p.did}:{}),acc,nth,slot:i,name:p.name+(nth>1?` (${nth})`:''),title:p.title||'',guest:p.guest?1:0,look:p.look,ready:0,on:1,gone:0,ms:0}}
     this.mem[p.id]={...this.mem[p.id],seen:this.io.now()};this.crown();this.state();
     // The round this player missed the end of. The page knows whether it still waits for it.
-    if(s.phase==='lobby'&&s.last&&s.last.ids.includes(p.id))this.io.send(p.id,J({t:'over',no:s.last.no,rows:s.last.rows}));
+    if(s.phase==='lobby'&&s.last&&s.last.ids.includes(p.id))this.io.send(p.id,J({t:'over',no:s.last.no,rows:s.last.rows,...(s.last.won?{won:s.last.won}:{})}));
     if(s.phase==='play'){this.io.send(p.id,J(this.start(p.id,1)));for(const l of s.m.led)this.io.send(p.id,J(l));for(const g of s.m.gos)this.io.send(p.id,J(g));for(const[id,u]of Object.entries(s.m.ups||{}))if(id!==p.id)this.io.send(p.id,J({t:'ups',slot:s.m.sl[id],u}));for(const[id,o]of Object.entries(s.m.out))this.io.send(p.id,J({t:'dead',slot:s.m.sl[id],tick:o.tick,win:o.win}));this.settle()}
     this.keep();return null}
-  start(id,back){const m=this.s.m;return{t:'go',back:!!back,no:m.no,now:this.io.now(),at:m.at,seed:m.seed,mode:m.mode,diff:m.diff,drill:m.drill,mods:m.mods,kind:m.kind,n:m.ids.length,slots:m.ids.map(i=>m.sl[i]),out:!!m.out[id],watch:!m.ids.includes(id),lot:m.lots[id]||null}}
+  start(id,back){const m=this.s.m;return{t:'go',back:!!back,no:m.no,now:this.io.now(),at:m.at,seed:m.seed,mode:m.mode,diff:m.diff,drill:m.drill,mods:m.mods,kind:m.kind,n:m.ids.length,slots:m.ids.map(i=>m.sl[i]),out:!!m.out[id],watch:!m.ids.includes(id),lot:m.lots[id]||null,...(m.boss?{hunt:hunt.brief(m)}:{})}}
   begin(o){
     const s=this.s,on=this.list().filter(p=>this.here(p)||p.id===s.host&&p.on);if(on.length<MIN[s.kind])return'Waiting for a second player.';if(on.some(p=>!p.ready&&p.id!==s.host))return'Not everyone is ready yet.';
     const now=this.io.now(),r=n=>crypto.getRandomValues(new Uint32Array(n)),ids=on.map(p=>p.id),d=dayKey(now),rule=DECREE_IDS.includes(o.rule)?o.rule:decreeDefault(d),lots={};
     for(const i of ids){const q=r(2),l=lot(q[0],q[1],s.mode);if(l)lots[i]=l} // the same 1 in 1,000 as anywhere else, drawn for each player
-    s.m={no:(s.m?s.m.no:0)+1,at:now+WAIT,seed:r(1)[0],mode:s.mode,diff:s.diff,drill:s.drill,mods:s.mode==='daily'&&rule?[rule]:s.mode==='event'?WEEKLY[weekNo(now)%WEEKLY.length].mods:[],kind:Number.isInteger(o.boss)&&o.boss>=0&&o.boss<4?o.boss:weekNo(now)%4,ids,sl:Object.fromEntries(on.map(p=>[p.id,p.slot])),nm:Object.fromEntries(on.map(p=>[p.id,p.name])),ti:Object.fromEntries(on.filter(p=>p.title).map(p=>[p.id,p.title])),gu:on.filter(p=>p.guest).map(p=>p.id),lots,ups:{},out:{},pick:{},led:[],gos:[]};s.last=null;
+    s.m={no:(s.m?s.m.no:0)+1,at:now+WAIT,seed:r(1)[0],mode:s.mode,diff:s.diff,drill:s.drill,mods:s.mode==='daily'&&rule?[rule]:s.mode==='event'?WEEKLY[weekNo(now)%WEEKLY.length].mods:[],kind:Number.isInteger(o.boss)&&o.boss>=0&&o.boss<4?o.boss:weekNo(now)%4,ids,sl:Object.fromEntries(on.map(p=>[p.id,p.slot])),nm:Object.fromEntries(on.map(p=>[p.id,p.name])),ti:Object.fromEntries(on.filter(p=>p.title).map(p=>[p.id,p.title])),gu:on.filter(p=>p.guest).map(p=>p.id),lots,ups:{},out:{},pick:{},led:[],gos:[]};s.last=null;if(s.mode===hunt.HUNT)hunt.open(s,s.m,on);
     s.phase='play';this.pend=0;this.lf=now;for(const p of this.list()){p.ready=0;if(p.hid)p.hid=now;this.mem[p.id]={seen:now,dmg:0,bad:0}}for(const p of on)this.io.send(p.id,J(this.start(p.id)));this.keep();return null}
   // ---- a run ends ----
   drop(id,o){
-    const m=this.s.m;if(!m||m.out[id]||!m.ids.includes(id))return;const q=this.mem[id]||{},now=Math.max(0,this.tick),low=q.tick||0,secs=now/120+WAIT/1000,run=o.run&&typeof o.run==='object'?o.run:null,ok=run&&sane(run,m.mode,m.diff,secs);
+    const m=this.s.m;if(this.s.phase!=='play'||!m||m.out[id]||!m.ids.includes(id))return;const q=this.mem[id]||{},now=Math.max(0,this.tick),low=q.tick||0,secs=now/120+WAIT/1000,run=o.run&&typeof o.run==='object'?o.run:null,ok=run&&sane(run,m.mode,m.diff,secs);
     let tick=Number.isFinite(o.tick)?Math.floor(o.tick):Math.floor(low);tick=Math.max(low,Math.min(tick,Math.ceil(now)+12));
     const win=!!o.win&&ok&&own(WINS,m.mode)&&run.time>=WINS[m.mode]&&tick/120>=WINS[m.mode];
     m.out[id]={tick,win,last:!!o.last&&!o.win,score:ok?Math.floor(run.score):0,time:ok?Math.min(run.time,Math.round(tick/12)/10):Math.round(tick/12)/10,wave:ok?Math.floor(run.wave):0,left:!!o.left};
     this.all({t:'dead',slot:m.sl[id],tick,win});this.settle();if(this.s&&this.s.phase==='play')this.keep()}
   settle(){
     const s=this.s,m=s.m;if(s.phase!=='play')return;const live=m.ids.filter(i=>!m.out[i]),outs=Object.values(m.out);
+    if(m.boss){if(m.out[m.boss])this.end('run');else if(live.length===1)this.end('boss');return}
     if(!live.length)return this.end();
     // One left: that player has won once their own clock has passed the moment of the last death.
     if(live.length===1&&!outs.some(o=>o.win)){const T=Math.max(...outs.map(o=>o.tick));this.io.send(live[0],J({t:'check',tick:T}));m.chk=T}
     else this.picks()}
-  end(){
-    const s=this.s,m=s.m,rows=ranks(Object.entries(m.out).map(([id,o])=>({slot:m.sl[id],name:m.nm[id],title:(m.ti||{})[id]||'',guest:m.gu.includes(id),...o})));
-    s.phase='lobby';m.led=[];m.gos=[];s.last={no:m.no,ids:m.ids,rows};this.all({t:'over',no:m.no,rows});this.crown();this.state();this.keep()}
+  end(won){
+    const s=this.s,m=s.m;if(m.boss){m.endAt=Math.max(0,Math.min(hunt.END,Math.round(this.tick)));if(this.pend)this.all({t:'bhp',v:m.hp});this.pend=0}
+    const rows=m.boss?hunt.rows(m,won):ranks(Object.entries(m.out).map(([id,o])=>({slot:m.sl[id],name:m.nm[id],title:(m.ti||{})[id]||'',guest:m.gu.includes(id),...o})));
+    s.phase='lobby';m.led=[];m.gos=[];s.last={no:m.no,ids:m.ids,rows,...(won?{won}:{})};this.all({t:'over',no:m.no,rows,...(won?{won}:{})});this.crown();this.state();this.keep()}
   crown(){const s=this.s,h=own(s.pl,s.host)?s.pl[s.host]:null;if(h&&(this.here(h)||this.io.now()-this.since(h)<HOST-50))return;const l=this.list(),n=l.find(p=>this.here(p))||(h?null:l.find(p=>p.on)||l[0]);if(n)s.host=n.id}
   leave(id){
     const s=this.s;if(!s||!own(s.pl,id))return;const play=s.phase==='play'&&s.m.ids.includes(id);s.pl[id].on=0;if(play)this.drop(id,{left:1});if(!own(s.pl,id))return;delete s.pl[id];this.crown();
@@ -82,12 +87,14 @@ export class RoomCore{
   gone(id){const s=this.s;if(!s||!own(s.pl,id)||!s.pl[id].on)return;s.pl[id].on=0;s.pl[id].gone=this.io.now();this.state();this.keep()}
   // The next moment something has to happen without anybody sending a message.
   plan(){
-    const s=this.s;if(!s)return;let t=Infinity;const now=this.io.now();for(const p of this.list()){const a=this.since(p),run=s.phase==='play'&&s.m.ids.includes(p.id)&&!s.m.out[p.id];if(this.io.tell&&!a&&s.told)t=Math.min(t,s.told.at+12e4);if(!p.on)t=Math.min(t,p.gone+(run?GRACE:KEEP));if(p.id===s.host&&a&&now-a<HOST)t=Math.min(t,a+HOST);if(p.hid&&s.phase==='play'&&!s.m.out[p.id])t=Math.min(t,p.hid+AWAY)}
-    if(s.phase==='play')for(const i of s.m.ids)if(!s.m.out[i]&&own(s.pl,i)&&s.pl[i].on)t=Math.min(t,Math.max(now+1e3,Math.max((this.mem[i]||{}).seen||0,s.m.at,this.boot)+SILENT+50));if(t===Infinity)return;if(this.due&&this.due<=t&&this.due>now)return;this.due=t;this.io.wake(Math.max(now+50,t))}
+    const s=this.s;if(!s)return;let t=Infinity;const now=this.io.now();for(const p of this.list()){const a=this.since(p),run=s.phase==='play'&&s.m.ids.includes(p.id)&&!s.m.out[p.id],B=run&&s.m.boss===p.id;if(this.io.tell&&!a&&s.told)t=Math.min(t,s.told.at+12e4);if(!p.on)t=Math.min(t,p.gone+(B?hunt.BACK:run?GRACE:KEEP));if(p.id===s.host&&a&&now-a<HOST)t=Math.min(t,a+HOST);if(p.hid&&s.phase==='play'&&!s.m.out[p.id])t=Math.min(t,p.hid+(B?hunt.BACK:AWAY))}
+    if(s.phase==='play'&&s.m.boss)t=Math.min(t,Math.max(now+200,hunt.ends(s.m)+20));
+    if(s.phase==='play')for(const i of s.m.ids)if(!s.m.out[i]&&own(s.pl,i)&&s.pl[i].on)t=Math.min(t,Math.max(now+1e3,Math.max((this.mem[i]||{}).seen||0,s.m.at,this.boot)+(i===s.m.boss?hunt.BACK:SILENT)+50));if(t===Infinity)return;if(this.due&&this.due<=t&&this.due>now)return;this.due=t;this.io.wake(Math.max(now+50,t))}
   alarm(){
     this.due=0;const s=this.s;if(!s)return;const now=this.io.now();
-    for(const p of this.list()){if(!p.on&&now>=p.gone+KEEP-50){this.leave(p.id);if(!this.s)return;continue}if(!p.on&&now>=p.gone+GRACE-50&&s.phase==='play')this.drop(p.id,{left:1});
-      if(this.s.phase==='play'&&this.s.m.ids.includes(p.id)&&!this.s.m.out[p.id]){const q=this.mem[p.id]||{};if(p.hid&&now>=p.hid+AWAY-50||p.on&&now>Math.max(q.seen||0,s.m.at,this.boot)+SILENT)this.lost(p.id)}}
+    for(const p of this.list()){if(!p.on&&now>=p.gone+KEEP-50){this.leave(p.id);if(!this.s)return;continue}const B=s.phase==='play'&&s.m.boss===p.id;if(!p.on&&now>=p.gone+(B?hunt.BACK:GRACE)-50&&s.phase==='play')this.drop(p.id,{left:1});
+      if(this.s.phase==='play'&&this.s.m.ids.includes(p.id)&&!this.s.m.out[p.id]){const q=this.mem[p.id]||{};if(p.hid&&now>=p.hid+(B?hunt.BACK:AWAY)-50||p.on&&now>Math.max(q.seen||0,s.m.at,this.boot)+(B?hunt.BACK:SILENT))this.lost(p.id)}}
+    if(this.s&&this.s.phase==='play'&&this.s.m.boss)hunt.over(this);
     if(this.s){const h=this.s.host;this.crown();if(h!==this.s.host)this.state();this.keep()}}
   lost(id){this.io.send(id,J({t:'lost'}));this.drop(id,{left:1})}
   // ---- what players send ----
@@ -98,9 +105,10 @@ export class RoomCore{
     const tick=v.getUint8(1)<<16|v.getUint16(2),x=v.getUint16(4)/80,y=v.getUint16(6)/80,wave=v.getUint8(13),dmg=v.getUint16(14)/10,T=this.tick;
     if(tick>T+60||tick<(q.tick||0)||x>800||y>800){if(++q.bad>40)this.lost(id);return}
     if(q.x!==undefined&&Math.hypot(x-q.x,y-q.y)>(tick-q.tick)/120*2000+70&&++q.bad>12)return this.lost(id); // faster than any dash
-    if(q.tick===undefined&&tick>240)q.dmg=dmg; // the room slept or moved: what was dealt before is already counted
+    if(q.tick===undefined&&tick>240)q.dmg=m.boss?Math.min(dmg,m.dealt[id]||0):dmg; // the room slept or moved: what was dealt before is already counted
     const span=q.tick===undefined?tick:tick-q.tick;q.tick=tick;q.x=x;q.y=y;
     const o=new Uint8Array(15);o[0]=2;o[1]=m.sl[id];o.set(new Uint8Array(v.buffer,v.byteOffset+1,12),2);this.all(o,id);
+    if(m.boss)return hunt.heard(this,id,q,dmg,tick,v.getUint8(8));
     if(dmg>q.dmg){const d=Math.min(dmg-q.dmg,span/120*30+12);q.dmg=dmg;if(q.w!==wave)q.w=wave;if(this.pw!==wave){this.pw=wave;this.pend=0;}this.pend+=d/m.ids.length}
     if(this.pend>.05&&now-this.lf>=400){this.lf=now;const e={t:'hp',w:this.pw,tick:Math.ceil(T)+60,d:Math.round(this.pend*100)/100};this.pend=0;m.led.push(e);if(m.led.length>4000)m.led.shift();this.all(e)}
     if(m.chk&&Object.keys(m.out).length===m.ids.length-1&&!q.asked){q.asked=1;this.io.send(id,J({t:'check',tick:m.chk}))}}
@@ -112,7 +120,9 @@ export class RoomCore{
       case'ready':if(lobby){p.ready=b.v?1:0;show()}break;
       case'look':p.look=look(b.look);show();break;
       case'ms':{const v=Math.max(0,Math.min(9999,b.v|0));if(Math.abs(v-(p.ms||0))>15&&lobby){p.ms=v;show()}break}
-      case'set':if(host&&lobby){const was=[s.mode,s.diff,s.drill,s.kind].join();if(MODE.has(b.mode))s.mode=b.mode;if(DIFF.has(b.diff))s.diff=b.diff;if(DRILL.has(b.drill))s.drill=b.drill;if(own(CAP,b.kind)&&this.list().length<=CAP[b.kind])s.kind=b.kind;if([s.mode,s.diff,s.drill,s.kind].join()!==was){for(const q of this.list())q.ready=0}show()}break; // choosing what is already chosen must not undo a Ready that was on its way
+      case'set':if(host&&lobby){const was=[s.mode,s.diff,s.drill,s.kind].join();if(MODE.has(b.mode))s.mode=b.mode;if(DIFF.has(b.diff))s.diff=b.diff;if(DRILL.has(b.drill))s.drill=b.drill;if(b.turn==='order'||b.turn==='free')s.turn=b.turn;if(own(CAP,b.kind)&&this.list().length<=CAP[b.kind])s.kind=b.kind;if([s.mode,s.diff,s.drill,s.kind].join()!==was){for(const q of this.list())q.ready=0}show()}break; // choosing what is already chosen must not undo a Ready that was on its way
+      case'vol':if(lobby){p.vol=b.v?1:0;show()}break;
+      case'cast':if(!lobby&&m.boss&&b.no===m.no)hunt.cast(this,id,b.k);break;
       case'start':if(host&&lobby){const e=this.begin(b);if(e)say(e)}break;
       case'vis':if(host&&lobby)return this.lock(b.v,b.pw).then(e=>{if(e)say(e);if(this.s)show()});break;
       case'let':if(host&&/^[a-f0-9]{12}$/.test(b.ref||'')){s.let=[...(s.let||[]).filter(r=>r!==b.ref),b.ref].slice(-30);this.keep()}break; // a friend the owner invites needs no password

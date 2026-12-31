@@ -25,6 +25,7 @@ addEventListener('keydown',e=>{
   const k=store.set.keys,live=playing();if(live&&(/^Arrow|^Space$/.test(code)||Object.values(k).includes(code)))e.preventDefault();
   if(!held.has(code))held.set(code,now()); // auto-repeat also lands here, which restores a key lost to a focus change
   if(e.repeat)return;
+  if(live&&input.boss){const n=/^(?:Digit|Numpad)([1-4])$/.exec(code);if(n&&!own(code)){handlers.skill(n[1]-1);return}if((code==='KeyQ'||code==='KeyE')&&!own(code)){handlers.form(code==='KeyQ'?-1:1);return}}
   if(live){input.source='keys';if(tid===null)input.target=null;if(code===k.dash||code===spare('dash'))press()}
   if(code===k.pause||code==='KeyP'&&live&&!Object.values(k).includes(code))handlers.pause&&handlers.pause();if(code===k.restart)handlers.restart&&handlers.restart();if(code==='KeyM'&&!Object.values(k).includes(code))handlers.mute&&handlers.mute();handlers.key&&handlers.key(e,code);
 });
@@ -39,6 +40,7 @@ export function poll(){
   if(store.set.mouse&&mouse&&playing()&&!mx&&!my&&tid===null&&input.source==='mouse')input.target=input.mirror?{x:S-mouse.x,y:S-mouse.y}:mouse;
   if(input.dash&&now()-dashAt>BUFFER)input.dash=false;
 }
+addEventListener('wheel',e=>{if(input.boss&&playing()&&Math.abs(e.deltaY)>3&&now()-wheelAt>160){wheelAt=now();handlers.form(e.deltaY>0?1:-1)}},{passive:true});let wheelAt=0;
 const cv=document.getElementById('cv'),clampT=t=>({x:Math.min(S-14,Math.max(14,t.x)),y:Math.min(S-14,Math.max(14,t.y))});
 input.onDash=p=>{if(input.target&&input.source!=='mouse')input.target={x:p.x,y:p.y}};
 const isTouch=e=>e.pointerType!=='mouse';
@@ -73,8 +75,8 @@ let prev=[];function pad(){
   if(!navigator.getGamepads)return null;let g=null;for(const q of navigator.getGamepads())if(q&&q.connected&&q.axes.length>1&&(!g||q.mapping==='standard'&&g.mapping!=='standard'||q.mapping===g.mapping&&q.timestamp>g.timestamp))g=q;if(!g)return null;
   const b=i=>!!(g.buttons[i]&&g.buttons[i].pressed),hit=i=>b(i)&&!prev[i];let x=g.axes[0],y=g.axes[1],d=Math.hypot(x,y);const dz=.16;if(d<dz)x=y=0;else{const m=Math.min(1,.12+.88*(d-dz)/(.88-dz));x=x/d*m;y=y/d*m}
   if(b(14))x=-1;if(b(15))x=1;if(b(12))y=-1;if(b(13))y=1;
-  if(playing()){if(hit(0)||hit(5)||hit(7))press()}else{const v=hit(12)||y<-.6&&!(prev.y<-.6)?-1:hit(13)||y>.6&&!(prev.y>.6)?1:0,h=hit(14)||x<-.6&&!(prev.x<-.6)?-1:hit(15)||x>.6&&!(prev.x>.6)?1:0;if(v||h)handlers.nav&&handlers.nav(v||h,!v);if(hit(0))handlers.ok&&handlers.ok();if(hit(1))handlers.pause&&handlers.pause()}
-  if(hit(9))handlers.pause&&handlers.pause();prev=g.buttons.map(q=>q.pressed);prev.x=x;prev.y=y;return{x,y,focus:b(4)||b(6)};
+  if(playing()&&input.boss){for(let i=0;i<4;i++)if(hit(i))handlers.skill(i);if(hit(4))handlers.form(-1);if(hit(5))handlers.form(1);if(hit(7)||hit(6))press()}else if(playing()){if(hit(0)||hit(5)||hit(7))press()}else{const v=hit(12)||y<-.6&&!(prev.y<-.6)?-1:hit(13)||y>.6&&!(prev.y>.6)?1:0,h=hit(14)||x<-.6&&!(prev.x<-.6)?-1:hit(15)||x>.6&&!(prev.x>.6)?1:0;if(v||h)handlers.nav&&handlers.nav(v||h,!v);if(hit(0))handlers.ok&&handlers.ok();if(hit(1))handlers.pause&&handlers.pause()}
+  if(hit(9))handlers.pause&&handlers.pause();prev=g.buttons.map(q=>q.pressed);prev.x=x;prev.y=y;return{x,y,focus:!input.boss&&(b(4)||b(6))};
 }
 export const pollMenu=()=>{pad()};
 export const clearInput=()=>{fingers.clear();release();input.dash=false;rmb=false}; // keys that are physically down stay down

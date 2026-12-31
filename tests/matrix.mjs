@@ -61,6 +61,6 @@ if(process.env.MODES)MODES.splice(0,99,...process.env.MODES.split(',').filter(Bo
 const S=only?only.split(','):Object.keys(STATES),t0=Date.now();
 // Daily and event first: only Rush moves the server's clock, and it comes last in every state.
 if(part!=='online')await Promise.all(S.map(s=>solo(s).catch(e=>say('start',s,false,e.message))));
-if(part!=='solo')for(let i=0;i<S.length;i+=4)await Promise.all(S.slice(i,i+4).flatMap(s=>[online(s,'duel',['adventure','endless','rush','bossrush','daily','event','rival','training']),online(s,'group',['endless','bossrush'])]));
+if(part!=='solo')for(let i=0;i<S.length;i+=4)await Promise.all(S.slice(i,i+4).flatMap(s=>[online(s,'duel',['adventure','endless','rush','bossrush','daily','event','rival','asboss','training']),online(s,'group',['endless','bossrush','asboss'])]));
 await b.close();L.stop();const w=Math.max(...Object.keys(T).map(k=>k.length));console.log('\n'+eng+'\n'+' '.repeat(w)+'  '+S.map(s=>s.padEnd(7)).join(''));let bad=0;for(const m in T)console.log(m.padEnd(w)+'  '+S.map(s=>{const v=T[m][s]??(s==='off'&&/^online \w+ /.test(m)?T[m.split(' ').slice(0,2).join(' ')]?.[s]:undefined);if(v===false)bad++;return(v===undefined?'-':v?'pass':'FAIL').padEnd(7)}).join(''));
 console.log(`\n${S.map(s=>s+' = '+STATES[s]).join(', ')}\n${bad} failed, ${Math.round((Date.now()-t0)/1000)} s`);process.exit(bad?1:0);

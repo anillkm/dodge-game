@@ -16,6 +16,8 @@ jobs:
         include:
           - { name: rules, eng: 'none', run: 'for t in api save account owner social fate decree rival online net lang update rooms; do node tests/$t.mjs || exit 1; done' }
           - { name: whole matches, eng: 'none', run: 'node tests/online.full.mjs' }
+          - { name: the boss somebody plays, eng: 'none', run: 'node --no-warnings tests/hunt.mjs' }
+          - { name: both sides can win, eng: 'none', run: 'node --no-warnings tests/hunt.sim.mjs 160 2,3,4,6,8 check' }
           - { name: every attack can be escaped, eng: 'none', run: 'node tests/escape.mjs 120 && node tests/curve.mjs 16 endless 0,1,2,3,4 10 --check' }
           - { name: hazards stay clear, eng: 'chromium', run: 'node tests/contrast.mjs http://localhost:8081/ 4 && node tests/contrast.mjs http://localhost:8081/ 4 ",odd:1"' }
           - { name: starts everywhere, run: 'node tests/smoke.mjs http://localhost:8080/ && node tests/offline.mjs $SITE' }
@@ -23,6 +25,7 @@ jobs:
           - { name: top ten in the menu, run: 'node --no-warnings tests/menutop.mjs $SITE' }
           - { name: eight in a room, run: 'node --no-warnings tests/crew.mjs http://localhost:8080/ chromium && node --no-warnings tests/crew.mjs http://localhost:8080/ firefox --only=phone,desk && node --no-warnings tests/crew.mjs http://localhost:8080/ webkit --only=phone,desk' }
           - { name: open rooms and counters, run: 'node --no-warnings tests/rooms.mjs http://localhost:8080/' }
+          - { name: be the boss, run: 'node --no-warnings tests/hunt.mjs http://localhost:8080/ chromium,webkit,firefox && node --no-warnings tests/hunt.mjs http://localhost:8080/ webkit,firefox,chromium' }
           - { name: controls, run: 'node --no-warnings tests/phone.mjs $SITE && node --no-warnings tests/delay.mjs http://localhost:8080/ chromium 75' }
           - { name: the same steps as alone, eng: 'chromium', run: 'node --no-warnings tests/feel.mjs http://localhost:8080/ chromium --check --only=a,1,4,5' }
           - { name: the same steps in other engines, eng: 'firefox webkit', run: 'node --no-warnings tests/feel.mjs http://localhost:8080/ firefox --check --only=a,4 && node --no-warnings tests/feel.mjs http://localhost:8080/ webkit --check --only=a,4' }

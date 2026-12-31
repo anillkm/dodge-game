@@ -1,0 +1,30 @@
+// The numbers of "Be the Boss", shared by the page and the room. Nothing here needs a browser, so the server decides by the same table the players see.
+// Ticks are 1/120 s from the start of the round.
+export const HUNT='asboss',END=7200,START=288; // one minute. Nobody can hurt or be hurt by the boss in the first 2.4 seconds
+export const LEAD=24,CHARGE=72;                // an attack is announced, the boss glows and its name shows, and only then does it begin
+export const IDLE=168;                         // a boss that does nothing for this long after an attack attacks by itself
+export const BACK=1e4;                         // how long the round waits for a boss who lost the connection
+export const HEARTS=3,PACE=150,EDGE=136;       // the boss is slow and stays away from the walls, so nobody can be pinned in a corner
+export const THROUGH=4;                        // a dash through the boss itself. Near misses and dashes through attacks hurt it as they hurt every boss
+export const RATE=6,BURST=48;                  // more than any player can deal: the room takes no more than this per second and at once
+// [name, seconds until it can be used again, seconds until the next attack may begin]
+export const FORMS=[
+ {id:'prism',name:'PRISM',skills:[['Fan',13,3],['Triple beam',12,3],['Spinning arms',18,7.5],['Turning beams',13,4]]},
+ {id:'forge',name:'FORGE',skills:[['Hammer',16,6.5],['Meteors',15,5.5],['Moving walls',16,5.5],['Blast field',14,4]]},
+ {id:'warden',name:'WARDEN',skills:[['Ice shards',16,6],['Closing ice',17,7],['Shock rings',16,5.5],['Crossfire',13,3.5]]},
+ {id:'abyss',name:'ABYSS',skills:[['Moons',17,7],['Twin waves',15,5],['Hunters',15,5],['Deep spinner',19,8]]},
+ {id:'mirror',name:'MIRROR',skills:[['Mirrored shots',17,6.5],['Sweeping beams',12,3],['Two walls',16,6.5],['Floor tiles',15,5]]},
+ {id:'korvax',name:'KORVAX',skills:[['Crown',14,4],['Verdict',14,4.5],['Star',12,3],['Lanes',13,3.5]]},
+ {id:'nocturn',name:'NOCTURN',skills:[['Dark spiral',14,4],['Night hunt',15,5],['Orbits',17,6.5],['Ring burst',13,3.5]]},
+ {id:'obelus',name:'OBELUS',skills:[['Ice stream',13,3.5],['Quake',17,6.5],['Blasts',14,4],['Triple spiral',14,4.5]]},
+ {id:'vespera',name:'VESPERA',skills:[['Echoed fans',14,4],['Curved rain',16,5.5],['Shock and fire',17,6.5],['Long spiral',15,5.5]]},
+];
+export const SKILLS=FORMS.flatMap((f,i)=>f.skills.map(([name,cool,busy],j)=>({k:i*4+j,form:i,name,cool,busy})));
+// Health and strength by the number of players against the boss. Found by letting bots play, see tests/hunt.sim.mjs.
+const HP=[0,90,195,291,380,473,563,654],K=[0,3,3.3,3.6,3.8,4,4.2,4.4];
+export const power=n=>{const i=Math.max(1,Math.min(7,n));return{hp:HP[i],k:K[i]}};
+// Whose turn it is. In turn: whoever was the boss least often, then whoever waited longest. Volunteers: the same among those who want to. Never the same person twice in a row while somebody else can.
+export function nextBoss(l,turn='order',was={},last=null){
+  if(!l.length)return null;const low=Math.min(...l.map(p=>was[p.id]?was[p.id][0]:0)),n=p=>was[p.id]?was[p.id][0]:low,at=p=>was[p.id]?was[p.id][1]:0;
+  const by=l=>l.slice().sort((a,b)=>n(a)-n(b)||at(a)-at(b)||a.slot-b.slot)[0],other=l.filter(p=>p.id!==last),vol=turn==='free'?l.filter(p=>p.vol):[],free=vol.filter(p=>p.id!==last);
+  return(free.length?by(free):vol.length?by(vol):by(other.length?other:l)).id}

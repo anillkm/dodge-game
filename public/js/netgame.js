@@ -56,6 +56,7 @@ export class NetGame extends Game{
     if(this.out&&!this.fate){const q=this.watch&&this.watch(this.tick);if(q){p.vx=p.vy=0;p.x=q[0];p.y=q[1]}else p.vx=p.vy=0}
     if(!this.out&&!this.fate)return super.move(this.mdt??dt,inp,first);
     this.hist[this.hi%960*2]=p.x;this.hist[this.hi%960*2+1]=p.y;this.hi++}
+  glide(dt,inp){super.move(dt,inp,true)}
   updateEcho(dt){if(this.out||this.fate){this.echoes=[];return}super.updateEcho(dt)}
   // ---- time ----
   // The attacks follow the shared clock. The own character follows this device's pictures, exactly as it does alone: when the device stutters or the clock is corrected,
@@ -65,7 +66,7 @@ export class NetGame extends Game{
     if(raw!==undefined){
       // A device that is always slow still walks at full speed. Only a picture that took much longer than usual is a stutter, and nothing can hit during one.
       this.pic=this.pic?this.pic+(Math.min(raw,.1)-this.pic)*.08:.017;const cap=Math.max(.05,Math.min(.1,this.pic*1.5));this.jolt=raw>cap+.01;this.own=(this.own||0)+Math.min(raw,cap);
-      const n=Math.min(2400,Math.floor(want-this.tick));if(want<1||!['play','clear'].includes(this.state))this.own=0;else if(n>0){const k=Math.floor(this.own/STEP);this.mdt=k*STEP/n;this.own-=k*STEP}else if(this.own>.02&&!this.out&&!this.fate){const o=this.own;this.own=0;super.move(o,input,true)}}
+      const n=Math.min(2400,Math.floor(want-this.tick));if(want<1||!['play','clear'].includes(this.state))this.own=0;else if(n>0){const k=Math.floor(this.own/STEP);this.mdt=k*STEP/n;this.own-=k*STEP}else if(this.own>.02&&!this.out&&!this.fate){const o=this.own;this.own=0;this.glide(o,input)}}
     while(this.tick+1<=want&&this.steps<2400&&(this.steps<240||performance.now()-t0<14)){this.far=want-this.tick>240;this.tick++;this.steps++;this.netStep(input,first);first=false;if(this.state==='over')return}
     this.far=want-this.tick>240;this.acc=Math.max(0,Math.min(1,want-this.tick))*STEP;
     if(this.fate){ // the scene plays on top; the shared run goes on underneath

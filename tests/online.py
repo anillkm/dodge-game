@@ -77,8 +77,8 @@ async def main():
         await o.wait_for_selector('text=Everyone is ready');await o.click('[data-a=start]');await z.wait_for_function("__t.phase==='play'&&!__t.g.guest&&__t.g.tick>10",timeout=15000);await z.reload();await z.wait_for_selector('#tip:not([hidden])',timeout=9000);await end([o,q])
         for p in(o,q,z):await p.wait_for_selector('.ores',timeout=20000)
         for p in(z,q,o):await p.close()
-        # a network that blocks live connections says so
-        v=await dev(None);await v.evaluate('()=>{__block=true}');await v.click('[data-a=online]');await v.click('[data-a="new:duel"]');await v.click('[data-a="vis:private"]');await v.click('#onew [type=submit]');await v.wait_for_selector('text=Try 2 of 3',timeout=9000);await v.wait_for_selector('text=This network blocks live connections',timeout=20000);await shot(v,'blocked');await v.evaluate('()=>{__block=false}');await v.click('[data-a=retry]');await v.wait_for_selector('.ocode');await v.close()
+        # a network that blocks live connections: the room opens by plain requests instead
+        v=await dev(None);await v.evaluate('()=>{__block=true}');await v.click('[data-a=online]');await v.click('[data-a="new:duel"]');await v.click('[data-a="vis:private"]');await v.click('#onew [type=submit]');await v.wait_for_selector('.ocode',timeout=30000);assert await v.evaluate('__t.N.net.poll')is True;await v.close()
         # a line that drops: the run goes on and comes back by itself
         await play(ps[:1]+ps[1:],50,0,1);await ps[2].evaluate("()=>{const W=WebSocket.prototype,s=W.send;let n=0;W.send=function(x){if(!n&&x.byteLength===16){n=1;this.close(3001);return}return s.call(this,x)}}");t=await ps[2].evaluate('__t.g.tick');await ps[2].wait_for_timeout(2500);assert await ps[2].evaluate('__t.g.tick')>t+200;assert await a.evaluate("s=>!__t.N.net.live.dead[s]",2);await end(ps)
         for p in ps[1:]:await p.close()
