@@ -50,7 +50,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/wr" esbuild playwright deno --no-audit --no-fund
           printf 'Acquire::Retries "4";\nAcquire::http::Timeout "12";\nAcquire::https::Timeout "12";\n' | sudo tee /etc/apt/apt.conf.d/99quick > /dev/null # a silent package server is given up on quickly
           # Only the browsers this job drives. Chromium and Firefox find everything they need on the runner, WebKit asks for system packages, and those can hang.
-          cd "$RUNNER_TEMP/wr"; P=./node_modules/.bin/playwright; again() { for i in 1 2 3 4; do timeout -k 5 $1 "${@:2}" > "$RUNNER_TEMP/in.log" 2>&1 && return 0; echo "try $i did not finish"; tail -4 "$RUNNER_TEMP/in.log"; sudo pkill -9 -x 'apt-get|apt|dpkg' || true; sleep 3; sudo dpkg --configure -a || true; done; return 1; }
+          cd "$RUNNER_TEMP/wr"; P=./node_modules/.bin/playwright; again() { for i in 1 2 3 4; do timeout -k 5 $1 "${@:2}" > "$RUNNER_TEMP/in.log" 2>&1 && return 0; echo "try $i did not finish"; sudo sed -i 's#azure.archive.ubuntu.com#archive.ubuntu.com#g' /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null || true; tail -4 "$RUNNER_TEMP/in.log"; sudo pkill -9 -x 'apt-get|apt|dpkg' || true; sleep 3; sudo dpkg --configure -a || true; done; return 1; }
           if [ "$ENG" != none ]; then again 120 $P install $ENG; case "$ENG" in *webkit*) again 200 $P install-deps webkit;; esac; fi
       - run: |
           export SITE="$RUNNER_TEMP/site" PW="$RUNNER_TEMP/wr/package.json" DENO="$RUNNER_TEMP/wr/node_modules/.bin/deno"
