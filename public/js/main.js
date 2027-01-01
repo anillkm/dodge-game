@@ -114,7 +114,7 @@ const FN=b=>g.me?T('You'):b.d.name;
 const set=(k,v,f)=>{if(hudc[k]!==v){hudc[k]=v;f(v)}};
 function paceBar(v){const e=$('#h-best'),up=v.d>=0;e.hidden=false;e.style.setProperty('--l',(up?50:50+v.p*50)+'%');e.style.setProperty('--w',Math.abs(v.p)*50+'%');e.style.setProperty('--c',up?'var(--sun)':'var(--echo)');e.lastElementChild.innerHTML='<em data-raw></em> <b data-raw></b>';const[a,b]=e.lastElementChild.children;a.textContent=up?'▲':'▼';b.textContent=T(up?'{} ahead':'{} behind').replace('{}',fmtNow(Math.abs(v.d)))}
 function hud(){
-  const nt=!!opts.net,tr=g.mode==='training';set('sc',tr&&!nt?T(tut?'Tutorial':'Practice'):fmtNow(g.score),v=>$('#h-score').textContent=v);
+  const nt=!!opts.net,tr=g.mode==='training';set('sc',tr&&!nt?T(tut?'Tutorial':'Practice'):fmtNow(g.score),v=>{const e=$('#h-score');e.textContent=v;e.parentNode.style.setProperty('--n',Math.max(5,v.length))});
   const ne=$('#h-net');if(ne.hidden!==!nt)ne.hidden=!nt;if(nt){const v=N.rival();set('nt',N.net.ms+'|'+(v?v.hp+'|'+Math.floor(v.score/50)*50:N.alive()+'/'+N.net.live.m),()=>{ne.innerHTML=`<b>${N.net.ms} ms</b><span>${v?`${T('Rival')} <em></em> ${fmtNow(v.score)}`:`${N.alive()} / ${N.net.live.m} ${T('alive')}`}</span>`;if(v&&!['rush','training'].includes(g.mode))ne.querySelector('em').textContent='♥'.repeat(Math.min(9,v.hp))});const b=$('.opick i');if(b&&g.state==='upgrade')b.style.width=Math.max(0,(g.pickBy-g.tick)/9.6)+'%'}
   Bar.draw(g);if(g.me)g.hits(N.crewOf());
   crew(nt?N.crewOf():[],!['rush','training'].includes(g.mode));

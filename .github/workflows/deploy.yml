@@ -32,6 +32,7 @@ jobs:
           - { name: sound after another app, eng: 'chromium', run: 'node --no-warnings tests/soundback.mjs http://localhost:8080/ chromium' }
           - { name: the page stands still, eng: 'chromium', run: 'node --no-warnings tests/still.mjs http://localhost:8080/' }
           - { name: 'close calls, picture, record line, messages', eng: 'chromium', run: 'node --no-warnings tests/extras.mjs $SITE chromium 8651' }
+          - { name: the arena stands still, run: 'node --no-warnings tests/steady.mjs http://localhost:8080/ chromium,webkit,firefox' }
           - { name: short taps, run: 'node --no-warnings tests/keys.mjs public chromium,webkit,firefox' }
           - { name: top ten in the menu, run: 'node --no-warnings tests/menutop.mjs $SITE' }
           - { name: eight in a room, run: 'node --no-warnings tests/crew.mjs http://localhost:8080/ chromium && node --no-warnings tests/crew.mjs http://localhost:8080/ firefox --only=phone,desk && node --no-warnings tests/crew.mjs http://localhost:8080/ webkit --only=phone,desk' }
