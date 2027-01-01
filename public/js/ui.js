@@ -4,10 +4,10 @@ import {MODES,DIFFS,WORLDS,TAGS,SETS,UPGRADES,CURSES,DECREES} from './content.js
 import {DRILLS} from './patterns.js';
 import * as App from './app.js';import {linkTo} from './move.js';
 import {COSMETICS,COLLECTIONS,RARITY,find,kit as own7,drawSkin,aura,drawTrail,drawBurst} from './cosmetics.js';
-import {themeOf} from './themes.js';import {negUI} from './themes.js';import {decreeDefault} from './period.js';import {RIVALS,Rival} from './rivals.js';import {applyTheme as pal} from './themes.js';import {WORDS,sentence} from './words.js';
+import {themeOf} from './themes.js';import {hourUI} from './themes.js';import {decreeDefault} from './period.js';import {RIVALS,Rival} from './rivals.js';import {applyTheme as pal} from './themes.js';import {WORDS,sentence} from './words.js';
 import {backdrop} from './backdrop.js';
 import {tipFor} from './tips.js';
-import {TITLES} from './titles.js';
+import {TITLES,RARE} from './titles.js';
 import {plate,who,setMaker} from './plate.js';
 import {T,fmt,setLang,lang} from './lang.js';
 import * as A from './cloud.js';
@@ -32,7 +32,7 @@ export const screen=()=>cur;export function hide(){captureKey(null);cur=null;ani
 ui.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const[k,...v]=b.dataset.a.split(':');initAudio();sfx(k==='back'?'back':'ui');if(act[k])act[k](...v)});
 const left=ms=>{const h=Math.max(1,Math.ceil((ms-Date.now())/36e5));return h>=48?`${Math.floor(h/24)} days`:`${h} hour${h>1?'s':''}`};
 const bar=(f,c='')=>`<span class="bar" style="--p:${Math.max(0,Math.min(100,f*100))}%"><i${c?` style="background:${c}"`:''}></i></span>`;
-export function applyThemeUI(odd){const t=themeOf(store.eq.theme),u=odd?negUI(t.ui):t.ui,s=document.documentElement.style;for(const k in u)s.setProperty('--'+k,u[k]);document.documentElement.classList.toggle('light',!!t.light!==!!odd);document.querySelector('meta[name=theme-color]').content=u.ink}
+export function applyThemeUI(odd){const t=themeOf(store.eq.theme),u=odd?hourUI(t):t.ui,s=document.documentElement.style;for(const k in u)s.setProperty('--'+k,u[k]);document.documentElement.classList.toggle('light',!!t.light);document.documentElement.classList.toggle('hour',!!odd);document.querySelector('meta[name=theme-color]').content=u.ink}
 // ---------- champion ----------
 let champ={at:0,data:undefined};
 // The rule for the message, always next to it. Pressing it opens Endless on Hairline.
@@ -254,7 +254,7 @@ const dur=s=>s>=3600?`${Math.floor(s/3600)}h ${Math.floor(s%3600/60)}m`:s>=60?`$
 function profile(go,tab='me'){
   const s=store.stats,c=(n,v)=>`<div><b class="num">${v}</b><span>${n}</span></div>`,g=s.grazes||0,L=levelOf(store.xp),T=titles();let b='',on={};
   if(tab==='me'){
-    b=`<div class="view"><canvas id="pv" width="720" height="320"></canvas><div><h3 class="sel">${store.nick?plate(store.nick,['chosen','creator'].includes(store.title)&&T.includes(store.title)?store.title:''):'No nickname yet'}</h3><p>${store.title&&T.includes(store.title)?TITLES[store.title]:'No title'}, level ${L.level}</p><div class="row"><button class="btn sun" data-a="nick">${store.nick?'Change nickname':'Choose a nickname'}</button></div></div></div>
+    b=`<div class="view"><canvas id="pv" width="720" height="320"></canvas><div><h3 class="sel">${store.nick?plate(store.nick,['chosen','creator',...RARE].includes(store.title)&&T.includes(store.title)?store.title:''):'No nickname yet'}</h3><p>${store.title&&T.includes(store.title)?TITLES[store.title]:'No title'}, level ${L.level}</p><div class="row"><button class="btn sun" data-a="nick">${store.nick?'Change nickname':'Choose a nickname'}</button></div></div></div>
     <h3>Mastery</h3><ul class="list two">${MODES.filter(m=>m.id!=='training').map(m=>{const q=mastery(m.id);return`<li class="li"><div><b>${m.name}</b><p>${q.level>=MAST_MAX?'Mastered':`Level ${q.level} of ${MAST_MAX}`}</p></div><span class="num">${q.level>=MAST_MAX?TITLES['m_'+m.id]:q.into+' / '+q.need}</span>${bar(q.into/q.need)}</li>`}).join('')}</ul>
     <h3>Titles</h3><p class="dimtxt">Your title shows next to your name in the rankings, leagues, friends and online rooms.</p><div class="row" style="margin-top:10px"><button class="chip" data-a="title:" aria-pressed="${!store.title}">None</button>${T.map(t=>`<button class="chip" data-a="title:${t}" aria-pressed="${store.title===t}">${TITLES[t]}</button>`).join('')}</div>${T.length?'':'<p class="hint">Finish a story chapter or a collection to earn your first one.</p>'}`;
     on={nick:()=>askName(()=>profile(go)),title:t=>{store.title=t||'';save();profile(go);wearTitle().then(r=>{if(r&&r.title!==(store.title||'')&&store.title==='chosen')toast('The server has no record of this moment, so others see your name without this title.')}).catch(()=>{})}};

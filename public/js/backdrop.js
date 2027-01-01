@@ -39,12 +39,18 @@ export function frame(c,g,t,beat=0){
   c.strokeStyle=th&&th.light?th.ui.text:'#fff';c.lineWidth=5+2*beat;c.globalAlpha=.9;for(const[x,y]of[[0,0],[1,0],[0,1],[1,1]]){const X=x*S+(x?2:-2),Y=y*S+(y?2:-2),l=22+34*m;c.beginPath();c.moveTo(X+(x?-l:l),Y);c.lineTo(X,Y);c.lineTo(X,Y+(y?-l:l));c.stroke()}c.globalAlpha=1;
 }
 
-// Midnight to one.
+// Midnight to one: moonlight over the theme's own scene. Dark stays dark, light stays light, and the scene steps back a little, so hazards read even better.
+export function moon(c,g,w,h){
+  const l=g.pal.theme.light,R=Math.max(w,h);c.globalAlpha=1;c.fillStyle=l?'rgba(226,225,246,.36)':'rgba(8,8,32,.36)';c.fillRect(0,0,w,h);
+  const q=c.createRadialGradient(w/2,h/2,0,w/2,h/2,R*.62);q.addColorStop(0,l?'rgba(255,255,255,.4)':'rgba(146,160,255,.13)');q.addColorStop(.55,l?'rgba(255,255,255,.1)':'rgba(120,128,255,.04)');q.addColorStop(1,l?'rgba(120,112,190,.16)':'rgba(2,2,14,.42)');c.fillStyle=q;c.fillRect(0,0,w,h)}
 export function hourClock(c,g,t){
-  const a=c.globalAlpha;c.save();c.translate(400,400);c.strokeStyle=c.fillStyle=g.pal.theme.light?'#1b1430':'#e9e2ff';c.lineCap='round';c.globalAlpha=.13;c.lineWidth=5;c.beginPath();c.arc(0,0,318,.35,TAU*.93);c.stroke();c.lineWidth=2;c.beginPath();c.arc(0,0,296,0,TAU);c.stroke();
+  const a=c.globalAlpha;c.save();c.translate(400,400);c.strokeStyle=c.fillStyle=g.pal.theme.light?'#2b2358':'#d6dcff';c.lineCap='round';c.globalAlpha=.16;c.lineWidth=5;c.beginPath();c.arc(0,0,318,.35,TAU*.93);c.stroke();c.lineWidth=2;c.beginPath();c.arc(0,0,296,0,TAU);c.stroke();
   for(let i=0;i<60;i++){if(i>21&&i<25)continue;c.save();c.rotate(i/60*TAU);if(i===20||i===26)c.translate(9,-6);const h=i%5===0;c.fillRect(h?-4:-1.5,-290,h?8:3,h?34:14);c.restore()}
   const hand=(A,l,w,snap,o)=>{c.save();c.rotate(A);c.lineWidth=w;c.beginPath();c.moveTo(0,22);c.lineTo(0,-l*snap);c.lineTo(w*.7,-l*snap-9);c.stroke();c.translate(o,-l*snap-26+Math.sin(t*.8+l)*5);c.rotate(.5+Math.sin(t*.5+l)*.1);c.beginPath();c.moveTo(0,0);c.lineTo(0,-l*(1-snap)+14);c.lineTo(-5,-l*(1-snap)+4);c.stroke();c.restore()};
   hand(.18,165,15,.62,20);hand(-.1,250,9,.55,-26);const n=Math.floor(t);c.save();c.rotate(-.5+(n%2?.105:0)*Math.exp(-(t-n)*3)*Math.cos((t-n)*26));c.lineWidth=2.5;c.beginPath();c.moveTo(0,46);c.lineTo(0,-262);c.stroke();c.restore();
   c.beginPath();c.arc(0,0,13,0,TAU);c.fill();c.lineWidth=2;for(const[x,y,r]of[[-96,150,0],[150,-60,2.1],[60,205,4]]){c.save();c.translate(x,y);c.rotate(r);c.beginPath();c.moveTo(0,0);c.lineTo(34,14);c.lineTo(52,2);c.lineTo(96,30);c.moveTo(34,14);c.lineTo(40,44);c.stroke();c.restore()}
+  // the crack that runs out through the gap in the rim, and the splinters that never quite reach the floor
+  c.globalAlpha=.2;c.lineWidth=2;c.beginPath();c.moveTo(8,-6);for(const[x,y]of[[58,-22],[104,4],[150,-14],[206,14],[262,2],[330,26]])c.lineTo(x,y);c.moveTo(104,4);c.lineTo(132,52);c.lineTo(178,74);c.moveTo(206,14);c.lineTo(232,-46);c.lineTo(286,-70);c.stroke();
+  for(let i=0;i<9;i++){const k=(i*.37+t*.018)%1,r=150+(i*67)%210,A=i*2.4+t*.02,z=7+i%4*5;c.save();c.translate(Math.cos(A)*r,Math.sin(A)*r*.8+(k-.5)*120);c.rotate(i+t*.12*(i%2?1:-1));c.globalAlpha=.16*Math.sin(k*Math.PI);c.beginPath();c.moveTo(0,-z);c.lineTo(z*.7,z*.5);c.lineTo(-z*.5,z*.8);c.closePath();c.fill();c.restore()}
   c.restore();c.globalAlpha=a;
 }

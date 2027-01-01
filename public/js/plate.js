@@ -1,5 +1,5 @@
 // A player's name with the title they wear. The Chosen stands in flames: gold letters, fire rising behind them and a few sparks.
-import {TITLES,MAKER} from './titles.js';
+import {TITLES,MAKER,RARE} from './titles.js';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const W=224,N=32,TAU=Math.PI*2; // one tile, side by side as often as the name is long; N pictures, one below the other
 // The Chosen burns orange. The maker's fire is half as tall again: violet at the edge, white gold at the heart, with many more sparks.
@@ -28,8 +28,8 @@ export const isMaker=n=>!!mk&&n===mk;
 const star=name=>{shine();return`<span class="pn maker"><span data-raw>${esc(name)}</span></span>`};
 export const who=name=>isMaker(name)?`<span class="plate mini">${star(name)}</span>`:`<span data-raw>${esc(name)}</span>`;
 export function plate(name,title,after=''){
-  if(title===MAKER)setMaker(name);const t=Object.hasOwn(TITLES,title||'')?TITLES[title]:'',c=title==='chosen',m=title===MAKER||isMaker(name);if(c&&!m)once();
-  return`<span class="plate">${m?star(name):`<span class="pn${c?' lit':''}"><span data-raw>${esc(name)}</span></span>`}${after}${t?` <em class="pt${m?' pmk':c?' plit':''}">${t}</em>`:''}</span>`}
+  if(title===MAKER)setMaker(name);const t=Object.hasOwn(TITLES,title||'')?TITLES[title]:'',c=title==='chosen',m=title===MAKER||isMaker(name),r=t&&!m&&RARE.includes(title)?' rare t-'+title:'';if(c&&!m)once();
+  return`<span class="plate">${m?star(name):`<span class="pn${c?' lit':r}"><span data-raw>${esc(name)}</span></span>`}${after}${t?` <em class="pt${m?' pmk':c?' plit':r}">${t}</em>`:''}</span>`}
 // A name inside the arena, under every hazard.
 export function label(c,name,x,y,px,font,plain){
   if(!isMaker(name)){c.fillText(name,x,y);return}

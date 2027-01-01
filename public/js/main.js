@@ -3,11 +3,11 @@ import {Bullet,Wall,S} from './hazards.js';
 import {WORLDS,DIFFS,UPGRADES,CURSES} from './content.js';
 import {lot,weekNo} from './period.js';
 import {CH} from './challenges.js';
-import {themeOf,negStyle,applyTheme,negative} from './themes.js';
+import {themeOf,applyTheme,hour} from './themes.js';
 import {setFx,soft,setStyle,style} from './draw.js';
 import {botInput} from './bot.js';
 import {input,poll,pollMenu,on,setView,setPlaying,setPlayer,clearInput} from './input.js';
-import {backdrop,frame,outer,hourClock} from './backdrop.js';
+import {backdrop,frame,outer,hourClock,moon} from './backdrop.js';
 import {store,save,record,today,refresh,event,auraId,bestKey,onOther} from './store.js';
 import {find,kit} from './cosmetics.js';
 import {hash} from './rng.js';
@@ -33,9 +33,9 @@ let g=null,phase='menu',W=0,H=0,dpr=1,q=1,view={x:0,y:0,k:1},last=0,ticket=null,
 let trial=null;const eqp=()=>({...store.eq,...trial}); // trial: something from the shop, worn for one practice run
 let odd=false;const strange=()=>location.hostname==='localhost'&&window.__odd!==undefined?!!window.__odd:new Date().getHours()===0;
 function turn(){const v=strange();if(v!==odd){odd=v;setMix({odd});theme()}return odd}
-function theme(){const e=eqp(),t=themeOf(e.theme);setFx(store.set.fx);document.documentElement.dataset.fx=style.fx;setStyle(odd?{...t,...negStyle(t)}:t);setVoice({...t.voice,...(find('skin',e.skin).snd?{skin:find('skin',e.skin).snd}:{}),die:find('burst',e.burst).die||find('skin',e.skin).die});UI.applyThemeUI(odd);if(g){g.o.cos=cos();recolor()}}
+function theme(){const e=eqp(),t=themeOf(e.theme);setFx(store.set.fx);document.documentElement.dataset.fx=style.fx;setStyle(t);setVoice({...t.voice,...(find('skin',e.skin).snd?{skin:find('skin',e.skin).snd}:{}),die:find('burst',e.burst).die||find('skin',e.skin).die});UI.applyThemeUI(odd);if(g){g.o.cos=cos();recolor()}}
 // New colours for a run that is going on. Only the colours: starting the world again would move its current, and the server could not confirm the run.
-function recolor(){const p=applyTheme(g.cos.theme,g.world,store.set.colorblind);g.pal=g.o.odd?negative(p):p;document.documentElement.style.setProperty('--ac',g.pal.accent)}
+function recolor(){const p=applyTheme(g.cos.theme,g.world,store.set.colorblind);g.pal=g.o.odd?hour(p):p;document.documentElement.style.setProperty('--ac',g.pal.accent)}
 function layout(){const r=document.documentElement,s=store.set;r.classList.toggle('lefty',s.lefty);r.style.setProperty('--ds',Math.max(80,Math.min(160,s.dsize||104))+'px');r.style.setProperty('--da',Math.max(.3,Math.min(1,s.dalpha||1)))}
 const cos=()=>{const e=eqp();return{skin:e.skin,trail:e.trail,burst:e.burst,color:find('color',e.color).hex,theme:e.theme,aura:auraId(e)}};
 // ---------- sizing: the arena is drawn wherever the visible .slot sits ----------
@@ -137,7 +137,7 @@ function render(t){
   const s=dpr,v=view;c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='source-over';c.fillStyle=g.pal.bg;c.fillRect(0,0,cv.width,cv.height);
   const gr=c.createRadialGradient(cv.width/2,cv.height/2,0,cv.width/2,cv.height/2,Math.max(cv.width,cv.height)*.7);gr.addColorStop(0,g.pal.bg2);gr.addColorStop(1,g.pal.bg);c.globalAlpha=.35;c.fillStyle=gr;c.fillRect(0,0,cv.width,cv.height);c.globalAlpha=1;
   const sh=(phase==='menu'?0:g.shk*store.set.shake*[0,.4,1][style.fx]),ox=(Math.random()-.5)*sh,oy=(Math.random()-.5)*sh;c.setTransform(v.k*s,0,0,v.k*s,(v.x+ox*v.k)*s,(v.y+oy*v.k)*s);
-  const neg=g.pal.back&&g.pal,sty=neg&&{core:style.core,light:style.light,ink:style.ink},mt=t*[0,.4,1][style.fx],bp=g.react.beat*[0,.25,1][style.fx],sc=f=>style.fx>1?f():soft(c,style.fx?.65:.35,f);if(neg){g.pal=neg.back;style.light=!!g.pal.theme.light;style.core=g.pal.theme.core||'#ffffff'}sc(()=>outer(c,g,mt,bp));const flip=()=>{c.globalAlpha=1;c.globalCompositeOperation='difference';c.fillStyle='#fff';c.fillRect(-4000,-4000,8800,8800);c.globalCompositeOperation='source-over'};if(neg){c.save();c.setTransform(1,0,0,1,0,0);c.fillStyle=g.pal.bg;c.fillRect(0,0,cv.width,cv.height);c.globalAlpha=.35;const q=c.createRadialGradient(cv.width/2,cv.height/2,0,cv.width/2,cv.height/2,Math.max(cv.width,cv.height)*.7);q.addColorStop(0,g.pal.bg2);q.addColorStop(1,g.pal.bg);c.fillStyle=q;c.fillRect(0,0,cv.width,cv.height);c.restore();sc(()=>outer(c,g,mt,bp));flip()}c.save();c.beginPath();c.rect(0,0,S,S);c.clip();sc(()=>backdrop(c,g,mt,bp));if(neg){flip();g.pal=neg;Object.assign(style,sty);hourClock(c,g,mt)}
+  const mt=t*[0,.4,1][style.fx],bp=g.react.beat*[0,.25,1][style.fx],sc=f=>style.fx>1?f():soft(c,style.fx?.65:.35,f),H=g.pal.hour;sc(()=>outer(c,g,mt,bp));if(H){c.save();c.setTransform(1,0,0,1,0,0);moon(c,g,cv.width,cv.height);c.restore()}c.save();c.beginPath();c.rect(0,0,S,S);c.clip();sc(()=>backdrop(c,g,mt,bp));if(H){moon(c,g,S,S);hourClock(c,g,mt)}
   if(tut&&tut.dots&&tut.i===0)for(const d of tut.dots){glow(c,d[0],d[1],60,'#ffe14d',.8);c.strokeStyle='#ffe14d';c.lineWidth=4;c.beginPath();c.arc(d[0],d[1],22+3*Math.sin(t*5),0,TAU);c.stroke()}
   g.draw(c);if(g.flash>0&&style.fx){c.fillStyle=rgba(g.pal.hz,(style.fx>1?.22:.07)*g.flash);c.fillRect(0,0,S,S)}c.restore();frame(c,g,mt,bp);if(g.fate)g.fate.over(c);
 }

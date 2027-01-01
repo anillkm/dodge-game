@@ -1,4 +1,6 @@
 // Titles shown next to names. id -> text
+// The hardest ones also change how the name itself looks (style.css, .rare). The Chosen and The Creator have a look of their own in plate.js.
+export const RARE=['returned','hour','slayer','ch6','hair','lg','s1','rebirth','voidreign','genesis'];
 // The game's maker alone. The server shows it for the owner's account only.
 export const MAKER='creator';
 export const TITLES={

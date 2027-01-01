@@ -40,8 +40,8 @@ export function applyTheme(id,w,cb){
   return{bg:t.bg||w.bg,bg2:t.bg2||w.bg2,accent:t.ac?t.ac[i]:w.accent,hz:q?q.hz:t.hz||w.hz,safe:q?q.safe:t.safe||w.safe,look:t.look,cb:!!q,theme:t};
 }
 
-// The negative of any theme. What must stay readable (hazards, safe openings) takes the tested colours of the other side.
-const inv=h=>'#'+[1,3,5].map(i=>(255-parseInt(h.slice(i,i+2),16)).toString(16).padStart(2,'0')).join('');
-export const negUI=u=>Object.fromEntries(Object.entries(u).map(([k,v])=>[k,inv(v)]));
-export const negStyle=t=>t.light?{core:'#ffffff',light:false}:{core:'#3a0010',light:true};
-export function negative(p){const l=p.theme.light;return{...p,bg:inv(p.bg),bg2:inv(p.bg2),accent:inv(p.accent),hz:p.cb?p.hz:l?'#ff0a48':'#c4003f',safe:p.cb?p.safe:l?'#8dffc0':'#0f7a4a',look:undefined,theme:{id:p.theme.id,light:!l,ui:negUI(p.theme.ui)},back:p}}
+// Midnight to one. A dark theme stays dark and a light one stays light: everything only leans towards moonlight, and the hazards keep their own tested colours.
+const NIGHT={bg:'#0a0a24',bg2:'#2b2a66'},PALE={bg:'#e3e3f4',bg2:'#f6f5ff'};
+const mix=(a,b,k)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-k)+parseInt(b.slice(i,i+2),16)*k).toString(16).padStart(2,'0')).join('');
+export const hourUI=t=>{const u=t.ui,n=t.light?PALE:NIGHT,k=t.light?.4:.35;return{...u,ink:mix(u.ink,n.bg,k),panel:mix(u.panel,n.bg,k*.6),panel2:mix(u.panel2,n.bg2,k*.4)}};
+export function hour(p){const l=p.theme.light,n=l?PALE:NIGHT;return{...p,bg:mix(p.bg,n.bg,l?.35:.45),bg2:mix(p.bg2,n.bg2,l?.35:.5),hour:true}}

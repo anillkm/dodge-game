@@ -4,7 +4,7 @@ import {S,Blast} from './hazards.js';
 import {CH,CH_IDS,PAIRS,FROM,push,veil} from './challenges.js';
 import {canEscape} from './reach.js';
 import {TRACKS} from './tracks.js';
-import {applyTheme,negative} from './themes.js';
+import {applyTheme,hour} from './themes.js';
 import {P,LIGHT,HARD,MAIN,DRILLS} from './patterns.js';
 import {Death,Life} from './fate.js';
 import {TUNE,WORLDS,DIFFS,UPGRADES,CURSES,SETS,TAGS,baseStats} from './content.js';
@@ -71,7 +71,7 @@ export class Game{
   clearHazards(all){for(const h of this.hazards){if(h.x!==undefined&&(h.kind==='bullet'||all))this.burst(h.x,h.y,this.pal.accent,h.kind==='bullet'?2:10,90)}this.hazards.length=0;this.q.length=0;this.held.length=0}
   pulse(x,y,r){r*=this.s.pulse;this.rings.push({x,y,r,t:0});let n=0;for(const h of this.hazards)if((h.kind==='bullet'||h.kind==='missile')&&h.vx!==0&&Math.hypot(h.x-x,h.y-y)<r){h.dead=true;n++;this.burst(h.x,h.y,this.pal.accent,3,80)}return n}
   setWorld(i){
-    const w=this.world=WORLDS[i];this.wi=i;this.track=TRACKS[w.id];this.pal=applyTheme(this.cos.theme,w,this.set.colorblind);if(this.o.odd)this.pal=negative(this.pal);
+    const w=this.world=WORLDS[i];this.wi=i;this.track=TRACKS[w.id];this.pal=applyTheme(this.cos.theme,w,this.set.colorblind);if(this.o.odd)this.pal=hour(this.pal);
     this.well=w.well?{x:400,y:400,a:0}:null;this.hooks.world&&this.hooks.world(w);
   }
   // ---- flow ----

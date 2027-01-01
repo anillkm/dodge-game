@@ -22,6 +22,7 @@ jobs:
           - { name: the boss somebody plays, eng: 'none', run: 'node --no-warnings tests/hunt.mjs' }
           - { name: both sides can win, eng: 'none', run: 'node --no-warnings tests/hunt.sim.mjs 240 2,3,4,5,6,7,8 check' }
           - { name: every attack can be escaped, eng: 'none', run: 'node tests/escape.mjs 120 && node tests/curve.mjs 16 endless 0,1,2,3,4 10 --check' }
+          - { name: the hour after midnight, eng: 'none', run: 'node --no-warnings tests/hour.mjs' }
           - { name: hazards stay clear, eng: 'chromium', run: 'node tests/contrast.mjs http://localhost:8081/ 4 && node tests/contrast.mjs http://localhost:8081/ 4 ",odd:1"' }
           - { name: starts everywhere, run: 'node tests/smoke.mjs http://localhost:8080/ && node tests/offline.mjs $SITE' }
           - { name: the big files from the second address, run: 'node --no-warnings tests/cdn.mjs $SITE' }

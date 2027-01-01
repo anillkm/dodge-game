@@ -224,6 +224,22 @@ body:has(#ask) #toast{bottom:calc(200px + env(safe-area-inset-bottom))}
 [data-fx="1"] .pn.lit::before{animation:none;opacity:.6}[data-fx="1"] .pn.lit::after{animation:ember 4s ease-in-out infinite}
 [data-fx="0"] .pn.lit::before{opacity:.38;animation:none}
 td.nm:has(.lit),.li:has(.lit){padding-top:16px}
+/* The other hard titles: letters of their own and one quiet sign behind them. --a --b --c the letters, --o their edge, --g the glow, --m the sign. Only the glow and the sign move, so a long table stays light. */
+.pn.rare{position:relative;isolation:isolate;font-weight:800;letter-spacing:.01em}.pn.rare>span{color:var(--b);background:linear-gradient(180deg,var(--a) 16%,var(--b) 52%,var(--c) 88%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 1px var(--o)) drop-shadow(0 0 2px var(--o))}
+.pn.rare::after{content:'';position:absolute;z-index:-2;inset:-4px -12px;background:radial-gradient(closest-side,var(--g),transparent);pointer-events:none;animation:ember 4s ease-in-out infinite}.pn.rare::before{content:'';position:absolute;z-index:-1;left:-5px;right:-5px;bottom:-3px;height:3px;border-radius:2px;background:var(--m);pointer-events:none}.pt.rare{color:color-mix(in srgb,var(--b) 50%,var(--text))}
+.t-returned{--a:#fbfff2;--b:#b6f7b0;--c:#4fd6a0;--o:#03231a;--g:#5dffb066;--m:linear-gradient(0deg,#8dffc4aa,transparent)}.pn.t-returned::before{height:24px;bottom:-2px;-webkit-mask:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);transform-origin:bottom;animation:rise 4s ease-in-out infinite}
+.t-hour{--a:#f4f7ff;--b:#c5cbe8;--c:#8f97c9;--o:#0b0b1f;--g:#8a7dff55;--m:linear-gradient(90deg,transparent,#ff4d8d 30%,#3fe3ff 70%,transparent)}.pn.t-hour>span{filter:drop-shadow(.8px 0 0 #e0306f) drop-shadow(-.8px 0 0 #1697b8) drop-shadow(0 0 1px var(--o))}.pn.t-hour::before{height:2px;bottom:auto;top:10%;opacity:.5;animation:tick 6s steps(12) infinite}
+.t-slayer{--a:#ffe3e0;--b:#ff8f88;--c:#d92b3c;--o:#26030a;--g:#ff2d4455;--m:linear-gradient(90deg,transparent,#ff3b50 20%,#ffd0c8 70%,transparent)}.pn.t-slayer::before{bottom:45%;height:3px;transform:rotate(-5deg)}
+.t-ch6{--a:#fffbe0;--b:#ffdc73;--c:#d99a26;--o:#2b1700;--g:#ffc24a4d;--m:linear-gradient(90deg,transparent,#ffd75e 18%,#fff6cf 50%,#ffd75e 82%,transparent)}
+.t-hair{--a:#ffffff;--b:#d3f3ff;--c:#86cdea;--o:#06212e;--g:#9be8ff4d;--m:#dff8ff}.pn.t-hair::before{height:1px;left:-9px;right:-9px;bottom:-1px}
+.t-lg{--a:#eef6ff;--b:#8fc1ff;--c:#4a86f0;--o:#04133a;--g:#3f8cff55;--m:repeating-linear-gradient(90deg,#6fb0ff 0 9px,transparent 9px 13px)}
+.t-s1{--a:#fff1dc;--b:#ffb58a;--c:#ff6f8e;--o:#330a1a;--g:#ff8a6a4d;--m:linear-gradient(90deg,#ffd27a,#ff8a6a,#ff5f9a)}
+.t-rebirth{--a:#fff5d6;--b:#ffb04d;--c:#f2553a;--o:#2c0700;--g:#ff7a2e55;--m:radial-gradient(closest-side,#ffb04d,transparent)}
+.t-voidreign{--a:#f3e6ff;--b:#c594ff;--c:#8240f0;--o:#14002e;--g:#8a3dff66;--m:radial-gradient(closest-side,#c594ff,transparent)}
+.t-genesis{--a:#ffffff;--b:#ffe6f4;--c:#a9d8ff;--o:#1b1838;--g:#ffffff4d;--m:linear-gradient(90deg,#ff9ad0,#ffe28a,#8dffd0,#8ab8ff)}
+@keyframes rise{50%{transform:scaleY(.55);opacity:.6}}@keyframes tick{50%{transform:translateY(20px)}}
+[data-fx="1"] .pn.rare::before,[data-fx="1"] .pn.rare::after,.mtl .pn.rare::before,.mtl .pn.rare::after{animation:none}[data-fx="0"] .pn.rare::before{animation:none}[data-fx="0"] .pn.rare::after{display:none}
+@media (prefers-reduced-motion:reduce){.pn.rare::before,.pn.rare::after{animation:none!important}}
 @property --mk{syntax:'<angle>';inherits:false;initial-value:0deg}
 .pn.maker{position:relative;isolation:isolate;display:inline-block;font-size:1.34em;line-height:1.15;font-weight:900;letter-spacing:.02em}
 .pn.maker>span{color:#ffe9a3;background:linear-gradient(100deg,#ffd04a,#fffdf0 16%,#ffd04a 33%,#e3c6ff 50%,#ffffff 66%,#ffd04a 83%,#ffd04a) 0 0/300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 1px #14032e) drop-shadow(0 0 1px #14032e) drop-shadow(0 0 3px #14032e);animation:mksheen 5s linear infinite}
