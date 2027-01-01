@@ -200,7 +200,7 @@ async function api(req,env,url){
   const ticket=async v=>{const p=String(v||'').split('.');if(p.length!==5||!same(await sign(p.slice(0,4).join('.')),p[4]))return{error:'Bad ticket'};if(now-p[1]>LIFE)return{error:'Ticket expired'};return{id:p[0],at:+p[1],mode:p[2],diff:p[3]}},take=async id=>(await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run()).meta.changes;
   // What the server itself knows about a run that began with this ticket, for the judge. more: a friend challenge brings its own seed and rules. made: the run somebody makes a challenge of, which has to be the one the ticket belongs to.
   const verdict=async(b,t,more,pid,made)=>{const day=dayKey(t.at),w={fate:await fateOf(t.id,t.mode)};
-    if(more)Object.assign(w,more);else if(t.mode==='daily'){const x=await decree(db,day);w.seed=hash('echoskim'+day);w.mods=x?[x.rule]:[]}else if(t.mode==='event')w.mods=WEEKLY[weekNo(t.at)%8].mods;
+    if(more)Object.assign(w,more);else if(t.mode==='daily'){const x=await decree(db,day);w.seed=hash('echoskim'+day);w.mods=x?[x.rule]:[];w.way=!made}else if(t.mode==='event')w.mods=WEEKLY[weekNo(t.at)%8].mods;
     else if(t.mode==='rival'&&b.tape){const q=await rival.rivalOf(db,t.at),p=b.tape.rival||{};if(p.kind!==q.kind||p.rage!==q.rage||p.max!==q.max||!(p.hp<=q.max)||!(p.hp>=q.hp-1))return{why:BAD,status:422};w.rival={kind:p.kind,rage:p.rage,max:p.max,hp:p.hp}}
     if(!more&&t.mode!=='daily'){if(t.id.length===32)w.seed=await seedOf(t.id);else if(t.id.endsWith('n'))w.old=1} // a plain id is from before the seeds came from here; those tickets run out by themselves after thirty hours
     if(made){const m=JSON.stringify(made.mods);if(w.seed!==undefined&&w.seed!==made.seed||m!==JSON.stringify(w.mods||[])&&!(t.mode==='daily'&&m==='[]'))return{why:BAD,status:422};Object.assign(w,made)}
@@ -212,9 +212,9 @@ async function api(req,env,url){
   if(path==='/api/submit'){
     const tk=await ticket(b.ticket);if(tk.error)return no(tk.error,403);const{id,at:ts,mode:m,diff:d}=tk;if(m!==b.mode||d!==(FIXED[m]||b.diff))return no('Ticket is for another mode',403);
     const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);const why=plausible(b.run,m,d,(now-ts)/1000);if(why)return no(why,422);
-    let seed=null;if(!await db.prepare('SELECT 1 AS x FROM used WHERE id=?').bind(id).first()){ // a run that was already counted needs no second look
+    let seed=null,way=null;if(!await db.prepare('SELECT 1 AS x FROM used WHERE id=?').bind(id).first()){ // a run that was already counted needs no second look
       const n=await db.prepare('SELECT n FROM rate WHERE k=?').bind('r'+pl.id+dayKey(+ts)).first();if(n&&n.n>6e8)return no('Too many tries. Come back tomorrow.',429);
-      const v=await verdict(b,tk,null,pl.id);if(v.why){await played(db,pl.id,0,+ts,now);return no(v.why,v.status)}b.run=v.run;if(v.seed!==undefined&&m!=='daily'&&id.length===36)seed='s'+m+v.seed}
+      const v=await verdict(b,tk,null,pl.id);if(v.why){await played(db,pl.id,0,+ts,now);return no(v.why,v.status)}b.run=v.run;way=v.path;if(v.seed!==undefined&&m!=='daily'&&id.length===36)seed='s'+m+v.seed}
     if(b.run&&b.run.fate==='death'&&(await db.prepare("DELETE FROM meta WHERE k='scene1' AND v LIKE ?||'|%'").bind(pl.id).run()).meta.changes)await titles.prove(db,pl.id,now).run();if(b.run&&b.run.fate==='death'&&await owner(db,env,pl.id))await db.prepare("DELETE FROM meta WHERE k='scene'").run();const pace=await played(db,pl.id,b.run.time,+ts,now);if(pace.n>600)return no('Too many tries. Come back tomorrow.',429);
     if(m==='daily'){const x=await decree(db,dayKey(+ts));if(x&&b.run.rule!==x.rule)return no('This run was played without the rule of the day, so it stays on this device. Reload the page for the next one.',412)}
     // One play, one place. Seeds from before they came from here cannot come back with a new ticket (kept for three weeks).
@@ -230,8 +230,10 @@ async function api(req,env,url){
     if(pace.ok){await social.leagueRun(db,pl.id,s,now,+ts);await season.add(db,pl.id,b.run,now,+ts)}
     const r=[];for(const q of P)r.push(await rankOf(db,bd,q,pl.id));let champ=false;if(bd===CHAMP){const c=await champion(db,now);champ=!!c&&c.pid===pl.id}
     const rv=m==='rival'&&pace.ok?await rival.strike(db,b.run,pl.id,now,+ts):null;
-    const ghost=m==='daily'&&r[0]&&r[0].rank===1&&r[0].score===s&&day0(now)===day0(+ts);
-    return out({...(ghost?{ghost}:{}),...(rv?{rival:rv}:{}),day:r[0]&&r[0].rank,week:r[1]&&r[1].rank,all:r[2]&&r[2].rank,champion:champ});
+    // The ghost of the day is the path the server itself saw, never one the page sends.
+    const ghost=m==='daily'&&way&&r[0]&&r[0].rank===1&&r[0].score===s&&day0(now)===day0(+ts);
+    if(ghost)await social.putGhost(db,pl.id,s,way,now);
+    return out({...(ghost?{ghost:true}:{}),...(rv?{rival:rv}:{}),day:r[0]&&r[0].rank,week:r[1]&&r[1].rank,all:r[2]&&r[2].rank,champion:champ});
   }
   if(path==='/api/message'){
     const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);const c=await champion(db,now);if(!c||c.pid!==pl.id)return no('Someone has beaten your score. Take the top spot back to write.',403);
@@ -254,7 +256,7 @@ async function api(req,env,url){
     if(!(await db.prepare('INSERT OR IGNORE INTO reports(day,pid,who) VALUES(?,?,?)').bind(dayKey(now),c.pid,await who(req,now)).run()).meta.changes)return out({ok:true}); // said already
     const n=await db.prepare('SELECT COUNT(*) AS n FROM reports WHERE day=? AND pid=?').bind(dayKey(now),c.pid).first();if(n.n>=HIDE_AT)await db.prepare('UPDATE champ SET hidden=1 WHERE day=? AND pid=?').bind(dayKey(now),c.pid).run();return out({ok:true});
   }
-  const me=await who(req,now),more=await social.post(path,b,{verdict,db,now,out,no,sha,auth:a=>auth(db,a),limit:(k,n)=>limit(db,k,n,now),me,ticket,plausible,take,champPid:()=>db.prepare("SELECT b.pid,b.score FROM best b JOIN players p ON p.id=b.pid WHERE b.board='daily:standard' AND b.period=? AND p.banned=0 ORDER BY b.score DESC,b.at LIMIT 1").bind(day0(now)).first()});if(more)return more;
+  const me=await who(req,now),more=await social.post(path,b,{verdict,db,now,out,no,sha,auth:a=>auth(db,a),limit:(k,n)=>limit(db,k,n,now),me,ticket,plausible,take});if(more)return more;
   return no('Not found',404);
 }
 // What the database says when a day's free share is used up, or when too many ask at once.

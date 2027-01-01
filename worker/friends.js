@@ -14,7 +14,7 @@ const mates=async(db,pid)=>(await db.prepare('SELECT p.id,p.name FROM friends f 
 async function lists(db,env,sha,pid){
   const q=async(s)=>marked(sha,(await db.prepare(s).bind(pid).all()).results),bare=l=>l.map(({ref,name,title})=>({ref,name,...(title?{title}:{})})),
     mine=async()=>{const l=(await db.prepare('SELECT p.id,p.name,'+COLS()+' FROM friends f JOIN players p ON p.id=f.fid'+JOIN+'WHERE f.pid=? AND f.ok=1 AND p.banned=0 ORDER BY p.name LIMIT 100').bind(pid).all()).results,m=await marked(sha,l);(await shown(db,env,l)).forEach((x,i)=>{m[i].title=x.title});return m};
-  return{friends:bare(await mine()),asks:bare(await q('SELECT p.id,p.name FROM friends f JOIN players p ON p.id=f.pid WHERE f.fid=? AND f.ok=0 AND p.banned=0 ORDER BY f.at DESC LIMIT 50')),sent:bare(await q('SELECT p.id,p.name FROM friends f JOIN players p ON p.id=f.fid WHERE f.pid=? AND f.ok=0 ORDER BY f.at DESC LIMIT 50')),blocked:bare(await q('SELECT p.id,p.name FROM blocks b JOIN players p ON p.id=b.fid WHERE b.pid=? ORDER BY b.at DESC LIMIT 100'))}}
+  return{friends:bare(await mine()),asks:bare(await q('SELECT p.id,p.name FROM friends f JOIN players p ON p.id=f.pid WHERE f.fid=?1 AND f.ok=0 AND p.banned=0 AND f.pid NOT IN (SELECT fid FROM blocks WHERE pid=?1) ORDER BY f.at DESC LIMIT 50')),sent:bare(await q('SELECT p.id,p.name FROM friends f JOIN players p ON p.id=f.fid WHERE f.pid=? AND f.ok=0 ORDER BY f.at DESC LIMIT 50')),blocked:bare(await q('SELECT p.id,p.name FROM blocks b JOIN players p ON p.id=b.fid WHERE b.pid=? ORDER BY b.at DESC LIMIT 100'))}}
 const hub=env=>env.HUB&&env.HUB.get(env.HUB.idFromName('hub'));
 const push=async(env,path,o)=>{try{const h=hub(env);if(h)await h.fetch('https://hub'+path,{method:'POST',body:JSON.stringify(o)})}catch(e){}}; // presence is a bonus: friends work without it
 export async function post(b,me,{db,env,now,out,no,sha,limit}){
@@ -31,10 +31,10 @@ export async function post(b,me,{db,env,now,out,no,sha,limit}){
     const mine=await db.prepare('SELECT ok FROM friends WHERE pid=? AND fid=?').bind(me.id,p.id).first(),his=await db.prepare('SELECT ok FROM friends WHERE pid=? AND fid=?').bind(p.id,me.id).first();
     if(mine&&mine.ok)return no('You are already friends.',409);if(await count(me.id)>=MAX)return no('Your friends list is full.',409);
     if(his){if(await count(p.id)>=MAX)return no('Their friends list is full.',409);await db.batch(link(p.id));await news(me.id,p.id);return L()}
-    // Somebody who blocked you is never told, and neither are you.
-    if(!await db.prepare('SELECT 1 AS x FROM blocks WHERE pid=? AND fid=?').bind(p.id,me.id).first()){
+    // Somebody who blocked you is never told, and neither are you: the request waits in your list like any other, and they do not see it.
+    {const shut=await db.prepare('SELECT 1 AS x FROM blocks WHERE pid=? AND fid=?').bind(p.id,me.id).first();
       if((await db.prepare('SELECT COUNT(*) AS n FROM friends WHERE pid=? AND ok=0').bind(me.id).first()).n>=30)return no('Too many requests are still waiting for an answer.',409);
-      const r=await db.prepare('INSERT OR IGNORE INTO friends(pid,fid,ok,at) VALUES(?,?,0,?)').bind(me.id,p.id,now).run();if(r.meta.changes)await push(env,'/tell',{ref:await mark(sha,p.id),m:{t:'friends',ask:me.name}})}
+      const r=await db.prepare('INSERT OR IGNORE INTO friends(pid,fid,ok,at) VALUES(?,?,0,?)').bind(me.id,p.id,now).run();if(r.meta.changes&&!shut)await push(env,'/tell',{ref:await mark(sha,p.id),m:{t:'friends',ask:me.name}})}
     return L()}
   if(!['yes','no','remove','block','unblock'].includes(b.do))return no('Bad request');
   const p=await byRef();if(!p)return L();

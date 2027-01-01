@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';import w from '../worker/index.js';import {fakeD1} from './d1.mjs';import {settle,moves,badPath} from '../worker/social.js';
+import assert from 'node:assert/strict';import w from '../worker/index.js';import {fakeD1} from './d1.mjs';import {settle,moves} from '../worker/social.js';
 import {decreeDefault,dayKey} from '../public/js/period.js';
 (await import('../worker/judge.js')).RULE.loose=true; // these runs are made up; tests/judge.mjs looks at real ones
 const env={DB:fakeD1()},real=Date.now;let shift=(8-((Math.floor(real()/864e5)+3)%7))*864e5-real()%864e5+36e5;Date.now=()=>real()+shift; // start on a Tuesday
@@ -14,9 +14,9 @@ assert.equal((await call('/api/duel/run',{id:d.id,ticket:await play('endless','c
 t=await play('endless','sharp');assert.equal((await call('/api/duel/run',{id:d.id,ticket:t,guest:G,run:RUN(12000)}))[0],200);assert.equal((await call('/api/duel/run',{id:d.id,ticket:t,guest:G,run:RUN(12500)}))[0],409);
 await call('/api/duel/run',{id:d.id,ticket:await play('endless','sharp'),guest:G,run:RUN(100)});i=(await call(`/api/duel?id=${d.id}&g=${G}`))[1];assert.deepEqual(i.runs.map(r=>[r.name,r.score,r.me]),[['',12000,1],['Neo',9000,0]]);assert.equal((await call('/api/duel?id=zzzzzzzzzz'))[0],404);assert.ok(!JSON.stringify(i).includes(neo.id));
 // ghost
-const path={w:[3,2],p:Buffer.from([1,2,3,4,5,6,7,8,9,10]).toString('base64')};assert.ok(!badPath(path));assert.ok(badPath({w:[9],p:path.p}));assert.equal((await call('/api/ghost',{auth:neo,path}))[0],403);
-let s=(await call('/api/submit',{mode:'daily',diff:'standard',ticket:await play('daily','standard'),auth:neo,run:RUN(8000)}))[1];assert.equal(s.ghost,true);assert.equal((await call('/api/ghost',{auth:neo,path}))[0],200);assert.deepEqual((await call('/api/ghost'))[1],{name:'Neo',score:8000,path});
-const tri=await reg('Trinity');s=(await call('/api/submit',{mode:'daily',diff:'standard',ticket:await play('daily','standard'),auth:tri,run:RUN(5000)}))[1];assert.ok(!s.ghost);assert.equal((await call('/api/ghost',{auth:tri,path}))[0],403);
+const path={w:[3,2],p:Buffer.from([1,2,3,4,5,6,7,8,9,10]).toString('base64')};
+let s=(await call('/api/submit',{mode:'daily',diff:'standard',ticket:await play('daily','standard'),auth:neo,run:RUN(8000)}))[1];assert.ok(s.all&&!s.ghost);assert.deepEqual(await call('/api/ghost',{auth:neo,path}),[200,{ok:true}]);assert.deepEqual((await call('/api/ghost'))[1],{none:true},'a path somebody sends is never shown to anybody; tests/judge.mjs looks at the real one');
+const tri=await reg('Trinity');s=(await call('/api/submit',{mode:'daily',diff:'standard',ticket:await play('daily','standard'),auth:tri,run:RUN(5000)}))[1];assert.ok(!s.ghost);
 // leagues
 assert.deepEqual([settle(0,1,30,9),settle(1,30,30,9),settle(1,15,30,9),settle(4,1,30,9),settle(0,30,30,9),settle(1,1,1,100),settle(0,1,1,400),settle(2,2,2,9)],[1,0,1,4,0,1,1,2]);assert.deepEqual(moves(30),{up:7,down:6});
 const ps=[];for(let k=0;k<33;k++)ps.push(await reg('P'+k+'x','ip'+k));for(const[k,p]of ps.entries())assert.equal((await call('/api/submit',{mode:'endless',diff:'sharp',ticket:await play('endless','sharp'),auth:p,run:RUN(1000+k*200)}))[0],200);
