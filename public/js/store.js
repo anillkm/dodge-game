@@ -7,16 +7,28 @@ import {makeRng,hash} from './rng.js';
 import {TIER_XP,TIERS,TITLE_AT,SEASONS,theme,tierOf,tierReward,until,soft as softScore} from './season.js';
 export {TIER_XP,TIERS,tierReward};
 import {KEY,DEF,priceOf} from './defaults.js';
-import {clean,ended} from './save.js';
+import {clean,ended,merge} from './save.js';
 const clone=o=>JSON.parse(JSON.stringify(o));
-function load(){let j=null;try{j=JSON.parse(localStorage.getItem(KEY))}catch(e){}const d=clean(j&&j.v===1?j:{},DEF);if(!j)try{if(matchMedia('(prefers-reduced-motion: reduce)').matches){d.set.fx=0}}catch(e){}return d}
-export const store=load();
+const read=()=>{try{return localStorage.getItem(KEY)}catch(e){return null}},parse=t=>{try{const j=JSON.parse(t);return j&&j.v===1?j:null}catch(e){return null}};
+// Two open tabs share one save. raw: what this tab last read or wrote. was: how the save looked then.
+let raw=read(),was=null;
+function load(){const j=parse(raw);const d=clean(j&&j.v===1?j:{},DEF);if(!j)try{if(matchMedia('(prefers-reduced-motion: reduce)').matches){d.set.fx=0}}catch(e){}return d}
+export const store=load();was=clone(store);
 export const onSave={fn:null}; // cloud sync listens here
-export function save(quiet){if(!quiet)store.mt=Date.now();try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}if(!quiet&&onSave.fn)onSave.fn()}
-export function replace(o){const n=clean(o,DEF);for(const k in store)delete store[k];Object.assign(store,n);save(true)}
-export function reset(){const{acct,nick,set,alt,moved}=store;for(const k in store)delete store[k];Object.assign(store,clean({acct,nick,set,alt,moved},DEF));refresh();save()} // the nickname stays yours
-export const exportCode=()=>{const{acct,...o}=store;const a=acct&&acct.key?{acct:{id:acct.id,key:acct.key}}:{acct:null};return'ESK1.'+btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({...o,...a}))))};
-export function importCode(t){try{const m=String(t).trim().match(/^ESK1\.([A-Za-z0-9+/=]+)$/);if(!m)return false;const j=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1]),c=>c.charCodeAt(0))));if(!j||j.v!==1||typeof j.xp!=='number'||!j.stats)return false;localStorage.setItem(KEY,JSON.stringify(clean(j,DEF)));return true}catch(e){return false}}
+export const onOther={fn:null}; // another tab changed the save
+const fill=n=>{const{set}=store,{keys}=set;for(const k in store)delete store[k];Object.assign(store,n);store.set=Object.assign(set,n.set,{keys:Object.assign(keys,n.set.keys)})}, // an open settings page holds on to these two
+put=()=>{try{const t=JSON.stringify(store);localStorage.setItem(KEY,t);raw=t}catch(e){}was=clone(store)};
+// Takes in what another tab wrote since. What both tabs earned adds up; a choice made here stays, any other choice is the other tab's.
+const OWN=['eq','set','mode','diff','title','ghost','goal','fits','fav','nick','acct','asked','reported'];
+export function catchUp(){
+  const t=read();if(!t||t===raw)return false;const j=parse(t);if(!j)return false;const o=clean(j,DEF),same=(k,x)=>JSON.stringify(k?store[k]:store)===JSON.stringify(k?x[k]:x);
+  if(same('',was))fill(clone(o));else{const m=merge(o,clone(store),priceOf,was);for(const k of OWN)m[k]=clone(same(k,was)?o[k]:store[k])??o[k];fill(m)}raw=t;was=o;return true}
+export function save(quiet){catchUp();if(!quiet)store.mt=Date.now();put();if(!quiet&&onSave.fn)onSave.fn()}
+export function replace(o){fill(clean(o,DEF));put()}
+if(typeof addEventListener!=='undefined')addEventListener('storage',e=>{if(e.key===KEY&&catchUp()&&onOther.fn)onOther.fn()});
+export function reset(){const{acct,nick,set,alt,moved}=store;replace({acct,nick,set,alt,moved});refresh();save()} // the nickname stays yours
+export const exportCode=()=>{const{acct,...o}=store;const a=acct&&acct.key?{acct:{id:acct.id,key:acct.key}}:{acct:null};let s='';const b=new TextEncoder().encode(JSON.stringify({...o,...a}));for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return'ESK1.'+btoa(s)};
+export function importCode(t){try{const m=String(t).trim().match(/^ESK1\.([A-Za-z0-9+/=]+)$/);if(!m)return false;const j=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1]),c=>c.charCodeAt(0))));if(!j||j.v!==1||typeof j.xp!=='number'||!j.stats)return false;replace(j);save();return true}catch(e){return false}}
 export const need=l=>300+l*150;
 export function levelOf(xp){let l=1;while(xp>=need(l)){xp-=need(l);l++}return{level:l,into:xp,need:need(l)}}
 export const today=()=>dayKey();

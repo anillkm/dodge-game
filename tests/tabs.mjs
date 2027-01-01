@@ -1,0 +1,39 @@
+// Things that once went wrong around a run: two tabs with one save, a key being changed, a nickname chosen after a run, a boss that fell during the tutorial, colours changed in a pause.
+// Usage: PW=... node tests/tabs.mjs [folder with the js files] [engines] [port]
+import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {spawn} from 'node:child_process';import path from 'node:path';
+const pw=createRequire(process.env.PW||import.meta.url)('playwright'),[site='public',eng='chromium,webkit,firefox',port='8631']=process.argv.slice(2),U=`http://localhost:${port}/`,sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const srv=spawn('node',['--no-warnings','tests/serve.mjs'],{cwd:path.resolve(import.meta.dirname,'..'),env:{...process.env,ROOT:path.resolve(site),PORT:port},stdio:'ignore'});process.on('exit',()=>srv.kill());for(let i=0;i<60;i++){try{await fetch(U);break}catch(e){await sleep(150)}}
+const SAVE={v:1,xp:100,tut:true,stats:{runs:3,coinsTotal:900},coins:900,asked:99,lid:'ab',mode:'endless',diff:'calm',set:{lang:'en',mute:true}};
+for(const e of eng.split(',')){const br=await pw[e].launch();
+  const ctx=async(o={})=>{const c=await br.newContext({viewport:{width:1280,height:800},serviceWorkers:'block'});await c.addInitScript(o=>{if(!localStorage.getItem('echoskim.v1'))localStorage.setItem('echoskim.v1',JSON.stringify(o))},{...SAVE,...o});return c};
+  const open=async(c,before)=>{const p=await c.newPage();p.err=[];p.setDefaultTimeout(15000);p.on('pageerror',x=>p.err.push(x.message));if(before)await before(p);await p.goto(U+'?test');await p.waitForSelector('.home .play');return p};
+  const play=async p=>{await p.click('.home .play');await p.waitForFunction(()=>__t.phase==='play');await sleep(250)},done=async(c,...ps)=>{for(const p of ps)assert.deepEqual(p.err,[]);await c.close()};
+  const disk=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('echoskim.v1'))),edit=(p,f)=>p.evaluate(async f=>{const S=await import('./js/store.js');(0,eval)(f)(S.store);S.save()},f);
+  { // what one tab earned stays when the other one saves, and choices follow the tab that made them
+    const c=await ctx(),p=await open(c),q=await open(c);
+    await edit(p,'s=>{s.xp+=5000;s.stats.runs+=7;s.stats.coinsTotal+=300;s.coins+=300;s.set.music=.25}');await q.waitForFunction(()=>__t.store.stats.runs===10,null,{timeout:5000});const w=await disk(p),X=w.xp,C=w.coins;assert.ok(X>=5100&&C>=1200);assert.ok((await q.innerText('.home')).includes(C.toLocaleString('en')),'the other tab shows the new coins at once');
+    await edit(q,'s=>{s.stats.runs+=1;s.diff="sharp"}');let d=await disk(q);assert.deepEqual([d.xp,d.stats.runs,d.coins,d.set.music,d.diff],[X,11,C,.25,'sharp']);
+  // both change something before they hear from each other
+    await p.evaluate(()=>{__t.store.xp+=40;__t.store.stats.coinsTotal+=40;__t.store.coins+=40;__t.store.set.sfx=.1});await edit(q,'s=>{s.xp+=2;s.stats.coinsTotal+=2;s.coins+=2;s.set.lang="en";s.mode="rush"}');await p.waitForFunction(()=>__t.store.mode==='rush',null,{timeout:5000});await edit(p,'s=>{}');d=await disk(p);
+    assert.deepEqual([d.xp,d.coins,d.mode,d.set.sfx,d.stats.runs],[X+42,C+42,'rush',.1,11],'nothing is lost and nothing counts twice');await sleep(200);assert.equal(await q.evaluate(()=>__t.store.xp),X+42);
+    // an open settings page keeps working after the other tab saved
+    await q.click('[data-a="open:settings"]');await edit(p,'s=>{s.xp+=1}');await q.waitForFunction(x=>__t.store.xp===x,X+43);await q.locator('[data-s=music]').evaluate(x=>{x.value='.6';x.dispatchEvent(new Event('input',{bubbles:true}));x.dispatchEvent(new Event('change',{bubbles:true}))});assert.equal((await disk(q)).set.music,.6);
+    // starting again in one tab is not undone by the other
+    await p.evaluate(async()=>(await import('./js/store.js')).reset());await q.waitForFunction(()=>__t.store.xp===0,null,{timeout:5000});await edit(q,'s=>{}');assert.equal((await disk(q)).xp,0);await done(c,p,q)}
+  { // a backup of a very big save, and a backup that is put back is not undone by the next save
+    const c=await ctx(),p=await open(c);const r=await p.evaluate(async()=>{const S=await import('./js/store.js');for(let i=0;i<120;i++)S.store.boards['event:'+i]=Array.from({length:20},(_,j)=>({name:'PlayerNickname',score:123456+j,wave:12,at:1798800000000+j}));S.store.xp=777;const t=S.exportCode();S.reset();const ok=S.importCode(t);S.save();return[ok,t.length>1e5,S.store.xp,JSON.parse(localStorage.getItem('echoskim.v1')).xp]});assert.deepEqual(r,[true,true,777,777]);await done(c,p)}
+  { // a key that was about to be changed is forgotten when the page closes; Ctrl, Alt and Cmd are refused
+    const c=await ctx(),p=await open(c);await p.click('[data-a="open:settings"]');await p.click('[data-a="key:dash"]');await p.click('[data-a="key:focus"]');assert.equal(await p.locator('kbd',{hasText:'Press a key'}).count(),1);await p.keyboard.press('ControlLeft');await p.waitForFunction(()=>/belong to the browser/.test(document.body.innerText));assert.equal(await p.evaluate(()=>__t.store.set.keys.focus),'ShiftLeft');
+    await p.click('[data-a="key:focus"]');await p.keyboard.press('KeyF');assert.equal(await p.evaluate(()=>__t.store.set.keys.focus),'KeyF');
+    await p.click('[data-a="key:dash"]');await p.click('[data-a=back]');await p.waitForSelector('.home .play');await play(p);await p.keyboard.press('KeyW');await sleep(150);assert.deepEqual(await p.evaluate(()=>[__t.phase,__t.UI.screen(),__t.store.set.keys.dash]),['play',null,'Space']);await done(c,p)}
+  { // the first nickname, chosen on the results page, sends the run that was just played
+    const c=await ctx({mode:'rush'}),p=await open(c);let sent=0;p.on('request',r=>{if(r.url().includes('/api/submit'))sent++});await play(p);await p.evaluate(()=>__t.g.finish(false));await p.waitForSelector('#rk2 [data-a=name]');
+    await p.click('#rk2 [data-a=name]');await p.click('[data-a=skip]');await p.waitForSelector('#rk2 [data-a=name]');assert.equal(sent,0);
+    await p.click('#rk2 [data-a=name]');await p.fill('#nm','Tabs '+e.slice(0,4));await p.click('#nf [type=submit]');await p.waitForFunction(()=>__t.UI.screen()==='results'&&!document.querySelector('#rk2 [data-a=name]')&&document.querySelector('#rk2').innerText.trim());assert.equal(sent,1);await done(c,p)}
+  { // a boss that fell while a new player was in the tutorial
+    const c=await ctx({tut:false,mode:'rival'}),p=await open(c,p=>p.route('**/api/rival*',r=>r.fulfill({json:{now:Date.now(),week:1,kind:0,rage:0,hp:0,max:1000,ends:Date.now()+3e8,fell:Date.now()-1e6,last:'',players:1,top:[],mine:null,won:false}})));await sleep(600);await p.click('.home .play');await p.click('#tip button');await p.waitForFunction(()=>__t.phase==='menu',null,{timeout:8000});assert.notEqual(await p.evaluate(()=>__t.g&&__t.g.mode),'rival');await done(c,p)}
+  { // new colours in a pause leave the world's current where it is, or the server could not confirm the run
+    const c=await ctx(),p=await open(c);await p.evaluate(()=>__t.begin({mode:'adventure',diff:'calm',world:3}));await p.waitForFunction(()=>{if(__t.g.state==='upgrade'&&__t.UI.screen()==='upgrade')__t.UI.upgrade.key('Digit1');return __t.g.well&&__t.g.well.a>0});const a=await p.evaluate(()=>{window.w0=__t.g.well;return __t.g.pal.accent});await p.evaluate(()=>document.querySelector('#b-pause').click());await p.waitForFunction(()=>__t.phase==='pause');
+    await p.click('[data-a="s"]');await p.locator('[data-s=colorblind]').evaluate(x=>x.click());await sleep(100);assert.deepEqual(await p.evaluate(()=>[__t.g.well===w0,__t.store.set.colorblind]),[true,true]);assert.ok(await p.evaluate(()=>__t.g.pal&&getComputedStyle(document.documentElement).getPropertyValue('--ac').trim()===__t.g.pal.accent),a);await done(c,p)}
+  await br.close();console.log('ok',e)}
+process.exit(0);

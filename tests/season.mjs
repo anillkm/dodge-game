@@ -41,7 +41,11 @@ if(!args[0]){
   const sum=(await q('SELECT SUM(pts) AS n FROM sea WHERE pid IN (?,?)',a.id,c.id).first()).n;await fold(env.DB,c.id,a.id);assert.equal((await q('SELECT SUM(pts) AS n FROM sea WHERE pid=?',a.id).first()).n,sum);assert.equal((await q('SELECT COUNT(*) AS n FROM sea WHERE pid=?',c.id).first()).n,0);
   await play(a,7000);const sql=(A,n='')=>execFileSync('node',['tools/moderate.mjs'],{env:{...process.env,ACTION:A,PLAYER:n}}).toString().trim();const h=await env.DB.prepare(sql('health')).first();assert.ok(h.season>=2&&h.lost_season===0,JSON.stringify(h));
   await env.DB.batch(wipe(env.DB,a.id));assert.equal((await q('SELECT COUNT(*) AS n FROM sea WHERE pid=?',a.id).first()).n,0);const d=await reg('Deniz');await play(d,8000);for(const s of sql('delete-player','Deniz').split(';').filter(x=>x.trim()))await env.DB.prepare(s).run();assert.equal((await q('SELECT COUNT(*) AS n FROM sea WHERE pid=?',d.id).first()).n,0,'moderation removes it too');
-  for(const x of['?past=1','?id=%27','?past=%3Cb%3E&id=__proto__'])assert.equal((await call('/api/season'+x))[0],200);Date.now=real;console.log('seasons, saves and ranking ok');process.exit(0)}
+  for(const x of['?past=1','?id=%27','?past=%3Cb%3E&id=__proto__'])assert.equal((await call('/api/season'+x))[0],200);
+  // the list of rounds already counted is tidied up after 31 hours, and a round from before that is not paid a second time
+  {const S=await import('../worker/season.js'),at=Date.now(),ask=now=>S.round({auth:1,c:'ZZZ999',no:1},{db:env.DB,env:{ROOMS:{idFromName:x=>x,get:()=>({fetch:async()=>Response.json({pts:900,at})})}},now,out:o=>o,no:e=>({e}),auth:async()=>({id:a.id}),limit:async()=>true});
+   assert.equal((await ask(at+1e3)).pts,900);assert.equal((await ask(at+2e3)).pts,0);await q('DELETE FROM used').run();assert.equal((await ask(at+33*36e5)).pts,0)}
+  Date.now=real;console.log('seasons, saves and ranking ok');process.exit(0)}
 // ---------- in browsers ----------
 const {createRequire}=await import('node:module');const pw=createRequire(process.env.PW||import.meta.url)('playwright'),[site,eng='chromium,webkit,firefox',port='8641']=args,U=`http://localhost:${port}/`;
 const srv=spawn('node',['--no-warnings','tests/serve.mjs'],{cwd:path.resolve(import.meta.dirname,'..'),env:{...process.env,ROOT:path.resolve(site),PORT:port},stdio:'ignore'});process.on('exit',()=>srv.kill());for(let i=0;i<60;i++){try{await fetch(U);break}catch(e){await sleep(150)}}

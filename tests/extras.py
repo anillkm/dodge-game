@@ -1,5 +1,6 @@
 """Daily gift, saving goal, trying an item, and the start watcher. Needs the test server on 8080."""
 from playwright.sync_api import sync_playwright as P
+# A made-up score cannot match its tape, so these runs are sent without one. The test server lets that through.
 U='http://localhost:8080/index.html?test'
 with P() as p:
     b=p.chromium.launch();g=b.new_page(viewport={'width':1148,'height':700});er=[];g.on('pageerror',lambda e:er.append(str(e)+str(e.stack)[:400]));g.goto(U);g.wait_for_function('window.__t')
@@ -14,5 +15,5 @@ with P() as p:
     def flaky(r):
         n[0]+=1;r.abort() if n[0]==1 else r.continue_()
     g.route('**/api/end',lambda r:r.abort());g.route('**/api/home*',lambda r:r.abort());g.route('**/api/submit',flaky);g.goto(U);g.wait_for_function('window.__t')
-    import random;g.evaluate("async n=>{const L=await import('/js/leaderboard.js');await L.setName(n);__t.store.tut=true;__t.store.mode='endless';__t.begin()}",'Ex'+str(random.randint(10**5,10**6)));g.wait_for_timeout(1200);g.evaluate("()=>{__t.g.score=300;__t.g.finish(false)}");g.wait_for_selector('#rk2 b',timeout=9000);assert 'World rank' in g.inner_text('#rk2'),'a blocked counter or one failed request must not cost the ranking'
+    import random;g.evaluate("async n=>{const L=await import('/js/leaderboard.js');await L.setName(n);__t.store.tut=true;__t.store.mode='endless';__t.begin()}",'Ex'+str(random.randint(10**5,10**6)));g.wait_for_timeout(1200);g.evaluate("()=>{__t.g.tape.bytes=()=>({get length(){throw 0},toString(){throw 0}});__t.g.score=300;__t.g.finish(false)}");g.wait_for_selector('#rk2 b',timeout=9000);assert 'World rank' in g.inner_text('#rk2'),'a blocked counter or one failed request must not cost the ranking'
     assert not er,er;b.close();print('extras ok')

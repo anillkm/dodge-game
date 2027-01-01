@@ -27,6 +27,8 @@ shift+=21*864e5;L=(await call('/api/league?id='+ps[5].id))[1];assert.equal(L.tie
 // hostile input never breaks the server
 for(const p of['/api/name','/api/start','/api/submit','/api/message','/api/report','/api/duel','/api/duel/run','/api/ghost','/api/end','/api/google','/api/account/save','/api/account/choose','/api/forget'])for(const b of[[],{},{auth:{id:{},key:[]}},{auth:{s:{}}},{name:{},mode:'__proto__',diff:'constructor',ticket:{},run:[],path:{w:'x'}},{ticket:'a.b.c.d.e',id:'x'.repeat(9000),message:{a:1},credential:{},nonce:[]}]){const r=await call(p,b,'h'+p);assert.ok(r[0]<500,p+JSON.stringify(b).slice(0,80)+r[0]+r[1].error)}
 for(const q of['?mode=constructor&diff=toString','?mode=endless&diff=calm&period=__proto__','?id=%27%22'])assert.ok((await call('/api/top'+q))[0]<500);
+// a friend challenge keeps its owner when two nicknames become one
+{const{fold}=await import('../worker/account.js'),x=(await call('/api/name',{name:'Fold one'}))[1].auth,y=(await call('/api/name',{name:'Fold two'}))[1].auth;await env.DB.prepare("INSERT INTO duels VALUES('ABCDEFGHJK',1,'endless','standard',0,'[]',?,?)").bind(x.id,Date.now()).run();await fold(env.DB,x.id,y.id);assert.equal((await env.DB.prepare("SELECT pid FROM duels WHERE id='ABCDEFGHJK'").first()).pid,y.id)}
 // counters
 const st={mode:'endless',diff:'calm',world:'cinder',wave:7,cause:'laser',secs:90.4};assert.equal((await call('/api/stat',st))[0],200);await call('/api/stat',st);for(const o of[{cause:'<b>'},{wave:-1},{world:'x'},{secs:'a'},{mode:'training'}])assert.equal((await call('/api/stat',{...st,...o}))[0],400);
 assert.deepEqual((await call('/api/numbers'))[1].rows,[{mode:'endless',diff:'calm',world:'cinder',wave:7,cause:'laser',n:2,secs:180}]);

@@ -27,8 +27,8 @@ let act={},cur=null,sel={world:0,drill:'lasers'},anim=[],G=null;
 export const selection=sel;export const setGo=g=>G=g;
 export function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2800)}
 export const form=(name,html,on)=>show(name,html,on);
-function show(name,html,on={}){cur=name;act=on;anim=[];ui.innerHTML=html;return ui}
-export const screen=()=>cur;export function hide(){cur=null;anim=[];ui.innerHTML=''}
+function show(name,html,on={}){captureKey(null);cur=name;act=on;anim=[];ui.innerHTML=html;return ui}
+export const screen=()=>cur;export function hide(){captureKey(null);cur=null;anim=[];ui.innerHTML=''}
 ui.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const[k,...v]=b.dataset.a.split(':');initAudio();sfx(k==='back'?'back':'ui');if(act[k])act[k](...v)});
 const left=ms=>{const h=Math.max(1,Math.ceil((ms-Date.now())/36e5));return h>=48?`${Math.floor(h/24)} days`:`${h} hour${h>1?'s':''}`};
 const bar=(f,c='')=>`<span class="bar" style="--p:${Math.max(0,Math.min(100,f*100))}%"><i${c?` style="background:${c}"`:''}></i></span>`;
@@ -343,7 +343,7 @@ function settings(go,backTo){
    <h3>Connection</h3><div class="set"><span>Connection test<small>Shows what works on this network, and the other addresses of the game</small></span><button class="btn" data-a="net">Test</button></div>
    <h3>Progress</h3><div class="row"><button class="btn" data-a="tut">Replay tutorial</button><button class="btn" data-a="wipe">Erase all progress</button></div>`,
    {back:backTo||(()=>go.home()),net:()=>netPage(kit,{toast},()=>settings(go,backTo),go),tut:()=>go.tutorial(),lang:switchLang,app:()=>addApp(()=>settings(go,backTo)),fx:v=>{s.fx=+v;save();G.theme();settings(go,backTo)},steer:v=>{s.drag=v==='1';save();settings(go,backTo)},wipe:()=>{const b=ui.querySelector('[data-a=wipe]');if(b.dataset.sure){reset();G.theme();toast('Progress erased. Your nickname is still yours.');go.home()}else{b.dataset.sure=1;b.textContent='Tap again to erase everything'}},
-    key:k=>{const b=ui.querySelector(`[data-a="key:${k}"] kbd`);b.textContent='Press a key';captureKey(code=>{if(code!=='Escape'||k==='pause'){const o=Object.keys(s.keys).find(x=>s.keys[x]===code);if(o&&o!==k)s.keys[o]=s.keys[k];s.keys[k]=code;save()}settings(go,backTo)})}},go);
+    key:k=>{const b=ui.querySelector(`[data-a="key:${k}"] kbd`);for(const q of Object.keys(KN))ui.querySelector(`[data-a="key:${q}"] kbd`).textContent=kl(s.keys[q]);b.textContent='Press a key';captureKey(code=>{if(/^(Control|Meta|Alt|OS)/.test(code))toast('Ctrl, Alt and Cmd belong to the browser. Pick another key.');else if(code!=='Escape'||k==='pause'){const o=Object.keys(s.keys).find(x=>s.keys[x]===code);if(o&&o!==k)s.keys[o]=s.keys[k];s.keys[k]=code;save()}settings(go,backTo)})}},go);
   ui.querySelectorAll('[data-s]').forEach(e=>e.oninput=()=>{const k=e.dataset.s;s[k]=e.type==='checkbox'?e.checked:+e.value;save();G.layout();if(['music','sfx','ui','mute'].includes(k)){initAudio();setVolume({music:s.music,sfx:s.sfx,ui:s.ui,mute:s.mute});if(k==='sfx')sfx('graze',1);if(k==='ui')sfx('ui')}});
 }
 // ---------- run screens ----------
@@ -371,7 +371,7 @@ export function results(run,rec,o,go,tk){
    ${got.length?`<div class="got">${got.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`:''}
    ${o.mode==='endless'&&o.diff!=='hairline'&&!o.duel?'<p class="rule">Only Endless on Hairline counts for the main menu message.</p>':''}
    <div class="row" style="margin-top:18px"><button class="play" data-a="again" style="flex:1">Go again</button></div><div class="row" style="margin-top:10px"><button class="btn" data-a="home" style="flex:1">Menu</button>${o.mode==='training'?'':o.mode==='rival'?'<button class="btn" data-a="rival" style="flex:1">Damage and monuments</button>':o.duel?'<button class="btn" data-a="re" style="flex:1">Rematch</button>':`<button class="btn ${o.rematch?'sun':''}" data-a="duel" style="flex:1">${o.rematch?'Send the rematch':'Challenge a friend'}</button>`}</div></div></div>`,
-   {again:go.restart,home:go.home,rival:()=>{go.home();rivalPage(go)},name:()=>askName(()=>go.home()),write:()=>writeMessage(()=>go.home()),re:()=>go.rematch(o),duel:async()=>{const b=ui.querySelector('[data-a=duel]'),again=()=>{results(run,{...rec},o,go,tk);const e=$('#rk2');if(e&&o.note)rankNote(o.note)};if(o.link){sendLink(o.link,run.score,again);return}b.disabled=true;try{o.link=await X.duelCreate(run,o,await tk);sendLink(o.link,run.score,again)}catch(e){b.disabled=false;sfx('denied');toast(e.message)}}});
+   {again:go.restart,home:go.home,rival:()=>{go.home();rivalPage(go)},name:()=>askName(ok=>{results(run,{...rec},o,go,tk);ok?go.rank(run,o,tk):rankNote(o.note,o)}),write:()=>writeMessage(()=>go.home()),re:()=>go.rematch(o),duel:async()=>{const b=ui.querySelector('[data-a=duel]'),again=()=>{results(run,{...rec},o,go,tk);const e=$('#rk2');if(e&&o.note)rankNote(o.note)};if(o.link){sendLink(o.link,run.score,again);return}b.disabled=true;try{o.link=await X.duelCreate(run,o,await tk);sendLink(o.link,run.score,again)}catch(e){b.disabled=false;sfx('denied');toast(e.message)}}});
   if(o.rematch&&!o.toldRe){o.toldRe=1;setTimeout(()=>toast('Send this run back to your friend'),700)}
   requestAnimationFrame(()=>requestAnimationFrame(()=>{const b=$('#xb');b&&b.style.setProperty('--p',L.into/L.need*100+'%')}));
 }

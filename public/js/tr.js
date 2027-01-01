@@ -489,6 +489,7 @@ Focus = Odaklan
 Pause = Duraklat
 Restart run = Oyunu yeniden başlat
 Press a key = Bir tuşa bas
+Ctrl, Alt and Cmd belong to the browser. Pick another key. = Ctrl, Alt ve Cmd tarayıcıya ait. Başka bir tuş seç.
 Space = Boşluk
 Escape = Esc
 Left Shift = Sol Shift

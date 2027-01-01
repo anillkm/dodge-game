@@ -1,8 +1,9 @@
 """Friend challenges, the daily ghost and leagues in real browsers. Needs the test server on 8080."""
 import asyncio,random
 from playwright.async_api import async_playwright
+# A made-up score cannot match its tape, so these runs are sent without one. The test server lets that through.
 U='http://localhost:8080/index.html?test'
-END="s=>{const g=__t.g;g.score=s;g.killer='bullet';g.finish(false)}"
+END="s=>{const g=__t.g;if(g.tape)g.tape.bytes=()=>({get length(){throw 0},toString(){throw 0}});g.score=s;g.killer='bullet';g.finish(false)}"
 async def main():
     async with async_playwright() as p:
         b=await p.chromium.launch();errs=[]

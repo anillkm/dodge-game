@@ -11,7 +11,7 @@ with P() as p:
             k=R.random()
             try:
                 if k<.62:
-                    a=g.evaluate("r=>{const l=[...document.querySelectorAll('button:not([disabled])')].filter(b=>b.offsetParent&&!/lang|reset|wipe|^del$|out$|delete|forget|google|import|file/.test(b.dataset.a||''));if(!l.length)return null;const b=l[Math.floor(r*l.length)];const n=b.dataset.a||b.id;b.click();return n}",R.random());log.append(a)
+                    a=g.evaluate("r=>{const l=[...document.querySelectorAll('button:not([disabled])')].filter(b=>b.offsetParent&&!/lang|reset|wipe|^del$|out$|delete|forget|google|import|file|^goto/.test(b.dataset.a||''));if(!l.length)return null;const b=l[Math.floor(r*l.length)];const n=b.dataset.a||b.id;b.click();return n}",R.random());log.append(a)
                 elif k<.8:x=R.choice(['Escape','Space','KeyP','KeyR','ArrowLeft','ArrowUp','Enter','Tab','Digit1','KeyM']);log.append(x);g.keyboard.press(x)
                 elif k<.86:log.append('end');g.evaluate("()=>{const g=__t.g;if(document.body.classList.contains('playing')&&g.state==='play'){g.score+=Math.random()*9000;g.finish(Math.random()<.3)}}")
                 elif k<.9:log.append('size');g.set_viewport_size({'width':R.choice([w,h,360,820]),'height':R.choice([h,w,640,1180])})

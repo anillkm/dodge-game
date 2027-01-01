@@ -25,6 +25,7 @@ jobs:
           - { name: from inside another app, eng: 'chromium webkit', run: 'node --no-warnings tests/inapp.mjs $SITE chromium,webkit' }
           - { name: titles, run: 'node --no-warnings tests/titles.mjs $SITE' }
           - { name: seasons, run: 'node --no-warnings tests/season.mjs $SITE' }
+          - { name: two tabs and the results page, run: 'node --no-warnings tests/tabs.mjs public chromium,webkit,firefox' }
           - { name: top ten in the menu, run: 'node --no-warnings tests/menutop.mjs $SITE' }
           - { name: eight in a room, run: 'node --no-warnings tests/crew.mjs http://localhost:8080/ chromium && node --no-warnings tests/crew.mjs http://localhost:8080/ firefox --only=phone,desk && node --no-warnings tests/crew.mjs http://localhost:8080/ webkit --only=phone,desk' }
           - { name: open rooms and counters, run: 'node --no-warnings tests/rooms.mjs http://localhost:8080/' }

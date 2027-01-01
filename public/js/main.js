@@ -3,12 +3,12 @@ import {Bullet,Wall,S} from './hazards.js';
 import {WORLDS,DIFFS,UPGRADES,CURSES} from './content.js';
 import {lot,weekNo} from './period.js';
 import {CH} from './challenges.js';
-import {themeOf} from './themes.js';import {negStyle} from './themes.js';
+import {themeOf,negStyle,applyTheme,negative} from './themes.js';
 import {setFx,soft,setStyle,style} from './draw.js';
 import {botInput} from './bot.js';
 import {input,poll,pollMenu,on,setView,setPlaying,setPlayer,clearInput} from './input.js';
 import {backdrop,frame,outer,hourClock} from './backdrop.js';
-import {store,save,record,today,refresh,event,auraId,bestKey} from './store.js';
+import {store,save,record,today,refresh,event,auraId,bestKey,onOther} from './store.js';
 import {find,kit} from './cosmetics.js';
 import {hash} from './rng.js';
 import {Tape} from './tape.js';
@@ -33,7 +33,9 @@ let g=null,phase='menu',W=0,H=0,dpr=1,q=1,view={x:0,y:0,k:1},last=0,ticket=null,
 let trial=null;const eqp=()=>({...store.eq,...trial}); // trial: something from the shop, worn for one practice run
 let odd=false;const strange=()=>location.hostname==='localhost'&&window.__odd!==undefined?!!window.__odd:new Date().getHours()===0;
 function turn(){const v=strange();if(v!==odd){odd=v;setMix({odd});theme()}return odd}
-function theme(){const e=eqp(),t=themeOf(e.theme);setFx(store.set.fx);document.documentElement.dataset.fx=style.fx;setStyle(odd?{...t,...negStyle(t)}:t);setVoice({...t.voice,...(find('skin',e.skin).snd?{skin:find('skin',e.skin).snd}:{}),die:find('burst',e.burst).die||find('skin',e.skin).die});UI.applyThemeUI(odd);if(g){g.o.cos=cos();g.setWorld(g.wi)}}
+function theme(){const e=eqp(),t=themeOf(e.theme);setFx(store.set.fx);document.documentElement.dataset.fx=style.fx;setStyle(odd?{...t,...negStyle(t)}:t);setVoice({...t.voice,...(find('skin',e.skin).snd?{skin:find('skin',e.skin).snd}:{}),die:find('burst',e.burst).die||find('skin',e.skin).die});UI.applyThemeUI(odd);if(g){g.o.cos=cos();recolor()}}
+// New colours for a run that is going on. Only the colours: starting the world again would move its current, and the server could not confirm the run.
+function recolor(){const p=applyTheme(g.cos.theme,g.world,store.set.colorblind);g.pal=g.o.odd?negative(p):p;document.documentElement.style.setProperty('--ac',g.pal.accent)}
 function layout(){const r=document.documentElement,s=store.set;r.classList.toggle('lefty',s.lefty);r.style.setProperty('--ds',Math.max(80,Math.min(160,s.dsize||104))+'px');r.style.setProperty('--da',Math.max(.3,Math.min(1,s.dalpha||1)))}
 const cos=()=>{const e=eqp();return{skin:e.skin,trail:e.trail,burst:e.burst,color:find('color',e.color).hex,theme:e.theme,aura:auraId(e)}};
 // ---------- sizing: the arena is drawn wherever the visible .slot sits ----------
@@ -44,7 +46,7 @@ addEventListener('resize',()=>{size()});
 // ---------- flow ----------
 function attract(i=Math.floor(Math.random()*5)){
   turn();g=new Game({odd,mode:'adventure',world:i,diff:DIFFS[1],cos:cos(),settings:store.set,hooks:{upgrade:(l,x)=>x.choose(0),over:()=>setTimeout(()=>phase==='menu'&&attract(),0)}});g.s.maxHp=g.hp=9;g.plan=[];setTrack('menu');setMix({intensity:.35,duck:1,rate:1,low:false});document.documentElement.style.setProperty('--ac',g.pal.accent)}
-const go={online:()=>O.page(),idle:()=>phase!=='play'&&phase!=='pause',extra:()=>{const d=UI.decree(),r=UI.rival();return{rule:d?d.id:'',...(r?{boss:r.kind%4}:{})}},
+const go={rank:(run,o,tk)=>Promise.resolve(tk).then(t=>submit(run,o.mode,o.diff,t,o)).then(r=>{if(r.ghost&&o.way)X.sendGhost(o.way);if(opts===o&&phase==='results')UI.rankNote(r,o)}),online:()=>O.page(),idle:()=>phase!=='play'&&phase!=='pause',extra:()=>{const d=UI.decree(),r=UI.rival();return{rule:d?d.id:'',...(r?{boss:r.kind%4}:{})}},
  // The room is gone. A run that is still going ends here, unless its results are already on the screen.
  leaveRun(){if(phase==='results'&&UI.screen()==='netres')return false;if(opts&&opts.net&&phase==='play')payNet();N.net.game=null;return true},theme,layout,placed:()=>place(),home(){if(fresh())return;Bar.draw(null);document.body.classList.remove('fated','watching');if(trial){trial=null;g=null;theme()}phase='menu';tut=null;clearInput();$('#hud').hidden=$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');document.body.classList.remove('playing');setTrack('menu');setMix({intensity:.35,duck:1,rate:1,low:false});UI.home(go);O.dot();O.showAsk();if(!g||!g.menu||g.state==='over')attract();g.menu=true;place()},
  preview:i=>{attract(i);g.menu=true},play(){if(!store.tut&&store.mode!=='training')go.tutorial(true);else{const w=store.mode==='daily'&&UI.readyDecree();w?w.then(()=>phase==='menu'&&begin()):fight()}},restart(){const o=opts;if(o.mode==='rival'){fight(o);return}begin(o);if(trial)g.mult=2.4},resume(){if(phase!=='pause')return;UI.hide();phase='play';clearInput();setMix({duck:1});last=performance.now();hold()},tutorial:t=>startTut(t),duel(d){const o={mode:d.mode,diff:d.diff,world:d.world,seed:d.seed,mods:d.mods,duel:d};store.tut?begin(o):startTut(o)},tryOn(k,id){trial={[k]:id,...k==='skin'&&kit(find(k,id))};theme();begin({mode:'training',diff:'calm',drill:'bullets',world:0,trial:true});g.mult=2.4;hooks.banner(find(k,id).name,'Graze to see every form',2.2)},rematch(o){begin({...o,duel:null,rematch:true})}};
@@ -88,7 +90,7 @@ let bt;const hooks={sfx,cue,fate(k){document.body.classList.toggle('fated',!!k);
  async over(run,x){
   document.body.classList.remove('fated');if(phase!=='play')return;if(opts.mode==='adventure'){const reach=Math.min(4,run.win?4:Math.floor((x.wave-1)/5));if(reach>store.world)store.world=reach}
   run.cause=x.killer||'';phase='results';document.body.classList.remove('playing');clearInput();setMix({duck:.55,low:false,rate:1,intensity:.3});const o=opts,tk=ticket,rec=record(run,o.mode,o.diff,o.day,!!o.duel),path=x.path&&x.path.b.length?X.packPath(x.path):null;if(o.mode!=='training')X.count(run,o,run.win?'win':x.killer||'other');if(!o.duel)saveLocal(run,o.mode,o.diff,o.day);if(path)X.keepGhost(path,run.score,o.day);await adBreak('results');
-  const fin=()=>{UI.results(run,rec,o,go,tk);place();if(o.duel){Promise.resolve(tk).then(t=>X.duelRun(run,o,t)).then(r=>{if(opts===o&&phase==='results')UI.duelNote(r,o,go)}).catch(e=>UI.duelNote({error:e.message},o,go));return}Promise.resolve(tk).then(t=>submit(run,o.mode,o.diff,t,o)).then(r=>{if(r.ghost&&path)X.sendGhost(path);if(opts===o&&phase==='results')UI.rankNote(r,o)})};
+  const fin=()=>{UI.results(run,rec,o,go,tk);place();if(o.duel){Promise.resolve(tk).then(t=>X.duelRun(run,o,t)).then(r=>{if(opts===o&&phase==='results')UI.duelNote(r,o,go)}).catch(e=>UI.duelNote({error:e.message},o,go));return}o.way=path;go.rank(run,o,tk)};
   if(!store.acct&&store.stats.runs>=Math.max(2,store.asked||0))UI.askName(fin);else fin();if(rec.pb&&rec.old)sfx('record');else if(rec.L1.level>rec.L0.level||rec.fresh.length)sfx('unlock');
  }};
 // ---------- tutorial ----------
@@ -101,7 +103,7 @@ const TS=[
  {t:'Dash through the wall',d:()=>(touch()?'Tap Dash, or tap with a second finger, while moving into it.':`Press ${kn('dash')} while moving into it.`)+' You are untouchable mid-dash.',start(){tut.n=g.run.phase;tut.w=0;g.clearHazards(true)},run(dt){tut.w-=dt;if(tut.w<=0){tut.w=4.2;g.add(new Wall({side:g.player.x>400?0:1,warn:1.2,v:190,gaps:[]}))}return g.run.phase>tut.n}},
  {t:'This is your Echo',d:()=>'It walks the path you just took. Touching it hurts. Skim past it twice for a big bonus.',start(){tut.n=g.run.echo;g.clearHazards(true);g.tut=true;g.echoClock=9},run(){return g.run.echo-tut.n>=2}},
 ];
-function next(){tut.i++;const s=TS[tut.i];if(!s){const th=tut.then;store.tut=true;save();$('#tip').hidden=true;tut=null;sfx('win');if(th){hooks.banner('You are ready','',1);const x=g;setTimeout(()=>{if(g===x&&phase==='play')begin(th===true?undefined:th)},1100)}else go.home();return}
+function next(){tut.i++;const s=TS[tut.i];if(!s){const th=tut.then;store.tut=true;save();$('#tip').hidden=true;tut=null;sfx('win');if(th){hooks.banner('You are ready','',1);const x=g;setTimeout(()=>{if(g===x&&phase==='play')th===true?fight():begin(th)},1100)}else go.home();return}
   tut.w=0;s.start();const e=$('#tip');e.hidden=false;e.innerHTML='<b></b><span></span><button>Skip tutorial</button>';e.children[0].textContent=s.t;e.children[1].textContent=s.d();e.children[2].onclick=()=>{tut.i=TS.length;next()}}
 // ---------- HUD ----------
 const FN=b=>g.me?T('You'):b.d.name;
@@ -158,6 +160,7 @@ on('restart',()=>{if(phase==='results'&&UI.screen()==='results'||phase==='play'&
 on('blur',()=>{if(phase==='play'&&!opts.net&&g.state==='play')pause()});
 on('mute',()=>{const v=store.set;v.mute=!v.mute;save();setVolume({mute:v.mute});UI.toast(v.mute?'Sound off':'Sound on')});on('nav',(d,side)=>{if(!(side&&UI.nudge(d)))UI.moveFocus(d)});on('ok',()=>{const a=document.activeElement;if(a&&a!==document.body&&a.click)a.click();else UI.moveFocus(1)});
 on('key',(e,code)=>{if(phase!=='play'&&/^Arrow/.test(code)&&UI.arrow(code)){e.preventDefault();return}if(UI.screen()==='upgrade')UI.upgrade.key(code);if((code==='Enter'||code==='Space')&&(document.activeElement===document.body||!document.activeElement)){if(UI.screen()==='home')go.play();else if(UI.screen()==='results'&&code==='Enter')go.restart()}});
+onOther.fn=()=>{const v=store.set;setVolume({music:v.music,sfx:v.sfx,ui:v.ui,mute:v.mute});layout();theme();if(phase==='menu'&&UI.screen()==='home')UI.home(go)};
 $('#b-pause').onclick=pause;crewReady();UI.setGo(go);document.addEventListener('visibilitychange',()=>{suspendAudio(document.hidden);if(document.hidden&&!(opts&&opts.net))pause();last=performance.now()});
 if(matchMedia('(pointer:coarse)').matches)document.documentElement.classList.add('touch');
 theme();layout();size();go.home();if(signedIn())sync();else if(store.nick&&!store.acct){const again=n=>store.nick&&!store.acct&&setName(store.nick).catch(e=>{if(!e.status&&n<20)setTimeout(()=>again(n+1),6e3+n*4e3)});again(0)} // the nickname was chosen while the server was out of reach
