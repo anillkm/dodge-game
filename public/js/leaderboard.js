@@ -42,7 +42,8 @@ export const topTen=(mode,diff,period)=>call(`/api/top?mode=${mode}&diff=${dOf(m
 export const seasonTop=()=>call('/api/season?id='+id());
 export const seasonPast=()=>call('/api/season?past=1&id='+id());
 // Tells the server which online round just ended. The room itself says what it was worth.
-export async function seasonRound(c,no){if(!store.acct||!c)return;for(let i=0;i<3;i++)try{return await call('/api/season/round',{auth:store.acct,c,no},true)}catch(e){if(e.status&&e.status<500)return;await new Promise(r=>setTimeout(r,2000+i*3000))}}
+// The room first plays the round again, so the answer may take a moment.
+export async function seasonRound(c,no){if(!store.acct||!c)return;for(let i=0;i<6;i++){await new Promise(r=>setTimeout(r,i?2000+i*2000:900));try{const r=await call('/api/season/round',{auth:store.acct,c,no},true);if(!r.wait)return r}catch(e){if(e.status&&e.status<500)return}}}
 export const rivalInfo=()=>call('/api/rival?id='+id());
 export const monumentInfo=()=>call('/api/monuments?id='+id());
 export const sendWord=(week,words)=>call('/api/word',{auth:store.acct,week,words});
