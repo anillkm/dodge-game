@@ -25,7 +25,7 @@ async function league(db,env,pid,now){
 // ---- ghosts ----
 export const badPath=(p,time)=>{if(!p||!Array.isArray(p.w)||p.w.length>200||p.w.some(n=>!Number.isInteger(n)||n<0||n>9000)||typeof p.p!=='string'||p.p.length>40000||!/^[A-Za-z0-9+/]*=*$/.test(p.p))return true;const n=p.w.reduce((a,b)=>a+b,0),b=Math.floor(p.p.replace(/=+$/,'').length*3/4);return b!==n*2||time!=null&&n>time*10+60};
 const CAUSE=/^[a-z_]{2,16}(\+[a-z_]{2,16})?$/;
-export async function get(path,sp,{db,env,now,out,no,sha}){
+export async function get(path,sp,{db,env,now,out,no,sha,held=(k,ms,f)=>f()}){
   if(path==='/api/league')return out(await league(db,env,sp.get('id')||'',now));
   if(path==='/api/ghost'){const g=await db.prepare('SELECT g.score,g.path,p.name FROM ghosts g JOIN players p ON p.id=g.pid WHERE g.day=? AND p.banned=0').bind(dayKey(now)).first();return out(g?{name:g.name,score:g.score,path:JSON.parse(g.path)}:{none:true})}
   if(path==='/api/duel'){
@@ -33,7 +33,7 @@ export async function get(path,sp,{db,env,now,out,no,sha}){
     const me=sp.get('g')?'g'+(await sha('guest'+sp.get('g'))).slice(0,20):sp.get('p')||'',runs=(await db.prepare("SELECT r.score,r.wave,r.pid=? AS me,r.pid=? AS host,COALESCE(p.name,'') AS name FROM duel_runs r LEFT JOIN players p ON p.id=r.pid WHERE r.duel=? AND COALESCE(p.banned,0)=0 ORDER BY r.score DESC,r.at LIMIT 20").bind(me,d.pid,id).all()).results;
     return out({id,seed:d.seed,mode:d.mode,diff:d.diff,world:d.world,mods:JSON.parse(d.mods),runs});
   }
-  if(path==='/api/numbers'){const w=weekNo(now),n=Math.min(26,Math.max(1,sp.get('weeks')|0||4));return out({weeks:n,rows:(await db.prepare('SELECT mode,diff,world,wave,cause,SUM(n) AS n,SUM(secs) AS secs FROM ends WHERE week>? GROUP BY mode,diff,world,wave,cause').bind(w-n).all()).results})}
+  if(path==='/api/numbers'){const w=weekNo(now),n=Math.min(26,Math.max(1,sp.get('weeks')|0||4));return out({weeks:n,rows:await held('numbers'+n,6e5,async()=>(await db.prepare('SELECT mode,diff,world,wave,cause,SUM(n) AS n,SUM(secs) AS secs FROM ends WHERE week>? GROUP BY mode,diff,world,wave,cause').bind(w-n).all()).results)})}
   return null;
 }
 export async function post(path,b,{db,now,out,no,sha,auth,limit,me,ticket,plausible,take,champPid,verdict}){

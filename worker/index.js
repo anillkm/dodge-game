@@ -83,12 +83,16 @@ function ipOf(req,env){const h=req.headers,own=h.get('cf-connecting-ip')||'local
 export const netOf=ip=>{if(!ip.includes(':'))return ip;const v4=ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);if(v4)return v4[1];const[a,b]=ip.toLowerCase().split('::'),l=a?a.split(':'):[],r=b?b.split(':'):[];while(b!==undefined&&l.length+r.length<8)l.push('0');return[...l,...r].slice(0,4).map(x=>x.replace(/^0+(?=.)/,'')).join(':')+'::'};
 // Addresses are only ever stored as a salted hash that changes daily.
 const who=async(req,now)=>(await sha(secret+dayKey(now)+netOf(req.ip))).slice(0,24);
-// A flood from one address is turned away before it costs anything. Counted in memory, for a minute at a time; whole mobile networks share an address, so the line is high.
-const seen=new Map();let seenAt=0;export const FLOOD={max:900,dear:240};
-function flood(k,max,now){if(now-seenAt>6e4||now<seenAt||seen.size>2e4){seen.clear();seenAt=now}const n=(seen.get(k)||0)+1;seen.set(k,n);return n>max}
+// A flood from one address is turned away before it costs anything. Counted in memory: looking (get), writing (dear) and rooms over plain requests (poll) for a minute each, and all but the rooms for a day.
+// Measured: a page whose menus are clicked through without a pause asks 100 times a minute, quick restarts 75 times. Whole mobile networks share an address, so the lines stay well above that.
+export const FLOOD={get:300,dear:240,poll:1800,day:8000};
+const seen=new Map(),spent=new Map(),ROOM=2e4,keep1=(m,k,v)=>{if(!m.has(k)&&m.size>=ROOM)m.delete(m.keys().next().value);m.set(k,v)}; // full: the oldest goes
+const count=(k,span,now)=>{const o=seen.get(k),n=o&&now>=o[0]&&now-o[0]<span?[o[0],o[1]+1]:[now,1];keep1(seen,k,n);return n[1]};
+function flood(net,path,post,now){const poll=path==='/api/online/poll',k=poll?'poll':post?'dear':'get';return count(k+net,6e4,now)>FLOOD[k]||!poll&&count('day'+net,864e5,now)>FLOOD.day}
 // Only the game's own addresses may talk to the server from a page.
 export const okOrigin=(o,url)=>!o||o===url.origin||SITES.some(s=>s.url===o+'/')||url.hostname==='localhost'&&/^http:\/\/localhost(:\d+)?$/.test(o);
-async function limit(db,k,max,now){const r=await db.prepare('INSERT INTO rate(k,n,at) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1 RETURNING n').bind(k,now).first();return r.n<=max}
+// A limit that is used up is remembered, so whoever goes on asking does not reach the database any more. Every key here lasts a day.
+async function limit(db,k,max,now){const till=spent.get(k);if(till>now&&till-now<=864e5)return false;const r=await db.prepare('INSERT INTO rate(k,n,at) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1 RETURNING n').bind(k,now).first();if(r.n>=max)keep1(spent,k,now+864e5);return r.n<=max}
 // How long somebody has played today can never be more than the time that has passed since their first run began. Runs that only fit side by side are ranked, but add nothing to the season, the league or the Rival Boss.
 // One row a day keeps both the number of runs and their seconds (number * a million + seconds).
 async function played(db,pid,time,ts,now){const s=Math.min(3e5,Math.ceil(time)),r=await db.prepare('INSERT INTO rate(k,n,at) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET n=n+excluded.n,at=MIN(at,excluded.at) RETURNING n,at').bind('r'+pid+dayKey(ts),1e6+s,ts).first();return{n:Math.floor(r.n/1e6),ok:r.n%1e6<=(now-r.at)/1e3+60}}
@@ -134,13 +138,17 @@ async function rankOf(db,board,period,pid){
   return{...await rank(db,{from:'best b',where:'b.board=? AND b.period=?',v:'b.score',at:'b.at',pid:'b.pid'},[board,period],board+':'+period,me.score,me.at),...me};
 }
 const path0=u=>u.pathname;
+// What somebody sends, never read further than this path allows.
+const BIG=N0({'/api/account/save':4e5,'/api/move':9e5,'/api/ghost':5e4,'/api/submit':3e6,'/api/judge':4e5,'/api/duel':3e6,'/api/duel/run':3e6});
+async function body(req,max){if(+req.headers.get('content-length')>max*3)return null;if(!req.body)return'';const rd=req.body.getReader(),d=new TextDecoder();let s='';for(;;){const{done,value}=await rd.read();if(done)break;s+=d.decode(value,{stream:true});if(s.length>max){await rd.cancel().catch(()=>{});return null}}return s+d.decode()}
+const CHANGES=/^\/api\/(submit|name|forget|title|google|word|account\/(choose|delete))$/; // after these a kept list may be wrong
 async function api(req,env,url){
   if(req.method==='OPTIONS')return new Response(null,{headers:H});
   if(path0(url)==='/api/ping')return out({echoskim:1,now:Date.now(),sites:SITES.map(s=>s.url),...(env.SIDE?{side:1}:{})}); // is this way open? Costs no database
   if(path0(url)==='/api/online/echo')return friends.echo(req,no);
-  const now=Date.now(),path=url.pathname,sp=url.searchParams,net=netOf(req.ip);if(flood(net,FLOOD.max,now)||req.method==='POST'&&path!=='/api/online/poll'&&flood('p'+net,FLOOD.dear,now))return no('Too many requests. Wait a moment.',503); // 503: the page keeps the score and sends it later
-  const db=env.DB;if(!db)return no('No database',503);await setup(db);if(!told&&!env.SIDE){await tell(db,env)}if(req.method==='POST'&&!/^\/api\/(start|online|stat|end|nonce)/.test(path))kept.clear();const online={db,env,now,out,no,sign,same,sha:s=>sha(secret+s),auth:a=>auth(db,a),limit:async(k,n)=>limit(db,k+await who(req,now),n,now),ip:async()=>(await who(req,now)).slice(0,12)};
-  if(req.method==='GET'){
+  const now=Date.now(),path=url.pathname,sp=url.searchParams,net=netOf(req.ip);if(flood(net,path,req.method==='POST',now))return no('Too many requests. Wait a moment.',503); // 503: the page keeps the score and sends it later
+  const db=env.DB;if(!db)return no('No database',503);await setup(db);if(!told&&!env.SIDE){await tell(db,env)}const online={db,env,now,out,no,sign,same,sha:s=>sha(secret+s),auth:a=>auth(db,a),limit:async(k,n)=>limit(db,k+await who(req,now),n,now),ip:async()=>(await who(req,now)).slice(0,12)};
+  if(req.method==='GET'){const held=async(k,ms,f)=>{let h=kept.get(k);if(env.NOCACHE||!h||now-h.at>ms||now<h.at){h={at:now,rows:await f()};if(kept.size>200)kept.clear();kept.set(k,h)}return h.rows}; // the same list for everybody, read once in a while
     if(path==='/api/home'){const c=await champion(db,now);const f=(await db.prepare('SELECT p.name FROM fates f JOIN players p ON p.id=f.pid WHERE f.at>? AND p.banned=0 ORDER BY f.at DESC LIMIT 3').bind(now-864e5).all()).results.map(x=>x.name);const mine=!!(c&&sp.get('id')===c.pid),dy=await decree(db,dayKey(now)),x=mine&&c.wrote?await decree(db,dayKey(now+864e5)):null;return out({now,champion:pub(c),mine,maker:await titles.maker(db,env),fates:f,decree:dy&&{day:dy.day,rule:dy.rule,by:dy.by},...(x?{next:{options:decreeChoices(x.day),pick:x.chosen?x.rule:''}}:{})})}
     if(path==='/api/top'){
       const m=sp.get('mode'),d=FIXED[m]||sp.get('diff'),pr={__proto__:null,day:day0(now),week:weekKey(now),all:'all'}[sp.get('period')||'day'];if(!MODES[m]||!DIFF[d]||!pr)return no('Unknown board');const b=m+':'+d,few=sp.get('n')==='10'; // the ten best for the main menu
@@ -152,11 +160,11 @@ async function api(req,env,url){
     if(path.startsWith('/api/online/'))return friends.online(path,sp,req,online);
     if(path==='/api/season')return season.get(sp,{db,env,now,out});
     if(path==='/api/rival')return out(await rival.state(db,now,sp.get('id')||''));
-    if(path==='/api/monuments')return out(await rival.monuments(db,now,sp.get('id')||''));
-    return await social.get(path,sp,{db,env,now,out,no,sha})||no('Not found',404);
+    if(path==='/api/monuments')return out(await rival.monuments(db,now,(sp.get('id')||'').slice(0,60),held));
+    return await social.get(path,sp,{db,env,now,out,no,sha,held})||no('Not found',404);
   }
   if(req.method!=='POST')return no('Not found',404);
-  const text=await req.text();if(text.length>({'/api/account/save':4e5,'/api/move':9e5,'/api/ghost':5e4,'/api/submit':3e6,'/api/judge':4e5,'/api/duel':3e6,'/api/duel/run':3e6}[path]||16000))return no('Too large',413);let b;try{b=JSON.parse(text)}catch(e){return no('Bad JSON')}if(!b||typeof b!=='object')return no('Bad JSON');
+  const text=await body(req,BIG[path]||16000);if(text===null)return no('Too large',413);let b;try{b=JSON.parse(text)}catch(e){return no('Bad JSON')}if(!b||typeof b!=='object')return no('Bad JSON');
   if(path==='/api/online/poll')return friends.poll(b,req,online);
   if(path==='/api/online/here')return friends.here(b,online);
   // Progress on its way from one of our addresses to another. The page locks it with a key that never comes here; it can be fetched once, within ten minutes.
@@ -166,6 +174,7 @@ async function api(req,env,url){
   if(path==='/api/move/take'){if(!/^[a-f0-9]{32}$/.test(b.id||''))return no('Bad request');const r=await db.prepare('DELETE FROM moves WHERE id=? RETURNING data,at').bind(await sha(secret+'move'+b.id)).first();return r&&now-r.at<6e5?out({data:r.data}):no('This link was already used.',410)}
   if(path==='/api/nonce'||path==='/api/google'||path.startsWith('/api/account/')){
     if(path==='/api/google'&&!await limit(db,'g'+await who(req,now),200,now))return no('Too many tries. Come back tomorrow.',429);
+    if(path==='/api/account/save'&&count('save'+String(b.auth&&b.auth.s).slice(0,64),864e5,now)>1500)return no('Too many tries. Come back tomorrow.',429);
     return account(path,b,{db,env,now,no,out,auth:a=>auth(db,a),sign,same,take:async id=>(await db.prepare('INSERT OR IGNORE INTO used(id,at) VALUES(?,?)').bind(id,now).run()).meta.changes});
   }
   if(path==='/api/forget'){const p=b.auth&&b.auth.key?await auth(db,b.auth):null;if(!p)return no('This device no longer owns that nickname',403);await db.batch([db.prepare('UPDATE users SET pid=NULL WHERE pid=?').bind(p.id),...wipe(db,p.id)]);return out({ok:true})}
@@ -233,7 +242,7 @@ async function api(req,env,url){
   if(path==='/api/season/round')return season.round(b,{db,env,now,out,no,auth:a=>auth(db,a),limit:(k,n)=>limit(db,k+dayKey(now),n,now)});
   if(path==='/api/report'){
     const c=await champion(db,now);if(!c||!c.message||c.message!==b.message)return out({ok:true});
-    await db.prepare('INSERT OR IGNORE INTO reports(day,pid,who) VALUES(?,?,?)').bind(dayKey(now),c.pid,await who(req,now)).run();
+    if(!(await db.prepare('INSERT OR IGNORE INTO reports(day,pid,who) VALUES(?,?,?)').bind(dayKey(now),c.pid,await who(req,now)).run()).meta.changes)return out({ok:true}); // said already
     const n=await db.prepare('SELECT COUNT(*) AS n FROM reports WHERE day=? AND pid=?').bind(dayKey(now),c.pid).first();if(n.n>=HIDE_AT)await db.prepare('UPDATE champ SET hidden=1 WHERE day=? AND pid=?').bind(dayKey(now),c.pid).run();return out({ok:true});
   }
   const me=await who(req,now),more=await social.post(path,b,{verdict,db,now,out,no,sha,auth:a=>auth(db,a),limit:(k,n)=>limit(db,k,n,now),me,ticket,plausible,take,champPid:()=>db.prepare("SELECT b.pid,b.score FROM best b JOIN players p ON p.id=b.pid WHERE b.board='daily:standard' AND b.period=? AND p.banned=0 ORDER BY b.score DESC,b.at LIMIT 1").bind(day0(now)).first()});if(more)return more;
@@ -243,5 +252,5 @@ async function api(req,env,url){
 const FULL=/limit|exceeded|quota|overloaded|too many/i;
 export default{async fetch(req,env){const url=new URL(req.url);if(url.pathname.startsWith('/api/')){
   const o=req.headers.get('origin');let r;if(!okOrigin(o,url))return no('Not allowed',403);
-  try{const q=req;Object.defineProperty(q,'ip',{value:ipOf(req,env)});r=await api(q,env,url)}catch(e){console.error(e&&e.message);r=FULL.test(e&&e.message||'')?no('The server is full right now. You can keep playing; scores are kept on this device and sent later.',503):e instanceof TypeError&&/primitive value/.test(e.message)?no('Bad request'):no('Server error',500)}
+  try{const q=req;Object.defineProperty(q,'ip',{value:ipOf(req,env)});r=await api(q,env,url);if(r.status===200&&req.method==='POST'&&CHANGES.test(url.pathname))kept.clear()}catch(e){console.error(e&&e.message);r=FULL.test(e&&e.message||'')?no('The server is full right now. You can keep playing; scores are kept on this device and sent later.',503):e instanceof TypeError&&/primitive value/.test(e.message)?no('Bad request'):no('Server error',500)}
   if(o&&o!==url.origin&&r.status!==101){r=new Response(r.body,r);r.headers.set('access-control-allow-origin',o);r.headers.set('vary','origin')}return r}return env.ASSETS.fetch(req)}};
