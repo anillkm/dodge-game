@@ -2,7 +2,6 @@
 import {find,drawSkin,drawTrail} from './cosmetics.js';
 import {prepare,style} from './draw.js';
 import {UPGRADES,CURSES} from './content.js';
-import {store} from './store.js';
 import {T,lang} from './lang.js';
 const REST={beat:0,graze:0,dash:0,mult:.2,enter:0,under:true},H=60;
 // Everything about the others is painted into one sheet and copied from there: 4 x 4 fields, the upper half for skins, the lower half for trails, two fields for each place in the room.
@@ -29,9 +28,11 @@ export function trails(c,l,t){
 // Two pieces: the short line (#crew, only on small screens, a tap opens the rest) and the whole list (#crewx, always there on wide screens). The list never takes a touch.
 const NAME=Object.fromEntries([...UPGRADES,...CURSES].map(u=>[u.id,u.name]));let box=null,all=null,was='',open=false;
 export function crew(l,hearts){
-  if(!box)return;const on=l.length>0&&store.set.crew!==false;if(box.hidden===on){box.hidden=all.hidden=!on;was='';if(!on)open=false}if(!on)return;
+  if(!box)return;const on=l.length>0&&wanted();if(box.hidden===on){box.hidden=all.hidden=!on;was='';if(!on)open=false}if(!on)return;
   const key=JSON.stringify(l.map(o=>[o.name,hearts?o.hp:0,o.dead,o.ups]))+open+lang();if(key===was)return;was=key;box.replaceChildren();all.replaceChildren();box.setAttribute('aria-expanded',open);box.setAttribute('aria-label',T('The other players'));all.classList.toggle('open',open);
   const e=(k,t)=>{const x=document.createElement('span');x.className=k;if(t)x.textContent=t;return x};
   for(const o of l){const ups=Object.entries(o.ups||{}).filter(([i])=>NAME[i]),n=ups.reduce((a,u)=>a+u[1],0),row=name=>{const r=e('cr'+(o.dead?' out':''));r.style.setProperty('--c',o.color);r.append(e('cn',name),o.dead?e('cx',T('out')):hearts&&o.hp?e('chp','♥'+o.hp):'');return r};
     const a=row(o.short);if(n)a.append(e('cx','+'+n));box.append(a);const b=row(o.name);if(ups.length&&!o.dead)b.append(e('cu',ups.map(([i,k])=>T(NAME[i])+(k>1?' ×'+k:'')).join(', ')));all.append(b)}}
-export function setup(){box=document.querySelector('#crew');all=document.querySelector('#crewx');box.onclick=()=>{open=!open;box.blur()}}
+// wanted: does the player want this list? Handed in, because the server loads this file too and must not touch a player's save.
+let wanted=()=>true;
+export function setup(w=wanted){wanted=w;box=document.querySelector('#crew');all=document.querySelector('#crewx');box.onclick=()=>{open=!open;box.blur()}}

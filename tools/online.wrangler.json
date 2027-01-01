@@ -1,6 +1,6 @@
 {
   "name": "echoskim-online",
-  "main": "worker/online.js",
+  "main": "worker/rooms.js",
   "compatibility_date": "2026-11-01",
   "workers_dev": false,
   "preview_urls": false,
