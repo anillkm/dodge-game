@@ -5,12 +5,12 @@ const real=Date.now,day=864e5;let shift=Math.max(0,SINCE-real())+2*day;Date.now=
 let ip=1;const call=async(p,b)=>{const r=await w.fetch(new Request('http://x'+p,b?{method:'POST',body:JSON.stringify(b),headers:{'cf-connecting-ip':'10.0.0.'+(ip++%250)}}:{}),env);return[r.status,await r.json()]};
 const ada=(await call('/api/name',{name:'Ada'}))[1].auth,FIX=['daily','event','rival'];
 // Plays as the page does. hack: what somebody typed into the console.
-async function play(m,{hack,diff='standard',n=0,touch=false,seed=Math.floor(Math.random()*2**32),before,secs=70}={}){
-  const s=(await call('/api/start',{mode:m,diff}))[1],o={mode:m,diff:FIX.includes(m)?'standard':diff,world:0,seed:m==='daily'?hash('echoskim'+dayKey()):seed,mods:m==='event'?WEEKLY[weekNo()%8].mods:m==='daily'?[(await call('/api/home'))[1].decree?.today?.rule||RULE0]:[]},boss=m==='rival'?(({kind,hp,max,rage})=>({kind,hp,max,rage}))((await call('/api/rival'))[1]):undefined,tape=new Tape();
+async function play(m,{hack,diff='standard',n=0,touch=false,seed,before,secs=70,tok}={}){
+  tok||=m==='daily'||seed!==undefined?null:(await call('/api/home'))[1].token;const s=(await call('/api/start',{mode:m,diff,...(tok?{s:tok.t}:{})}))[1],o={mode:m,diff:FIX.includes(m)?'standard':diff,world:0,seed:m==='daily'?hash('echoskim'+dayKey()):seed??tok.seed,mods:m==='event'?WEEKLY[weekNo()%8].mods:m==='daily'?[(await call('/api/home'))[1].decree.rule]:[]},boss=m==='rival'?(({kind,hp,max,rage})=>({kind,hp,max,rage}))((await call('/api/rival'))[1]):undefined,tape=new Tape();
   let run=null;const inp={mx:0,my:0,focus:false,dash:false,target:null,source:'touch',onDash:touch?p=>{inp.target={x:p.x,y:p.y}}:null},g=new Game({...o,diff:DIFFS.find(d=>d.id===o.diff),rival:boss&&{...boss},tape,settings:{},hooks:{over:r=>run=r}});if(s.fate)g.lot(s.fate);if(before)before(g);
   for(let f=0,b=0;f<2e5&&!run;f++){if(hack&&f<3000)hack(g,f);if(g.state==='upgrade'){g.choose(f%3);continue}const dt=1/60+(f%7-3)*1e-4,i=g.t<secs?botInput(g):{mx:0,my:0};if(touch)inp.target={x:g.player.x+i.mx*40,y:g.player.y+i.my*40};else{inp.mx=i.mx;inp.my=i.my}inp.dash=!!i.dash;b+=dt*2;g.play(dt,inp,f%2?b:null,0,dt)}
   return{ticket:s.ticket,run:sum(run),rule:o.mods[0],o,boss,tape:{v:SIM,seed:o.seed,world:0,...(boss?{rival:boss}:{}),d:await pack(tape.bytes())}}}
-const RULE0=(await import('../public/js/period.js')).decreeDefault(dayKey()),send=(r,x={})=>{shift+=Math.ceil(r.run.time*1e3)+5e4;return call('/api/submit',{ticket:r.ticket,auth:ada,mode:r.o.mode,diff:r.o.diff,run:r.o.mode==='daily'?{...r.run,rule:r.rule}:r.run,tape:r.tape,...x})},no=async(r,why,x)=>{const[c,j]=await send(r,x);assert.equal(c,422,why+' '+JSON.stringify(j));assert.match(j.error,/could not be confirmed/)};
+const send=(r,x={})=>{shift+=Math.ceil(r.run.time*1e3)+5e4;return call('/api/submit',{ticket:r.ticket,auth:ada,mode:r.o.mode,diff:r.o.diff,run:r.o.mode==='daily'?{...r.run,rule:r.rule}:r.run,tape:r.tape,...x})},no=async(r,why,x)=>{const[c,j]=await send(r,x);assert.equal(c,422,why+' '+JSON.stringify(j));assert.match(j.error,/could not be confirmed/)};
 // Honest runs, keys and touch, in every ranked mode.
 for(const m of['endless','adventure','rush','bossrush','daily','event','rival'])for(const touch of[false,true]){const r=await play(m,{touch}),[c,j]=await send(r);assert.equal(c,200,m+' '+JSON.stringify(j));assert.ok(j.all>=1)}
 // The console: ten times the multiplier, no more hits, more health, a pushed score, slow attacks, a second life, a card that was not offered.
@@ -29,7 +29,19 @@ await no(await play('endless',{before:g=>g.lot({grace:true})}),'a second life of
 // Without a tape, or with one from other rules, nothing is ranked and the page says what to do.
 {const r=await play('endless'),[c,j]=await send(r,{tape:undefined});assert.equal(c,426);assert.match(j.error,/Reload/)}
 // The same play cannot be sent twice, not even with a new ticket.
-{const r=await play('endless');assert.equal((await send(r))[0],200);assert.equal((await send(r))[0],409);const t=(await call('/api/start',{mode:'endless',diff:'standard'}))[1].ticket;assert.equal((await send({...r,ticket:t}))[0],409)}
+{const r=await play('endless');assert.equal((await send(r))[0],200);assert.equal((await send(r))[0],409);const t=(await call('/api/start',{mode:'endless',diff:'standard'}))[1].ticket;assert.equal((await send({...r,ticket:t}))[0],426)}
+// The seed comes from the server: one somebody looked for at home is never ranked, in no mode, and one token is good for one run.
+{const tok=async()=>(await call('/api/home'))[1].token,T=await tok();assert.match(T.t,/^[a-f0-9]{32}\.\d+\.[a-f0-9]{64}$/);assert.ok(Number.isInteger(T.seed)&&T.seed>=0&&T.seed<2**32);
+ for(const m of['endless','adventure','rush','bossrush','event','rival']){const r=await play(m,{seed:12345,secs:20});const[c,j]=await send(r);assert.equal(c,426,m);assert.match(j.error,/Reload/);const q=await play(m,{tok:{...await tok(),seed:777},secs:20});await no(q,'an easier seed in '+m)}
+ const a=await play('endless',{tok:T}),b=await play('rush',{tok:T,secs:20});assert.equal((await send(a))[0],200);assert.equal((await send(b))[0],409,'the second run with the same token');shift+=23*36e5;const t2=(await call('/api/start',{mode:'endless',diff:'standard',s:T.t}))[1].ticket,keep=shift;assert.ok(t2);
+ // as long as such a ticket lives, the server remembers that its run was counted
+ shift+=29*36e5;await env.DB.prepare('DELETE FROM used WHERE at<?').bind(Date.now()-55*36e5).run();assert.equal((await send({...a,ticket:t2}))[0],409);
+ assert.equal((await call('/api/start',{mode:'endless',diff:'standard',s:T.t}))[1].ticket,null,'a day old');for(const s of['x',T.t.replace(/^./,c=>c==='a'?'b':'a'),T.t.replace(/\.\d+\./,'.'+Date.now()+'.'),{},[T.t,1]])assert.ok(!(await call('/api/start',{mode:'endless',diff:'standard',s}))[1].ticket);
+ const n=(await call('/api/start',{mode:'rush',diff:'calm',s:(await tok()).t}))[1];assert.ok(n.ticket&&n.token.t,'the next one comes with every start');
+ // a page from before this rule: the Daily Challenge counts as ever, everything else asks for a reload
+ assert.equal((await send(await play('daily',{secs:20})))[0],200);
+ // a friend challenge can only be made of the run the ticket belongs to, with the rules that run had
+ const D=(r,x={})=>(shift+=3e5,call('/api/duel',{ticket:r.ticket,auth:ada,run:r.o.mode==='daily'?{...r.run,rule:r.rule}:r.run,tape:r.tape,seed:r.o.seed,world:0,mods:r.o.mods,...x}));const e=await play('event',{secs:20});assert.equal((await D(e,{mods:[]}))[0],422);assert.equal((await D(e,{seed:5}))[0],422);assert.equal((await D(e))[0],200);const f=await play('endless',{secs:20});assert.equal((await D(f,{mods:['slowmo']}))[0],422);assert.equal((await D(await play('endless',{seed:9,secs:20})))[0],426);assert.equal((await D(await play('daily',{secs:20})))[0],200);assert.equal((await D(await play('daily',{secs:20}),{seed:9}))[0],422)}
 // When the judge cannot answer, the page is told to keep the run and send it later; the later try counts.
 {const r=await play('endless'),H=env.HUB;env.HUB={idFromName:()=>0,get:()=>({fetch:async()=>{throw new Error('down')}})};assert.equal((await send(r))[0],503);env.HUB=H;assert.equal((await send(r))[0],200)}
 // Friend challenges are checked the same way.

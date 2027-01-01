@@ -18,6 +18,7 @@ export const ask=async(env,id,o)=>{if(!env.HUB)return sit(o);const r=await env.H
 // t: the ticket. want: what the server itself knows about this run (seed, rules, boss, fate). Returns {run} to rank, or {why, status}.
 export async function judge(env,b,t,want,elapsed){
   const p=b.tape;if(!p||typeof p!=='object')return RULE.loose?{run:b.run}:{why:OLD,status:426,kind:'old'};
+  if(want.old)return{why:OLD,status:426,kind:'old'}; // a page from before the seeds came from the server
   if(typeof p.d!=='string'||!Number.isInteger(p.seed)||p.seed<0||p.seed>4294967295||!Number.isInteger(p.world)||p.world<0||p.world>4||p.world&&t.mode!=='adventure')return{why:BAD,status:422,kind:'form'};
   // A run from before an update is played with today's rules. Comes the same out, it counts; if not, nobody can say what it was worth, so it stays on the device and the page is told to reload.
   const bad=kind=>p.v!==SIM?{why:OLD,status:426,kind:'old'}:{why:BAD,status:422,kind};
