@@ -18,6 +18,7 @@ export function ranks(l){
   const k=o=>o.win?[2,-o.tick,o.score]:[o.last?1:0,o.tick,0],cmp=(a,b)=>{const x=k(a),y=k(b);for(let i=0;i<3;i++)if(x[i]!==y[i])return y[i]-x[i];return 0},s=l.slice().sort((a,b)=>cmp(a,b)||a.slot-b.slot);
   s.forEach((o,i)=>o.rank=i&&!cmp(s[i-1],o)?s[i-1].rank:i+1);return s}
 export const look=l=>{l=l&&typeof l==='object'?l:{};const ok=(r,v,d)=>typeof v==='string'&&r.test(v)?v:d,w=/^[a-z0-9_-]{1,24}$/i;return{skin:ok(w,l.skin,'spark'),color:ok(/^#[0-9a-f]{6}$/i,l.color,'#ffe14d'),trail:ok(w,l.trail,'line')}};
+const SOFT=new Set(['jolts','cast missing','cast late','late','slow','silent','none','boss']); // what being away for a moment looks like
 const PROOF=25e3; // how long the room waits for the tapes of a round that is over
 const CARD=Object.fromEntries([...UPGRADES,...CURSES].map(u=>[u.id,u.max||1]));
 const sane=(r,m,d,secs)=>!plausible(r,['daily','event','training'].includes(m)?'endless':m==='rival'?'bossrush':m,d,secs);
@@ -58,7 +59,7 @@ export class RoomCore{
     // The same account on a second device is a second player: "name (2)".
     let nth=1;if(!old)while(this.list().some(q=>q.acc===acc&&q.nth===nth))nth++;
     if(old)Object.assign(old,{...(p.did?{did:p.did}:{}),on:1,gone:0,hid:0,title:p.title||'',name:p.name+(old.nth>1?` (${old.nth})`:''),look:p.look});else{let i=0;while(this.list().some(q=>q.slot===i))i++;s.pl[p.id]={id:p.id,...(p.did?{did:p.did}:{}),acc,nth,slot:i,name:p.name+(nth>1?` (${nth})`:''),title:p.title||'',guest:p.guest?1:0,look:p.look,ready:0,on:1,gone:0,ms:0}}
-    this.mem[p.id]={...this.mem[p.id],seen:this.io.now(),back:this.io.now()};this.crown();this.state();
+    this.mem[p.id]={...this.mem[p.id],seen:this.io.now(),back:this.io.now(),...(s.phase==='play'?{away:1}:{})};this.crown();this.state();
     // The round this player missed the end of. The page knows whether it still waits for it.
     if(s.phase==='lobby'&&s.last&&s.last.ids.includes(p.id))this.io.send(p.id,J({t:'over',no:s.last.no,rows:s.last.rows,...(s.last.won?{won:s.last.won}:{})}));
     if(s.phase==='play'){this.io.send(p.id,J(this.start(p.id,1)));for(const l of s.m.led)this.io.send(p.id,J(l));for(const g of s.m.gos)this.io.send(p.id,J(g));for(const[id,u]of Object.entries(s.m.ups||{}))if(id!==p.id)this.io.send(p.id,J({t:'ups',slot:s.m.sl[id],u}));for(const[id,o]of Object.entries(s.m.out))this.io.send(p.id,J({t:'dead',slot:s.m.sl[id],tick:o.tick,win:o.win}));this.settle()}
@@ -108,11 +109,12 @@ export class RoomCore{
       claim:m.out[id]?c&&{tick:c.tick,out:!c.last,win:c.win,score:c.score,time:c.time,wave:c.wave}:{till:m.endAt},...(m.boss?{hunt:{k:m.k,rest:m.rest,hp:m.max,max:m.max,hearts:hunt.HEARTS,boss:m.sl[m.boss],name:''},casts:m.log||[],lord:old.lord}:{})};
     if(!o.claim||o.claim.tick>LONG||Math.abs(o.claim.tick-(m.out[id]||{tick:o.claim.tick}).tick)>120)return this.sure(old,id,false,'claim');
     this.queue=this.queue.then(()=>(this.io.ask||sitNet)(o)).catch(()=>({ok:false,why:'busy'})).then(r=>{if(this.io.seen)this.io.seen(r,o);this.sure(old,id,!!r.ok,r.why)})}
+  // ok: 1 confirmed, 0 not, 2 this player was away for a moment (another app, a tunnel, a reload), so there is nothing to confirm: no mark, and no points.
   sure(old,id,ok,why){
-    if(own(old.ok,id))return;const m=old.m,row=old.rows.find(r=>r.slot===m.sl[id]),e=old.pay;old.ok[id]=ok?1:0;if(why)old.why[id]=why;if(row)row.ok=old.ok[id];if(e&&own(e.may,id)){const a=id.split('~')[0];if(ok)e.pts[a]=Math.max(e.pts[a]||0,e.may[id]);delete e.may[id]}
+    if(own(old.ok,id))return;if(!ok&&SOFT.has(why)&&(old.mem[id]||{}).away)ok=2;const m=old.m,row=old.rows.find(r=>r.slot===m.sl[id]),e=old.pay;old.ok[id]=ok===2?2:ok?1:0;if(why)old.why[id]=why;if(row)row.ok=old.ok[id];if(e&&own(e.may,id)){const a=id.split('~')[0];if(ok===true)e.pts[a]=Math.max(e.pts[a]||0,e.may[id]);delete e.may[id]}
     if(this.s&&id!==m.boss&&!(m.out[id]||{}).left)this.all({t:'sure',no:old.no,slot:m.sl[id],ok:old.ok[id]});
     // The boss has nothing to claim: the room itself decides about every attack, and the others say when they fall. It counts when at least half of those who stayed until the end have proved that there was a real round, and when it walked no faster than a boss can.
-    if(m.boss&&id!==m.boss&&m.ids.every(i=>i===m.boss||own(old.ok,i))){const l=m.ids.filter(i=>i!==m.boss&&!(m.out[i]||{}).left);this.sure(old,m.boss,!(m.out[m.boss]||{}).left&&l.length>0&&l.filter(i=>old.ok[i]).length*2>=l.length&&!((old.mem[m.boss]||{}).off>3))}
+    if(m.boss&&id!==m.boss&&m.ids.every(i=>i===m.boss||own(old.ok,i))){const l=m.ids.filter(i=>i!==m.boss&&!(m.out[i]||{}).left);this.sure(old,m.boss,!(m.out[m.boss]||{}).left&&l.length>0&&l.filter(i=>old.ok[i]===1).length*2>=l.length&&!((old.mem[m.boss]||{}).off>3))}
     else if(this.s){if(m.ids.every(i=>own(old.ok,i))&&this.old===old)this.old=null;this.io.save(this.s)}}
   crown(){const s=this.s,h=own(s.pl,s.host)?s.pl[s.host]:null;if(h&&(this.here(h)||this.io.now()-this.since(h)<HOST-50))return;const l=this.list(),n=l.find(p=>this.here(p))||(h?null:l.find(p=>p.on)||l[0]);if(n)s.host=n.id}
   leave(id){
@@ -167,7 +169,7 @@ export class RoomCore{
       case'let':if(host&&typeof b.ref==='string'&&/^[a-f0-9]{12}$/.test(b.ref)&&!(s.let||[]).includes(b.ref)){s.let=[...(s.let||[]).filter(r=>r!==b.ref),b.ref].slice(-30);this.keep(1)}break; // a friend the owner invites needs no password
       case'kick':if(host&&lobby){const q=this.list().find(x=>x.slot===b.slot);if(q&&q.id!==id){s.no=[...s.no,q.acc].slice(-50);this.io.send(q.id,J({t:'bye',why:'removed'}));this.io.cut(q.id,4003);this.leave(q.id)}}break;
       case'leave':this.leave(id);this.io.cut(id,4000);break;
-      case'hide':if(!p.hid!==!b.v&&(!b.v||few())){p.hid=b.v?this.io.now():0;if(!b.v)this.crown();show()}break;
+      case'hide':if(!p.hid!==!b.v&&(!b.v||few())){p.hid=b.v?this.io.now():0;if(!b.v){this.crown();const q=this.mem[id];q.back=this.io.now();if(!lobby)q.away=1}show()}break;
       case'picked':if(!lobby&&m.ids.includes(id)&&!m.out[id]&&Number.isInteger(b.no)&&b.no>(m.pick[id]||0)&&b.no<400){m.pick[id]=b.no;this.picks()}break;
       // What somebody has picked, for the list at the edge of the others' screens. Only cards that exist, never more than there are.
       case'ups':if(!lobby&&b.no===m.no&&m.ids.includes(id)&&!m.out[id]&&b.u&&typeof b.u==='object'){const u={};if(!this.spend(id,'ups',12,1))break;for(const k of Object.keys(b.u).slice(0,80))if(own(CARD,k)&&Number.isInteger(b.u[k])&&b.u[k]>0)u[k]=Math.min(b.u[k],CARD[k]);(m.ups||={})[id]=u;this.all({t:'ups',slot:m.sl[id],u},id)}break;
