@@ -19,7 +19,7 @@ export function heard(core,id,q,dmg,tick,hp){
   const m=core.s.m,T=core.tick,now=core.io.now();
   if(id!==m.boss){q.hp=Math.min(q.hp??HEARTS,hp);
     // What is dealt fills up slowly, so nobody can claim more than the best player could do. A sudden big hit is not lost: the rest of it counts as soon as there is room again.
-    const pot=Math.min(BURST,(q.pot??BURST)+(now-(q.potAt||now))/1e3*RATE);q.potAt=now;q.pot=pot;
+    const top=Math.min(BURST,m.max*.6),pot=Math.min(top,(q.pot??top)+(now-(q.potAt||now))/1e3*RATE);q.potAt=now;q.pot=pot;
     if(dmg>q.dmg){const on=tick>=START&&tick<=END+1,d=on?Math.min(dmg-q.dmg,pot):0;q.dmg=on?q.dmg+d:dmg;if(d>0){q.pot-=d;m.hp=Math.max(0,Math.round((m.hp-d)*100)/100);m.dealt[id]=Math.round(((m.dealt[id]||0)+d)*100)/100;core.pend=1}}}
   else if(q.x<14+EDGE-6||q.x>786-EDGE+6||q.y<14+EDGE-6||q.y>786-EDGE+6)q.bad=(q.bad||0)+1;
   if(m.hp<=0)return core.end('run');

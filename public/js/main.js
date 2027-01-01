@@ -40,7 +40,8 @@ function layout(){const r=document.documentElement,s=store.set;r.classList.toggl
 const cos=()=>{const e=eqp();return{skin:e.skin,trail:e.trail,burst:e.burst,color:find('color',e.color).hex,theme:e.theme,aura:auraId(e)}};
 // ---------- sizing: the arena is drawn wherever the visible .slot sits ----------
 function size(){dpr=Math.min(window.devicePixelRatio||1,2)*q;W=innerWidth;H=innerHeight;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);place()}
-function place(){const s=phase==='menu'?$('#slot-home'):$('#slot-play');if(!s)return;const r=s.getBoundingClientRect();if(r.width<10)return;view={x:r.left,y:r.top,k:r.width/S};setView(view);if(g&&g.net)g.label=Math.min(26,Math.max(13,11/view.k));
+function place(){if((scrollX||scrollY)&&document.body.classList.contains('playing'))scrollTo(0,0); // a phone's keyboard can leave the page pushed up
+  const s=phase==='menu'?$('#slot-home'):$('#slot-play');if(!s)return;const r=s.getBoundingClientRect();if(r.width<10)return;view={x:r.left,y:r.top,k:r.width/S};setView(view);if(g&&g.net)g.label=Math.min(26,Math.max(13,11/view.k));
   const pos=(e,top,w)=>{e.style.left=r.left+r.width*(1-w)/2+'px';e.style.width=r.width*w+'px';e.style.top=top+'px'};pos($('#boss'),r.top+10,.6);pos($('#event'),r.top+r.height-32,.9);pos($('#tip'),r.top+r.height*.1,1);$('#banner').style.top=r.top+r.height*.26+'px'}
 addEventListener('resize',()=>{size()});
 // ---------- flow ----------
@@ -55,7 +56,7 @@ async function fight(o){if((o?o.mode:store.mode)==='rival'){const p=phase;if(!UI
 function begin(o){
   initAudio();turn();const mode=o?o.mode:store.mode,diff=o?o.diff:store.diff,day=today();const duel=o&&o.duel||null,rematch=!!(o&&o.rematch);
   opts={mode,diff,world:o?o.world:mode==='adventure'?UI.selection.world:0,drill:o?o.drill:UI.selection.drill,day,duel,rematch,rule:mode==='daily'&&!duel?(UI.decree()||{id:''}).id:null,seed:duel?o.seed:mode==='daily'?hash('echoskim'+day):crypto.getRandomValues(new Uint32Array(1))[0],mods:duel?o.mods:mode==='event'?event().mods:[]};if(opts.rule)opts.mods=[opts.rule];
-  UI.hide();phase='play';document.body.classList.add('playing');tut=null;hudc={};beat=false;setMix({duck:1,rate:1,low:false});clearInput();$('#hud').hidden=false;$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');place();
+  const A=document.activeElement;A&&A!==document.body&&A.blur();UI.hide();phase='play';document.body.classList.add('playing');tut=null;hudc={};beat=false;setMix({duck:1,rate:1,low:false});clearInput();$('#hud').hidden=false;$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');place();
   hold();document.body.classList.remove('fated');ticket=startRun(mode,diff);if(mode==='daily')X.loadGhost(); // fresh for the next try
   if(mode==='rival'){const d=UI.rival();opts.rival=d?{kind:d.kind,hp:d.hp,max:d.max,rage:d.rage}:{kind:weekNo()%4,hp:1000,max:1000,rage:0}}
   if(mode!=='training'){opts.tape=new Tape();if(opts.rival)opts.boss={...opts.rival}}
@@ -69,7 +70,7 @@ let paid=null;
 function payNet(){const r=g&&g.out&&g.out.run;if(!r||paid===g||opts.mode==='training')return null;paid=g;return record({...r,win:!!r.won},opts.mode,opts.diff,opts.day,true,true)}
 function goNet(m){
   initAudio();turn();O.hideAsk();opts={mode:m.mode,diff:m.diff,world:0,drill:m.drill,day:today(),net:true,no:m.no,seed:m.seed};ticket=null;
-  UI.hide();phase='play';document.body.classList.remove('fated');document.body.classList.add('playing');tut=null;hudc={};beat=false;paid=null;setMix({duck:1,rate:1,low:false});clearInput();$('#hud').hidden=false;$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');place();
+  const A=document.activeElement;A&&A!==document.body&&A.blur();UI.hide();phase='play';document.body.classList.remove('fated');document.body.classList.add('playing');tut=null;hudc={};beat=false;paid=null;setMix({duck:1,rate:1,low:false});clearInput();$('#hud').hidden=false;$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');place();
   const line=N.begin(m);let over=null;const nh={...hooks,
     upgrade(l,x){setMix({duck:.55});$('#banner').classList.remove('on');if(g!==x&&g&&g.net&&g.o.seed!==x.o.seed)return;UI.upgrade(l,x,i=>{setMix({duck:1});clearInput();if(x.state==='upgrade')x.choose(i);place()});const h=$('.pickh');if(h)h.insertAdjacentHTML('beforebegin','<p class="opick"><i></i><span>Everyone picks at the same time</span></p>')},
     auto(){if(UI.screen()==='upgrade'){UI.hide();setMix({duck:1});clearInput();place()}},ready(x){N.picked(x.offerNo);hooks.banner('Waiting for the others','',9)},wave(){if(phase==='play'&&UI.screen()==='upgrade')UI.hide()},

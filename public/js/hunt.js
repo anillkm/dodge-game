@@ -6,7 +6,7 @@ export const IDLE=168;                         // a boss that does nothing for t
 export const BACK=1e4;                         // how long the round waits for a boss who lost the connection
 export const HEARTS=3,PACE=135,EDGE=136;       // the boss is slow and stays away from the walls, so nobody can be pinned in a corner
 export const THROUGH=4;                        // a dash through the boss itself. Near misses and dashes through attacks hurt it as they hurt every boss
-export const RATE=6,BURST=48;                  // more than any player can deal: the room takes no more than this per second and at once
+export const RATE=6,BURST=48;                  // more than any player can deal: the room takes no more than this per second and at once, and never more than six tenths of a boss at once
 // [name, seconds until it can be used again, seconds until the next attack may begin]
 export const FORMS=[
  {id:'prism',pace:0.59,skin:1,name:'PRISM',skills:[['Fan',13,3],['Triple beam',12,3],['Spinning arms',18,7.5],['Turning beams',13,4]]},
@@ -21,9 +21,9 @@ export const FORMS=[
 ];
 export const SKILLS=FORMS.flatMap((f,i)=>f.skills.map(([name,cool,busy],j)=>({k:i*4+j,form:i,name,cool:Math.round(cool*f.pace*10)/10,busy:Math.max(2,Math.round(busy*f.pace*10)/10)})));
 // Health and strength by the number of players against the boss. Found by letting bots play, see tests/hunt.sim.mjs.
-// The players win when the minute is over. A quick and sure boss against players of middling and lower skill should win about two rounds in five, with 2 to 8 people and in every form.
+// The players win when the minute is over. The boss is the underdog on purpose: a quick and sure one still wins about one or two rounds in ten against ordinary players, with 2 to 8 people.
 // pace: how long the attacks of a form take and rest, so that no form is the strong one. skin: how much of a player's damage reaches the boss in it.
-export const POWER={hp:[0,54,115,205,264,352,415,497],k:[0,2.2,2.4,2.7,2.8,2.9,3,3.1],rest:[0,1.28,1.35,1.35,1.3,1.3,1.25,1.2]};
+export const POWER={hp:[0,42,92,170,229,286,343,406],k:[0,2.2,2.4,2.7,2.8,2.9,3,3.1],rest:[0,1.8,1.85,1.85,1.8,1.8,1.75,1.7]};
 export const power=n=>{const i=Math.max(1,Math.min(7,n));return{hp:POWER.hp[i],k:POWER.k[i],rest:POWER.rest[i]}};
 // How long an attack keeps the boss busy and how long it cannot be used again, in ticks. rest makes both longer, a little less so for bigger groups.
 export const busyOf=(s,rest=1)=>Math.round(s.busy*rest*120),coolOf=(s,rest=1)=>Math.round(s.cool*rest*120);
