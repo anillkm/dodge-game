@@ -28,9 +28,10 @@ function instruments(ctx){
 // How much a sound matters: 0 background, 1 the world, 2 the player, 3 must be heard.
 const PRIO={shoot:0,tick:0,tile:0,crack:0,pop:0,bounce:0,spin:0,w_marker:1,laser:1,shock:1,blast:1,wall:1,zone:1,missile:1,ready:1,wave:1,clear:2,hit:3,die:3,shield:3,boss:3,bosshit:3,chalwarn:3,heart:2,doom:3,thump:3,crack2:3,eye:3,life:3,lifeheart:3,curse:3};
 const DUCK={hit:[.42,.22],die:[.3,.7],boss:[.45,.8],bosshit:[.5,.3],shield:[.6,.15],chalwarn:[.62,.35],record:[.55,.5],win:[.45,.7],chalwin:[.7,.25],echoin:[.7,.3]};
+let made={}; // the instruments serve every context of the same rate, so starting afresh costs nothing
 export class Engine{
   constructor(ctx){
-    this.c=ctx;this.B=instruments(ctx);const g=v=>{const n=ctx.createGain();n.gain.value=v;return n};
+    this.c=ctx;this.B=ctx.sampleRate===made.sr?made.B:instruments(ctx);made={sr:ctx.sampleRate,B:this.B};const g=v=>{const n=ctx.createGain();n.gain.value=v;return n};
     this.out=ctx.createDynamicsCompressor();Object.assign(this.out.threshold,{value:-9});this.out.ratio.value=6;this.out.attack.value=.004;this.out.release.value=.16;this.out.knee.value=8;const F=(type,hz,v)=>{const f=ctx.createBiquadFilter();f.type=type;f.frequency.value=hz;if(v!=null)f.gain.value=v;else f.Q.value=.6;return f},low=F('highpass',34),top=F('highshelf',6800,-4.5),post=g(.86),lim=ctx.createDynamicsCompressor();lim.threshold.value=-2.5;lim.ratio.value=20;lim.attack.value=.002;lim.release.value=.08;lim.knee.value=0;this.out.connect(low);low.connect(top);top.connect(post);post.connect(lim);lim.connect(ctx.destination);
     this.music=g(.6);this.fx=g(.7);this.ui=g(.7);this.lp=ctx.createBiquadFilter();this.lp.type='lowpass';this.lp.frequency.value=20000;this.lp.Q.value=.4;this.dip=g(1);this.turn=g(1);this.lp.connect(this.dip);this.dip.connect(this.turn);this.turn.connect(this.music);
     // Effects by importance: background, world, player and warnings.
@@ -150,11 +151,16 @@ export class Engine{
 // ---- the live instance ----
 let ac=null,E=null,vol={music:.7,sfx:.8,ui:.6,mute:false},want='menu',mix={duck:1,low:false};
 const RAW=typeof window!=='undefined'&&(window.AudioContext||window.webkitAudioContext);
+// Back from another app a phone can hold the sound back, or say that it runs while its clock stands still.
+// The watch asks again every 1.2 seconds, and when that does not help the next touch starts a new context.
+let seen=-1,still=0,tries=0;
+function watch(){const t=ac.currentTime;if(document.hidden||t!==seen){if(t!==seen)tries=0;seen=t;still=0}else if(++still>=40){still=0;tries++;if(ac.state==='running')ac.suspend().catch(()=>{});ac.resume().catch(()=>{})}if(E&&ac.state==='running')E.run(t+.16)}
+function engine(){const o=E;E=new Engine(ac);applyVol(0);if(o){E.rate=o.rate;E.goal=o.goal;E.inten=o.inten}if(mix.low)E.lp.frequency.value=650;if(pendingVoice)E.voice=pendingVoice;E.play(want)}
 export function initAudio(){
-  if(!RAW)return;if(ac){if(ac.state!=='running'&&!document.hidden)ac.resume().catch(()=>{});return}
+  if(!RAW)return;if(ac&&tries<2){if(ac.state!=='running'&&!document.hidden)ac.resume().catch(()=>{});return}
   try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){} // play even with the ring switch off on iPhone and iPad
-  ac=new RAW({latencyHint:'interactive'});ac.resume().catch(()=>{});
-  setTimeout(()=>{E=new Engine(ac);applyVol(0);E.play(want);if(pendingVoice)E.voice=pendingVoice;setInterval(()=>{if(ac.state==='running')E.run(ac.currentTime+.16)},30)},0);
+  const old=ac;try{ac=new RAW({latencyHint:'interactive'})}catch(e){tries=0;if(!old)throw e;return}ac.resume().catch(()=>{});seen=-1;still=tries=0;
+  if(old){if(E)engine();old.close().catch(()=>{})}else setTimeout(()=>{engine();setInterval(watch,30)},0);
 }
 if(typeof window!=='undefined')for(const e of['pointerup','touchend','keydown','click'])addEventListener(e,initAudio,{passive:true});
 let pendingVoice=null;export function setVoice(v){pendingVoice=v||{};if(E)E.voice=pendingVoice}
