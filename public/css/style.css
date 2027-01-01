@@ -119,7 +119,7 @@ input[type=text]{font:inherit;font-size:18px;color:var(--text);background:var(--
 .pick:hover,.pick:focus-visible{background:var(--panel2);transform:translateY(-4px)}
 .pick b{font:900 italic 25px/1.02 Display}.pick p{font-size:16px}.pick .tag{margin-top:auto;font-size:14px;color:var(--dim)}.pick .pips{display:flex;gap:4px;margin-bottom:5px}.pick .pips i{width:18px;height:7px;background:var(--text);background:color-mix(in srgb,var(--text) 18%,transparent);transform:skewX(-20deg)}.pick .pips i.on{background:var(--t)}.pick .pips i.next{background:var(--text)}
 .pickwrap{width:min(100%,900px);margin:auto}
-#toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translate(-50%,120px);background:var(--echo);color:var(--on);font-weight:700;padding:12px 26px;clip-path:var(--cut);z-index:20;transition:transform .25s;max-width:92vw;text-align:center}#toast.on{transform:translate(-50%,0)}
+#toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translate(-50%,120px);background:var(--echo);color:var(--on);font-weight:700;padding:12px 26px;clip-path:var(--cut);z-index:20;transition:transform .25s;max-width:92vw;text-align:center;pointer-events:none}#toast.on{transform:translate(-50%,0)}
 body:has(#ui .over) :is(#b-dash,#pad,#joy,#banner,#boss,#event){visibility:hidden}body:has(#ui .over .card) #hud{opacity:0}
 .light :is(#banner,#tip) :is(b,span){text-shadow:0 0 8px var(--ink),0 0 3px var(--ink)}
 .sheet h3+.cset{max-width:440px}

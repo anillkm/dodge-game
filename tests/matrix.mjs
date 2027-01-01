@@ -18,18 +18,22 @@ async function open(state,guest){
   if(!guest)await p.waitForFunction(()=>__t.store.acct,null,{timeout:40000});if(sw){await p.waitForFunction(()=>navigator.serviceWorker.controller);if(state==='off'){await p.waitForTimeout(500);await c.setOffline(true);await go()}}return p}
 async function start(p,m,d){await p.evaluate(({m,d})=>{const t=__t;t.go.home();t.store.mode=m;t.store.diff=d;t.go.play()},{m,d});await p.waitForFunction(m=>__t.phase==='play'&&__t.g.mode===m,m);
   if(m==='rival')for(let i=0;i<3;i++){await p.waitForFunction(n=>__t.UI.screen()==='upgrade'&&__t.g.run.upgrades===n,i);await p.waitForTimeout(320);await p.keyboard.press('1')}await p.waitForFunction(()=>__t.g.state==='play')} // the weekly boss begins with three cards
-// Plays with the game's own rules, only faster than the clock: some seconds with the bot, then the end.
-const play=(p,secs)=>p.evaluate(secs=>{const t=__t,g=t.g,t0=g.t;for(let i=0;i<secs*61&&g.t-t0<secs&&g.state==='play';i++){g.hp=9;g.update(1/60,t.bot())}return g.t-t0},secs);
-const die=p=>p.evaluate(()=>{const t=__t,g=t.g;for(let i=0;i<900&&g.state!=='over';i++){if(g.state==='play'){g.hp=1;g.bub=9;g.inv=0;g.dashT=0;if(!['rush','training'].includes(g.mode))g.hit({kind:'bullet'})}g.update(1/60,{mx:0,my:0})}return g.state});
+// Plays with the game's own rules, only faster than the clock: some seconds with the bot, then into the next attack until nothing is left. The server plays every run again, so nothing may be touched from outside.
+const play=(p,secs)=>p.evaluate(secs=>{const t=__t,g=t.g,t0=g.t;for(let i=0;i<secs*61&&g.t-t0<secs&&g.state==='play';i++)g.play(1/60,{...t.bot(),source:'keys'},null);return g.t-t0},secs);
+async function die(p,before){
+  for(let k=0;k<40;k++){const[s,secs]=await p.evaluate(()=>{const g=__t.g;for(let i=0;i<40000;i++){if(['upgrade','dying','over'].includes(g.state)||g.mode==='rush'&&g.t>58)break;const q=g.player,h=g.hazards.filter(h=>h.x!==undefined).sort((a,b)=>Math.hypot(a.x-q.x,a.y-q.y)-Math.hypot(b.x-q.x,b.y-q.y))[0],x=h?h.x-q.x:400-q.x,y=h?h.y-q.y:400-q.y,d=Math.hypot(x,y)||1;g.play(1/60,{mx:x/d,my:y/d,source:'keys'},null)}return[g.state,g.t]});
+    if(s==='upgrade'){await p.waitForFunction(()=>__t.UI.screen()==='upgrade');await p.waitForTimeout(320);await p.keyboard.press('1');await p.waitForFunction(()=>__t.g.state!=='upgrade');continue}
+    if(before)await before(secs);return p.evaluate(()=>{const g=__t.g;for(let i=0;i<900&&g.state!=='over';i++)g.play(1/60,{mx:0,my:0,source:'keys'},null);return g.state})}}
+// The run was played faster than the clock, so the server's clock catches up.
+const late=secs=>fetch(L.C+'/test/shift?ms='+Math.ceil(secs+8)*1000);
 async function solo(s){
   const p=await open(s);
   for(const m of MODES)for(const d of FIXED.includes(m)?['standard']:DIFFS){const name=m+' '+d;try{
     p.err.length=0;const ticket=s==='off'||m==='training'?null:p.waitForResponse(r=>r.url().includes('/api/start')&&r.ok()).then(r=>r.finished()).catch(()=>{});await start(p,m,d);if(s==='drop'&&m!=='training'){await ticket;await p.waitForTimeout(100);await p.context().setOffline(true)}
-    const t=await play(p,m==='rush'?30:7);if(t<4)throw new Error('played only '+t);
+    const t=await play(p,m==='rush'?30:7);if(!(t>.5))throw new Error('played only '+t);
     if(m==='training'){await p.click('#b-pause');await p.click('[data-a=q]');await p.waitForSelector('.home .play');if(p.err.length)throw new Error(p.err[0]);say(name,s,true);continue}
-    if(m==='rush'){await play(p,31);await ticket;if(s!=='off')await fetch(L.C+'/test/shift?ms=62000')}
-    else if(s!=='off'){await ticket;await fetch(L.C+'/test/shift?ms='+Math.ceil(t+8)*1000)} // the run was played faster than the clock, so the server's clock catches up
-    const old=await p.evaluate(()=>__t.store.stats.runs);if(await die(p)!=='over')throw new Error('no end');await p.waitForFunction(()=>__t.UI.screen()==='results');
+    if(s!=='off')await ticket;
+    const old=await p.evaluate(()=>__t.store.stats.runs);if(await die(p,s==='off'?null:late)!=='over')throw new Error('no end');await p.waitForFunction(()=>__t.UI.screen()==='results');
     const want=s==='off'?/offline when this run started|stays on this device/:s==='drop'?/goes to the ranking when the connection is back/:/World rank|health left|fallen/;
     await p.waitForFunction(r=>new RegExp(r).test(document.querySelector('#rk2').innerText),want.source,{timeout:45000}).catch(async()=>{throw new Error('note: '+await p.innerText('#rk2'))});
     const k=await p.evaluate(n=>({runs:__t.store.stats.runs-n,b:Object.keys(__t.store.boards).length}),old);if(!k.b)throw new Error('not kept on the device');
@@ -37,8 +41,8 @@ async function solo(s){
     if(p.err.length)throw new Error(p.err[0]);say(name,s,true)}catch(e){say(name,s,false,e.message+' '+(p.err[0]||''));await p.context().setOffline(s==='off').catch(()=>{});await p.evaluate(()=>__t.go.home()).catch(()=>{})}}
   // A friend challenge: made on one device, opened on another one.
   try{if(s==='off'){await p.evaluate(()=>__t.UI.duelOpen('ABCDEFGH23',__t.go));await p.waitForFunction(()=>/reach the server|connection|offline/i.test(document.querySelector('#ui').innerText),null,{timeout:15000})}
-    else{await start(p,'endless','calm');await p.waitForTimeout(s==='slow'?2500:600);await play(p,7);await die(p);await p.click('[data-a=duel]');await p.waitForSelector('#dl',{timeout:40000});const u=new URL(await p.inputValue('#dl')),q=await open(s==='drop'?'normal':s);await q.goto((s==='main'?L.B:L.A)+'/?test&c='+u.searchParams.get('c'));
-      await q.waitForSelector('.over [data-a=go], .over [data-a=again]');if(await q.$('.over [data-a=again]')&&s!=='flaky')throw new Error('the challenge did not load');for(let i=0;i<4&&await q.$('.over [data-a=again]');i++){await q.click('.over [data-a=again]');await q.waitForSelector('.over [data-a=go], .over [data-a=again]')}await q.click('.over [data-a=go]');await q.waitForFunction(()=>__t.phase==='play');await q.waitForTimeout(s==='slow'?2500:600);await play(q,7);await die(q);await q.waitForFunction(()=>/\d/.test((document.querySelector('#rk2')||{innerText:''}).innerText),null,{timeout:45000});await q.context().close()}
+    else{await start(p,'endless','calm');await p.waitForTimeout(s==='slow'?2500:600);await play(p,7);await die(p,late);await p.click('[data-a=duel]');await p.waitForSelector('#dl',{timeout:40000});const u=new URL(await p.inputValue('#dl')),q=await open(s==='drop'?'normal':s);await q.goto((s==='main'?L.B:L.A)+'/?test&c='+u.searchParams.get('c'));
+      await q.waitForSelector('.over [data-a=go], .over [data-a=again]');if(await q.$('.over [data-a=again]')&&s!=='flaky')throw new Error('the challenge did not load');for(let i=0;i<4&&await q.$('.over [data-a=again]');i++){await q.click('.over [data-a=again]');await q.waitForSelector('.over [data-a=go], .over [data-a=again]')}await q.click('.over [data-a=go]');await q.waitForFunction(()=>__t.phase==='play');await q.waitForTimeout(s==='slow'?2500:600);await play(q,7);await die(q,late);await q.waitForFunction(()=>/\d/.test((document.querySelector('#rk2')||{innerText:''}).innerText),null,{timeout:45000});await q.context().close()}
     say('friend challenge',s,true)}catch(e){const u=[];for(const c of b.contexts())for(const x of c.pages())if(x.url().includes('test'))u.push((await x.innerText('#ui').catch(()=>'')).slice(0,150));say('friend challenge',s,false,e.message.slice(0,60)+' '+u.join(' || '))}
   await p.context().close()}
 async function online(s,kind,modes){
