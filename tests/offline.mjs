@@ -1,7 +1,7 @@
 // The stored copy: opens offline, moves whole to a new release, survives dropped files and can be switched off.
 // Usage: PW=<package.json next to playwright> node tests/offline.mjs <built site> [engines]
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import {spawn} from 'node:child_process';import {createRequire} from 'node:module';import assert from 'node:assert/strict';
-const pw=createRequire(process.env.PW)('playwright'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'site-')),src=process.argv[2],root=path.resolve(import.meta.dirname,'..'),PORT=8093,U=`http://localhost:${PORT}/`;
+const pw=createRequire(process.env.PW)('playwright'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'site-')),src=process.argv[2],root=path.resolve(import.meta.dirname,'..'),PORT=+process.env.PORT||8093,U=`http://localhost:${PORT}/`;
 const put=()=>{fs.cpSync(src,dir,{recursive:true});for(const a of fs.readdirSync(dir+'/a'))if(!fs.existsSync(src+'/a/'+a))fs.rmSync(dir+'/a/'+a,{recursive:true})};put();const id=fs.readdirSync(dir+'/a')[0];
 const release=(n,half)=>{put();fs.cpSync(`${dir}/a/${id}`,`${dir}/a/${n}`,{recursive:true});if(half)fs.rmSync(`${dir}/a/${n}/game.js`);for(const f of['index.html','sw.js'])fs.writeFileSync(`${dir}/${f}`,fs.readFileSync(`${dir}/${f}`,'utf8').replaceAll(id,n))};
 const srv=spawn('node',['tests/serve.mjs'],{cwd:root,env:{...process.env,ROOT:dir,PORT:String(PORT)},stdio:'ignore'});await new Promise(r=>setTimeout(r,1500));let bad=0;

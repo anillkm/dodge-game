@@ -11,13 +11,23 @@ export async function call(p,body,must){
   catch(e){if(!e.status){online=false;retry=Date.now()+20000;throw new Error('Could not reach the server. Check your connection and try again.')}throw e}
 }
 const FIX={daily:1,event:1,rival:1},dOf=(m,d)=>FIX[m]?'standard':d,id=()=>store.acct?store.acct.id:'';
-export const homeInfo=()=>call('/api/home?id='+id());
+export const homeInfo=()=>call('/api/home?id='+id()).then(({token,...r})=>{if(!have())stock(token);return r});
+// ---- the seed of the next run ----
+// The server picks it, so a ranked run cannot be looked for at home. One lies ready here, and every start brings the one for the next run. Without one the run is played all the same and stays on this device.
+const NK='echoskim.next',good=x=>x&&typeof x.t==='string'&&Number.isInteger(x.seed)&&Date.now()-x.at<23*36e5&&x.at<Date.now()+6e4;let held=null,asking=null;
+const have=()=>{try{held=JSON.parse(localStorage.getItem(NK))}catch(e){}return good(held)?held:null};
+function stock(t){if(!t||typeof t.t!=='string')return;held={t:t.t,seed:t.seed,at:Date.now()};try{localStorage.setItem(NK,JSON.stringify(held))}catch(e){}}
+export function takeSeed(){const x=have();held=null;try{localStorage.removeItem(NK)}catch(e){}return x}
+// null: go ahead. Otherwise a promise that is over when a seed has come, and after 1.2 seconds at the latest.
+export function seedWait(){if(have()||typeof navigator!=='undefined'&&navigator.onLine===false)return null;asking||=call('/api/start',{mode:'endless',diff:'calm'}).then(r=>stock(r.token)).catch(()=>{}).finally(()=>{asking=null});return Promise.race([asking,new Promise(r=>setTimeout(r,1200))])}
 const session=()=>{try{const g=JSON.parse(localStorage.getItem('echoskim.google'));return g&&g.s?{s:g.s}:null}catch(e){return null}};
 export async function setName(name){let r;const s=session();let key='';for(const x of crypto.getRandomValues(new Uint8Array(24)))key+=x.toString(16).padStart(2,'0'); // the key is made here, so asking twice gives one nickname
   try{r=await call('/api/name',{name,key,auth:store.acct||s||undefined});if(!r.auth&&!store.acct&&s)r.auth={id:r.id,...s}}catch(e){if(e.status!==403||!store.acct||store.acct.s)throw e;store.acct=null;r=await call('/api/name',{name,key})}store.nick=r.name;if(r.auth)store.acct=r.auth;save();return r.name}
-let lotNow=null;export const lotOf=()=>lotNow;
-export async function startRun(mode,diff){lotNow=null;if(mode==='training')return null;const t0=Date.now(); // a short gap in the connection costs no ticket: the server allows a run to be up to ten seconds older than its ticket
-  for(;;)try{const r=await call('/api/start',{mode,diff:dOf(mode,diff),p:id()},true);if(Date.now()-t0>9000)return null;lotNow=r.fate||null;return r.ticket}catch(e){if(e.status&&e.status<500||Date.now()-t0>6500)return null;await new Promise(r=>setTimeout(r,1200))}}
+let lotNow=null,noTicket='';export const lotOf=()=>lotNow;
+// s: the seed taken for this run. A run that needs one and has none gets no ticket.
+export function startRun(mode,diff,s,own){lotNow=null;noTicket='';if(mode==='training'||!s&&!own)return Promise.resolve(null);const p=begun(mode,diff,s);asking||=p.then(()=>{}).finally(()=>{asking=null});return p}
+async function begun(mode,diff,s){const t0=Date.now(); // a short gap in the connection costs no ticket: the server allows a run to be up to ten seconds older than its ticket
+  for(;;)try{const r=await call('/api/start',{mode,diff:dOf(mode,diff),p:id(),...(s?{s:s.t}:{})},true);if(s||!have())stock(r.token);if(Date.now()-t0>9000)return null;lotNow=r.fate||null;return r.ticket}catch(e){if(e.status===429)noTicket=e.message;if(e.status&&e.status<500||Date.now()-t0>6500)return null;await new Promise(r=>setTimeout(r,1200))}}
 const key=(m,d,day)=>m==='daily'?`daily:${day}`:m==='event'?'event:'+weekNo():`${m}:${dOf(m,d)}`;
 export function saveLocal(run,mode,diff,day){
   const k=key(mode,diff,day),l=store.boards[k]=(store.boards[k]||[]);l.push({name:store.nick||'You',score:run.score,wave:run.wave,at:Date.now()});l.sort((a,b)=>b.score-a.score);l.length=Math.min(l.length,20);
@@ -27,7 +37,7 @@ export const pack=run=>({score:run.score,time:run.time,waves:run.waves,wave:run.
 // The tape of a run on its way to the server, which plays the run again before it ranks it. Made once per run.
 export const tapeOf=o=>o.tape?o.sent||=press(o.tape.bytes()).then(d=>({v:SIM,seed:o.seed>>>0,world:o.mode==='adventure'?o.world||0:0,...(o.mode==='rival'&&o.boss?{rival:o.boss}:{}),d})).catch(()=>undefined):Promise.resolve(undefined);
 export async function submit(run,mode,diff,ticket,o={}){
-  if(!store.acct)return{why:'name'};if(!ticket)return{why:'offline'};
+  if(!store.acct)return{why:'name'};if(!ticket)return{why:noTicket||'offline'};
   const body={ticket,auth:store.acct,title:store.title,mode,diff:dOf(mode,diff),run:pack(run),tape:await tapeOf(o)};
   const late=()=>{const l=waiting().filter(x=>x.b.ticket!==ticket);l.push({p:store.acct.id,at:Date.now(),b:{...body,auth:undefined}});keepWaiting(l.slice(-20))};
   try{for(let i=0;;i++)try{return await call('/api/submit',body,true)}catch(e){if(e.status&&e.status<500||i>1)throw e;await new Promise(r=>setTimeout(r,1500+i*2500))}}catch(e){if(e.status===409&&e.done&&e.done.all)return e.done;if(e.status===409)return{why:'This run was already submitted'};if(e.status===403&&/nickname/.test(e.message)){store.acct=null;save();return{why:'name'}}if(!e.status||e.status>=500){late();return{why:e.status===503&&e.message||'Your score is saved on this device and goes to the ranking when the connection is back.'}}return{why:e.message}}

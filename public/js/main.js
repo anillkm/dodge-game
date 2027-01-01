@@ -15,7 +15,7 @@ import {Tape} from './tape.js';
 import {glow,rgba,TAU} from './draw.js';
 import {initAudio,setTrack,setMix,setVoice,cue,beatNow,setVolume,sfx,suspendAudio} from './audio.js';
 import {keepCopy,fresh} from './app.js';
-import {lotOf,sendWaiting,startRun,submit,saveLocal,setName,wearTitle,seasonRound} from './leaderboard.js';
+import {lotOf,sendWaiting,startRun,seedWait,takeSeed,submit,saveLocal,setName,wearTitle,seasonRound} from './leaderboard.js';
 import * as X from './friends.js';
 import {adBreak} from './breaks.js';
 import * as UI from './ui.js';
@@ -47,17 +47,20 @@ addEventListener('resize',()=>{size()});
 // ---------- flow ----------
 function attract(i=Math.floor(Math.random()*5)){
   turn();g=new Game({odd,mode:'adventure',world:i,diff:DIFFS[1],cos:cos(),settings:store.set,hooks:{upgrade:(l,x)=>x.choose(0),over:()=>setTimeout(()=>phase==='menu'&&attract(),0)}});g.s.maxHp=g.hp=9;g.plan=[];setTrack('menu');setMix({intensity:.35,duck:1,rate:1,low:false});document.documentElement.style.setProperty('--ac',g.pal.accent)}
-const go={rank:(run,o,tk)=>Promise.resolve(tk).then(t=>submit(run,o.mode,o.diff,t,o)).then(r=>{if(r.ghost&&o.way)X.sendGhost(o.way);if(opts===o&&phase==='results')UI.rankNote(r,o)}),online:()=>O.page(),idle:()=>phase!=='play'&&phase!=='pause',extra:()=>{const d=UI.decree(),r=UI.rival();return{rule:d?d.id:'',...(r?{boss:r.kind%4}:{})}},
+const go={rank:(run,o,tk)=>Promise.resolve(tk).then(t=>submit(run,o.mode,o.diff,t,o)).then(r=>{if(r.ghost)X.freshGhost();if(opts===o&&phase==='results')UI.rankNote(r,o)}),online:()=>O.page(),idle:()=>phase!=='play'&&phase!=='pause',extra:()=>{const d=UI.decree(),r=UI.rival();return{rule:d?d.id:'',...(r?{boss:r.kind%4}:{})}},
  // The room is gone. A run that is still going ends here, unless its results are already on the screen.
  leaveRun(){if(phase==='results'&&UI.screen()==='netres')return false;if(opts&&opts.net&&phase==='play')payNet();N.net.game=null;return true},theme,layout,placed:()=>place(),home(){if(fresh())return;Bar.draw(null);document.body.classList.remove('fated','watching');if(trial){trial=null;g=null;theme()}phase='menu';tut=null;clearInput();$('#hud').hidden=$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');document.body.classList.remove('playing');setTrack('menu');setMix({intensity:.35,duck:1,rate:1,low:false});UI.home(go);O.dot();O.showAsk();if(!g||!g.menu||g.state==='over')attract();g.menu=true;place()},
  preview:i=>{attract(i);g.menu=true},play(){if(!store.tut&&store.mode!=='training')go.tutorial(true);else{const w=store.mode==='daily'&&UI.readyDecree();w?w.then(()=>phase==='menu'&&begin()):fight()}},restart(){const o=opts;if(o.mode==='rival'){fight(o);return}begin(o);if(trial)g.mult=2.4},resume(){if(phase!=='pause')return;UI.hide();phase='play';clearInput();setMix({duck:1});last=performance.now();hold()},tutorial:t=>startTut(t),duel(d){const o={mode:d.mode,diff:d.diff,world:d.world,seed:d.seed,mods:d.mods,duel:d};store.tut?begin(o):startTut(o)},tryOn(k,id){trial={[k]:id,...k==='skin'&&kit(find(k,id))};theme();begin({mode:'training',diff:'calm',drill:'bullets',world:0,trial:true});g.mult=2.4;hooks.banner(find(k,id).name,'Graze to see every form',2.2)},rematch(o){begin({...o,duel:null,rematch:true})}};
 // The Rival Boss is fought with the health it has right now. Once it has fallen there is only the monument.
 async function fight(o){if((o?o.mode:store.mode)==='rival'){const p=phase;if(!UI.rival()||UI.rival().old)await Promise.race([UI.loadRival(true),new Promise(r=>setTimeout(r,2500))]);if(phase!==p)return;const d=UI.rival();if(d&&d.old&&!d.fell)UI.toast('No connection. You fight the boss as it was last seen, and this fight does not count.');if(d&&(d.fell||d.hp<=0)){go.home();UI.rivalPage(go);return}if(!d)UI.toast('You are offline. This fight does not count.')}begin(o)}
-function begin(o){
-  initAudio();turn();const mode=o?o.mode:store.mode,diff=o?o.diff:store.diff,day=today();const duel=o&&o.duel||null,rematch=!!(o&&o.rematch);
-  opts={mode,diff,world:o?o.world:mode==='adventure'?UI.selection.world:0,drill:o?o.drill:UI.selection.drill,day,duel,rematch,rule:mode==='daily'&&!duel?(UI.decree()||{id:''}).id:null,seed:duel?o.seed:mode==='daily'?hash('echoskim'+day):crypto.getRandomValues(new Uint32Array(1))[0],mods:duel?o.mods:mode==='event'?event().mods:[]};if(opts.rule)opts.mods=[opts.rule];
+// A ranked run is played with a seed from the server. It nearly always lies ready; if it is still on its way, the start waits a moment for it.
+let due=0;function begin(o){
+  const m=o?o.mode:store.mode,own=m==='daily'||m==='training'||!!(o&&o.duel),w=own?null:seedWait(),p=phase,n=++due;if(!w)return launch(o,own);initAudio();w.then(()=>{if(n===due&&phase===p)launch(o,own)})}
+function launch(o,own){
+  initAudio();turn();const mode=o?o.mode:store.mode,diff=o?o.diff:store.diff,day=today(),s=own?null:takeSeed();const duel=o&&o.duel||null,rematch=!!(o&&o.rematch);
+  opts={mode,diff,world:o?o.world:mode==='adventure'?UI.selection.world:0,drill:o?o.drill:UI.selection.drill,day,duel,rematch,rule:mode==='daily'&&!duel?(UI.decree()||{id:''}).id:null,seed:duel?o.seed:mode==='daily'?hash('echoskim'+day):s?s.seed:crypto.getRandomValues(new Uint32Array(1))[0],mods:duel?o.mods:mode==='event'?event().mods:[]};if(opts.rule)opts.mods=[opts.rule];
   const A=document.activeElement;A&&A!==document.body&&A.blur();UI.hide();phase='play';document.body.classList.add('playing');tut=null;hudc={};beat=false;setMix({duck:1,rate:1,low:false});clearInput();$('#hud').hidden=false;$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');place();
-  hold();document.body.classList.remove('fated');ticket=startRun(mode,diff);if(mode==='daily')X.loadGhost(); // fresh for the next try
+  hold();document.body.classList.remove('fated');ticket=startRun(mode,diff,s,own);if(mode==='daily')X.loadGhost(); // fresh for the next try
   if(mode==='rival'){const d=UI.rival();opts.rival=d?{kind:d.kind,hp:d.hp,max:d.max,rage:d.rage}:{kind:weekNo()%4,hp:1000,max:1000,rage:0}}
   if(mode!=='training'){opts.tape=new Tape();if(opts.rival)opts.boss={...opts.rival}}
   g=new Game({odd,mode,tape:opts.tape,rival:opts.rival,diff:DIFFS.find(d=>d.id===diff),world:opts.world,drill:opts.drill,drillK:1.2,seed:opts.seed,mods:opts.mods,record:mode==='daily'&&!duel,ghost:mode==='daily'&&!duel?X.ghostFor():null,cos:cos(),settings:store.set,hooks});
@@ -91,7 +94,7 @@ let bt;const hooks={sfx,cue,fate(k){document.body.classList.toggle('fated',!!k);
  async over(run,x){
   document.body.classList.remove('fated');if(phase!=='play')return;if(opts.mode==='adventure'){const reach=Math.min(4,run.win?4:Math.floor((x.wave-1)/5));if(reach>store.world)store.world=reach}
   run.cause=x.killer||'';phase='results';document.body.classList.remove('playing');clearInput();setMix({duck:.55,low:false,rate:1,intensity:.3});const o=opts,tk=ticket,rec=record(run,o.mode,o.diff,o.day,!!o.duel),path=x.path&&x.path.b.length?X.packPath(x.path):null;if(o.mode!=='training')X.count(run,o,run.win?'win':x.killer||'other');if(!o.duel)saveLocal(run,o.mode,o.diff,o.day);if(path)X.keepGhost(path,run.score,o.day);await adBreak('results');
-  const fin=()=>{UI.results(run,rec,o,go,tk);place();if(o.duel){Promise.resolve(tk).then(t=>X.duelRun(run,o,t)).then(r=>{if(opts===o&&phase==='results')UI.duelNote(r,o,go)}).catch(e=>UI.duelNote({error:e.message},o,go));return}o.way=path;go.rank(run,o,tk)};
+  const fin=()=>{UI.results(run,rec,o,go,tk);place();if(o.duel){Promise.resolve(tk).then(t=>X.duelRun(run,o,t)).then(r=>{if(opts===o&&phase==='results')UI.duelNote(r,o,go)}).catch(e=>UI.duelNote({error:e.message},o,go));return}go.rank(run,o,tk)};
   if(!store.acct&&store.stats.runs>=Math.max(2,store.asked||0))UI.askName(fin);else fin();if(rec.pb&&rec.old)sfx('record');else if(rec.L1.level>rec.L0.level||rec.fresh.length)sfx('unlock');
  }};
 // ---------- tutorial ----------

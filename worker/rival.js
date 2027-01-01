@@ -42,9 +42,10 @@ export async function state(db,now,pid){
   const L=r.fell?await db.prepare('SELECT name FROM players WHERE id=? AND banned=0').bind(r.last||'').first():null;
   return{now,week:r.week,kind:r.kind,rage:r.rage,hp:Math.ceil(r.hp),max:r.max,ends:weekEnds(now),fell:r.fell,last:L?L.name:'',players:n,top:top.map(x=>({name:x.name,dmg:Math.round(x.dmg),me:!!x.me})),mine:mine?{dmg:Math.round(mine.dmg),said:!!mine.words,rank:(await db.prepare('SELECT COUNT(*)+1 AS n FROM rival_hits WHERE week=? AND dmg>?').bind(r.week,mine.dmg).first()).n}:null,won};
 }
-export async function monuments(db,now,pid){
-  const l=(await db.prepare("SELECT r.week,r.kind,r.rage,r.max,r.fell,COALESCE(p.name,'') AS last FROM rival r LEFT JOIN players p ON p.id=r.last AND p.banned=0 WHERE r.fell IS NOT NULL ORDER BY r.week DESC LIMIT 12").all()).results;
-  for(const m of l){m.players=(await db.prepare('SELECT COUNT(*) AS n FROM rival_hits WHERE week=?').bind(m.week).first()).n;m.words=(await db.prepare(`SELECT p.name,h.words,h.pid=? AS me FROM rival_hits h ${J} WHERE h.week=? AND h.words IS NOT NULL AND p.name IS NOT NULL ORDER BY h.dmg DESC LIMIT 80`).bind(pid,m.week).all()).results.map(x=>({name:x.name,w:JSON.parse(x.words),me:!!x.me}));
+export async function monuments(db,now,pid,held=(k,ms,f)=>f()){
+  const l=structuredClone(await held('monuments',2e4,async()=>{const l=(await db.prepare("SELECT r.week,r.kind,r.rage,r.max,r.fell,COALESCE(p.name,'') AS last FROM rival r LEFT JOIN players p ON p.id=r.last AND p.banned=0 WHERE r.fell IS NOT NULL ORDER BY r.week DESC LIMIT 12").all()).results;
+  for(const m of l){m.players=(await db.prepare('SELECT COUNT(*) AS n FROM rival_hits WHERE week=?').bind(m.week).first()).n;m.words=(await db.prepare(`SELECT p.name,h.words,h.pid FROM rival_hits h ${J} WHERE h.week=? AND h.words IS NOT NULL AND p.name IS NOT NULL ORDER BY h.dmg DESC LIMIT 80`).bind(m.week).all()).results.map(x=>({name:x.name,w:JSON.parse(x.words),pid:x.pid}))}return l}));
+  for(const m of l){m.words=m.words.map(({pid:p,...x})=>({...x,me:!!pid&&p===pid}));
     m.may=!!pid&&now-m.fell<2*WEEK&&!!await db.prepare('SELECT 1 AS x FROM rival_hits WHERE week=? AND pid=? AND words IS NULL').bind(m.week,pid).first()}
   return{now,list:l};
 }
