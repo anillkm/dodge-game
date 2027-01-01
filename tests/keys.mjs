@@ -1,0 +1,25 @@
+// Fine steering on a keyboard: how far a tap goes, the gentle start, and how far the ice carries.
+// Usage: node tests/keys.mjs                                    the game alone
+//        PW=... node tests/keys.mjs <folder with the js files> [engines] [port]    in browsers
+import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {spawn} from 'node:child_process';import path from 'node:path';
+const[site,eng='chromium,webkit,firefox',port='8641']=process.argv.slice(2),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+if(!site){await import('../public/js/det.js');const{Game}=await import('../public/js/game.js'),{DIFFS,WORLDS}=await import('../public/js/content.js'),{Tape}=await import('../public/js/tape.js'),{replay}=await import('../worker/judge.js');
+  const inp=x=>({mx:x,my:0,focus:false,dash:false,target:null}),glide=w=>{const g=new Game({mode:'training',drill:'bullets',diff:DIFFS[1],seed:1,headless:true});g.setWorld(w);g.hazards.length=0;g.add=()=>{};g.state='play';g.inv=1e9;g.player.x=200;for(let i=0;i<60;i++)g.update(1/60,inp(1));const x=g.player.x;let t=0;for(;t<3&&Math.hypot(g.player.vx,g.player.vy)>6;t+=1/60)g.update(1/60,inp(0));return[g.player.x-x,t]};
+  for(let w=0;w<WORLDS.length;w++){const[d,t]=glide(w);if(WORLDS[w].ice)assert.ok(d>28&&d<38&&t<.6,`the ice carries ${d} in ${t} s`);else assert.ok(d<6&&t<.07,WORLDS[w].id+' '+d)}
+  // steering with every strength in between is replayed to the last point
+  for(const world of[0,2]){let run=null;const tape=new Tape(),g=new Game({mode:'adventure',world,seed:77,diff:DIFFS[0],headless:true,tape,hooks:{over:r=>run=r}});let n=0;while(!run&&n++<3600){if(g.state==='upgrade'){g.choose(0);continue}const i=inp(Math.sin(n/9)*Math.min(1,.5+(n%40)/12));i.my=Math.cos(n/23)*.77;i.dash=n%80===0;g.play(1/60,i,null)}if(!run)g.finish(false);assert.equal(replay({mode:'adventure',diff:'calm',seed:77,world},tape.bytes()).run.score,run.score)}
+  console.log('keys ok');process.exit(0)}
+const pw=createRequire(process.env.PW||import.meta.url)('playwright'),U=`http://localhost:${port}/`;
+const srv=spawn('node',['--no-warnings','tests/serve.mjs'],{cwd:path.resolve(import.meta.dirname,'..'),env:{...process.env,ROOT:path.resolve(site),PORT:port},stdio:'ignore'});process.on('exit',()=>srv.kill());for(let i=0;i<60;i++){try{await fetch(U);break}catch(e){await sleep(150)}}
+for(const e of eng.split(',')){const br=await pw[e].launch(),p=await(await br.newContext({viewport:{width:1280,height:800},serviceWorkers:'block'})).newPage(),err=[];p.on('pageerror',x=>err.push(x.message));
+  await p.addInitScript(()=>{if(!localStorage.getItem('echoskim.v1'))localStorage.setItem('echoskim.v1',JSON.stringify({v:1,xp:100,tut:true,stats:{runs:3},asked:99,set:{lang:'en',mute:true}}))});await p.goto(U+'?test');await p.waitForSelector('.home .play');assert.equal(await p.evaluate(()=>__t.store.set.soft),false,'nobody\'s controls change by themselves');
+  const begin=()=>p.evaluate(async()=>{__t.begin({mode:'training',diff:'calm',drill:'bullets',drillK:1});await new Promise(r=>setTimeout(r,300));const g=__t.g;g.add=()=>{};g.hazards.length=0;g.inv=1e9});
+  // ms 0: down and up in one go, between two pictures
+  const tap=(ms,...codes)=>p.evaluate(async([ms,codes])=>{const q=__t.g.player,k=(t,c)=>dispatchEvent(new KeyboardEvent(t,{code:c,key:c})),w=ms=>new Promise(r=>setTimeout(r,ms)),l=[];for(let i=0;i<9;i++){q.x=q.y=400;q.vx=q.vy=0;await w(50+i*3);for(const c of codes)k('keydown',c);if(ms){const a=performance.now();while(performance.now()-a<ms)await w(1)}for(const c of codes)k('keyup',c);await w(140);l.push(Math.hypot(q.x-400,q.y-400))}l.sort((a,b)=>a-b);return{min:l[0],mid:l[4],still:__t.input.mx===0&&__t.input.my===0}},[ms,codes]);
+  await begin();const quick=await tap(0,'KeyD'),hard=await tap(60,'KeyD'),both=await tap(60,'KeyD','KeyS');assert.ok(quick.min>.5&&quick.still&&quick.mid<12,'a tap between two pictures counts: '+JSON.stringify(quick));
+  await p.evaluate(()=>__t.go.home());await p.click('[data-a="open:settings"]');await p.locator('[data-s=soft]').check();await p.click('[data-a=back]');assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('echoskim.v1')).set.soft),true);
+  await begin();const soft=await tap(60,'KeyD'),softBoth=await tap(60,'KeyD','KeyS'),q2=await tap(0,'KeyD');assert.ok(soft.mid<hard.mid*.85&&softBoth.mid<both.mid*.85&&q2.min>.3,JSON.stringify({hard,soft,both,softBoth,q2}));
+  // turning round and holding on are as quick as ever
+  const v=await p.evaluate(async()=>{const k=(t,c)=>dispatchEvent(new KeyboardEvent(t,{code:c,key:c})),w=ms=>new Promise(r=>setTimeout(r,ms));const q=__t.g.player;q.x=400;k('keydown','KeyD');await w(220);const a=q.vx/__t.g.s.speed;k('keydown','KeyA');await w(70);const b=q.vx/__t.g.s.speed;k('keyup','KeyA');k('keyup','KeyD');return[a,b]});assert.ok(v[0]>.99&&v[1]<-.9,v+'');
+  assert.deepEqual(err,[]);await br.close();console.log('ok',e,`tap of 60 ms: ${hard.mid.toFixed(1)}, with the gentle start ${soft.mid.toFixed(1)}`)}
+process.exit(0);

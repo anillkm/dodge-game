@@ -4,7 +4,8 @@ import {S} from './hazards.js';
 // Held keys live in `held` with the time they went down, so the newest of two opposite keys wins
 // and a key that is still down keeps working after a pause, an upgrade screen or a restart.
 export const input={mx:0,my:0,focus:false,dash:false,target:null,onDash:null,mirror:false,joy:null,source:'keys'};
-const held=new Map(),handlers={},now=()=>performance.now();
+// fresh: pressed since the last picture. late: already let go, but no picture has seen them yet.
+const held=new Map(),fresh=new Set(),late=new Set(),handlers={},now=()=>performance.now();
 let view=null,tid=null,lx=0,ly=0,mouse=null,capture=null,dashAt=-1e9,rmb=false;
 export const setView=v=>view=v,on=(n,f)=>handlers[n]=f,captureKey=f=>capture=f;
 const alt={up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight',focus:'ShiftRight',dash:'KeyX'};
@@ -23,22 +24,27 @@ addEventListener('keydown',e=>{
   if(e.target.matches&&e.target.matches('input[type=text],textarea'))return;
   if(e.metaKey||e.ctrlKey||e.altKey)return;
   const k=store.set.keys,live=playing();if(live&&(/^Arrow|^Space$/.test(code)||Object.values(k).includes(code)))e.preventDefault();
-  if(!held.has(code))held.set(code,now()); // auto-repeat also lands here, which restores a key lost to a focus change
+  late.delete(code);if(!held.has(code)){held.set(code,now());if(live)fresh.add(code)} // auto-repeat also lands here, which restores a key lost to a focus change
   if(e.repeat)return;
   if(live&&input.boss){const n=/^(?:Digit|Numpad)([1-4])$/.exec(code);if(n&&!own(code)){handlers.skill(n[1]-1);return}if((code==='KeyQ'||code==='KeyE')&&!own(code)){handlers.form(code==='KeyQ'?-1:1);return}}
   if(live){input.source='keys';if(tid===null)input.target=null;if(code===k.dash||code===spare('dash'))press()}
   if(code===k.pause||code==='KeyP'&&live&&!Object.values(k).includes(code))handlers.pause&&handlers.pause();if(code===k.restart)handlers.restart&&handlers.restart();if(code==='KeyM'&&!Object.values(k).includes(code))handlers.mute&&handlers.mute();handlers.key&&handlers.key(e,code);
 });
-addEventListener('keyup',e=>{held.delete(codeOf(e));if(e.key==='Meta'||e.key==='Control'||e.key==='Alt')held.clear()});
-const lost=()=>{held.clear();fingers.clear();release();rmb=false;handlers.blur&&handlers.blur()};addEventListener('blur',lost);addEventListener('pagehide',lost);document.addEventListener('visibilitychange',()=>{if(document.hidden)lost()});addEventListener('gamepaddisconnected',()=>{if(input.source==='pad'){prev=[];handlers.blur&&handlers.blur()}});
+const drop=()=>{held.clear();fresh.clear();late.clear()};
+// A tap so short that it began and ended between two pictures still moves the dot for one.
+addEventListener('keyup',e=>{const c=codeOf(e);if(fresh.has(c)&&playing())late.add(c);else held.delete(c);if(e.key==='Meta'||e.key==='Control'||e.key==='Alt')drop()});
+const lost=()=>{drop();fingers.clear();release();rmb=false;handlers.blur&&handlers.blur()};addEventListener('blur',lost);addEventListener('pagehide',lost);document.addEventListener('visibilitychange',()=>{if(document.hidden)lost()});addEventListener('gamepaddisconnected',()=>{if(input.source==='pad'){prev=[];handlers.blur&&handlers.blur()}});
+const SOFT=[.5,90];let begun=0; // soft start: from half speed to full in 90 ms, only from a standstill
 const axis=(neg,pos)=>{const a=down(neg),b=down(pos);return a<0&&b<0?0:a>b?-1:1};
 export function poll(){
   let mx=axis('left','right'),my=axis('up','down'),focus=down('focus')>=0||rmb&&store.set.mouse;
+  if(!mx&&!my)begun=0;else if(store.set.soft){begun||=Math.max(1,now()-20,...['up','down','left','right'].map(down));const f=SOFT[0]+(1-SOFT[0])*(now()-begun)/SOFT[1];if(f<1){const l=Math.hypot(mx,my);mx*=f/l;my*=f/l}}
   const p=pad();if(p&&(p.x||p.y||p.focus)){if(!mx&&!my){mx=p.x;my=p.y}focus=focus||p.focus;if(p.x||p.y)input.source='pad'}
   if(mx||my||tid===null){input.mx=mx;input.my=my}if(mx||my){if(tid===null||!store.set.drag)input.target=null}input.focus=focus;
   if(tid!==null&&!store.set.drag&&input.joy&&!mx&&!my){const j=input.joy;input.mx=j.mx;input.my=j.my}
   if(store.set.mouse&&mouse&&playing()&&!mx&&!my&&tid===null&&input.source==='mouse')input.target=input.mirror?{x:S-mouse.x,y:S-mouse.y}:mouse;
   if(input.dash&&now()-dashAt>BUFFER)input.dash=false;
+  fresh.clear();for(const c of late)held.delete(c);late.clear();
 }
 addEventListener('wheel',e=>{if(input.boss&&playing()&&Math.abs(e.deltaY)>3&&now()-wheelAt>160){wheelAt=now();handlers.form(e.deltaY>0?1:-1)}},{passive:true});let wheelAt=0;
 const cv=document.getElementById('cv'),clampT=t=>({x:Math.min(S-14,Math.max(14,t.x)),y:Math.min(S-14,Math.max(14,t.y))});
@@ -79,7 +85,7 @@ let prev=[];function pad(){
   if(hit(9))handlers.pause&&handlers.pause();prev=g.buttons.map(q=>q.pressed);prev.x=x;prev.y=y;return{x,y,focus:!input.boss&&(b(4)||b(6))};
 }
 export const pollMenu=()=>{pad()};
-export const clearInput=()=>{fingers.clear();release();input.dash=false;rmb=false}; // keys that are physically down stay down
+export const clearInput=()=>{fingers.clear();release();input.dash=false;rmb=false;for(const c of late)held.delete(c);late.clear();fresh.clear()}; // keys that are physically down stay down
 // ---------- keep the page itself still while playing ----------
 addEventListener('touchmove',e=>{if(playing())e.preventDefault()},{passive:false});for(const n of['gesturestart','gesturechange','dblclick'])document.addEventListener(n,e=>e.preventDefault(),{passive:false});
 addEventListener('contextmenu',e=>{if(playing()||e.target===cv)e.preventDefault()});document.addEventListener('selectstart',e=>{if(!(e.target.closest&&e.target.closest('input,textarea,.sel')))e.preventDefault()});

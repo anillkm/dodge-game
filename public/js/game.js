@@ -237,7 +237,7 @@ export class Game{
     if(this.dashT>0){
       if(this.dashT>.11&&!inp.target){const n=Math.hypot(vx,vy);if(n>20){p.fx=vx/n;p.fy=vy/n}} // a direction pressed just after the dash still counts
       this.dashT-=dt;const v=1120*s.dashLen;p.vx=p.fx*v;p.vy=p.fy*v;if(this.dashT<=0){this.inv=Math.max(this.inv,.09);const v2=Math.hypot(vx,vy);if(v2<1&&!this.world.ice&&!this.has('zerog'))p.vx=p.vy=0;else{p.vx=vx;p.vy=vy}if(s.dashClear)this.pulse(p.x,p.y,s.dashClear);if(inp.target&&inp.onDash)inp.onDash(p)}}
-    else{const zg=this.has('zerog'),ice=this.world.ice;if(zg||ice){const q=1-Math.exp(-dt*(zg?3.4:6));p.vx+=(vx-p.vx)*q;p.vy+=(vy-p.vy)*q}else if(inp.target){p.vx=vx;p.vy=vy}else{const q=1-Math.exp(-dt/(vx||vy?.015:.011));p.vx+=(vx-p.vx)*q;p.vy+=(vy-p.vy)*q;if(!vx&&!vy&&Math.hypot(p.vx,p.vy)<6)p.vx=p.vy=0}} // full speed in three frames, a stop in two
+    else{const zg=this.has('zerog'),ice=this.world.ice;if(zg||ice){const q=1-Math.exp(-dt*(zg?3.4:9.4));p.vx+=(vx-p.vx)*q;p.vy+=(vy-p.vy)*q}else if(inp.target){p.vx=vx;p.vy=vy}else{const q=1-Math.exp(-dt/(vx||vy?.015:.011));p.vx+=(vx-p.vx)*q;p.vy+=(vy-p.vy)*q;if(!vx&&!vy&&Math.hypot(p.vx,p.vy)<6)p.vx=p.vy=0}} // full speed in three frames, a stop in two
     let wx=0,wy=0;if(this.well&&this.state==='play'){const w=this.well;w.a+=dt*.35;w.x=400+Math.cos(w.a)*120;w.y=400+Math.sin(w.a*1.3)*120;const dx=w.x-p.x,dy=w.y-p.y,d=Math.hypot(dx,dy)||1,f=62*Math.min(1,d/60);wx=dx/d*f;wy=dy/d*f}
     if(this.has('wind')&&this.state==='play'){const e=this.ev.find(e=>e.id==='wind'),a=e?e.dir:Math.floor(this.t/6)*2.4;wx+=Math.cos(a)*105;wy+=Math.sin(a)*105}
     if(this.ev.length&&this.state==='play'){const[a,b]=push(this,p.x,p.y);wx+=a;wy+=b}
