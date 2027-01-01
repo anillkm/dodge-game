@@ -67,10 +67,11 @@ async function enter(path,sp,who,{db,env,no,sha,auth,limit,ip},go){
   try{
     if(path==='/api/online/hub'){if(!pl)return no('Pick a nickname first',403);return await go(hub(env),{hub:1,ref:await mark(sha,pl.id),name:pl.name,fr:(await marked(sha,await mates(db,pl.id))).map(x=>x.ref)},'https://hub/')}
     if(!pl&&!/^[a-f0-9]{32}$/.test(who.guest||''))return no('Bad request');const g=pl?null:await sha('guest'+who.guest),dv=/^[a-z0-9]{8,24}$/.test(who.dev||'')?who.dev:'x',p=pl?{id:pl.id+'~'+dv,acc:pl.id,name:pl.name,title:await worn(db,env,pl.id),look:look(who.look)}:{id:'g'+g.slice(0,20)+'~'+dv,acc:'g'+g.slice(0,20),name:'Guest '+(1000+parseInt(g.slice(20,28),16)%9000),guest:1,look:look(who.look)};if(Number.isSafeInteger(who.k))p.k=who.k;if(DEV.test(who.d||''))p.did=await device(sha,who.d);if(typeof who.pw==='string'&&who.pw.length<=40)p.pw=who.pw;
+    const shy=async()=>{const l=pl?(await db.prepare('SELECT pid FROM blocks WHERE fid=? LIMIT 200').bind(pl.id).all()).results:[];if(l.length)p.nb=l.map(x=>x.pid)}; // who has blocked this player
     if(path==='/api/online/join'){const c=(sp.get('c')||'').toUpperCase();if(!C.test(c))return no('Bad request');
       // Whoever has blocked this player keeps their own room to themselves. The answer never says why.
-      p.ip=await ip();if(pl){p.ref=await mark(sha,pl.id);const l=(await db.prepare('SELECT pid FROM blocks WHERE fid=? LIMIT 200').bind(pl.id).all()).results;if(l.length)p.nb=l.map(x=>x.pid)}return await go(room(c),p,'https://room/')}
-    if(path==='/api/online/new'){if(!await limit('on',400))return no('Too many tries. Come back tomorrow.',429);const k=Object.hasOwn(CAP,sp.get('kind')||'')?sp.get('kind'):'duel',w=x=>/^[a-z]{2,12}$/.test(sp.get(x)||'')?sp.get(x):'';for(let i=0;i<4;i++){const c=code(),r=await go(room(c),p,`https://room/?make=${c}&kind=${k}&mode=${w('mode')}&diff=${w('diff')}&vis=${w('vis')}`);if(r.status!==409)return r}}
+      p.ip=await ip();if(pl)p.ref=await mark(sha,pl.id);await shy();return await go(room(c),p,'https://room/')}
+    if(path==='/api/online/new'){if(!await limit('on',400))return no('Too many tries. Come back tomorrow.',429);const k=Object.hasOwn(CAP,sp.get('kind')||'')?sp.get('kind'):'duel',w=x=>/^[a-z]{2,12}$/.test(sp.get(x)||'')?sp.get(x):'';await shy();for(let i=0;i<4;i++){const c=code(),r=await go(room(c),p,`https://room/?make=${c}&kind=${k}&mode=${w('mode')}&diff=${w('diff')}&vis=${w('vis')}`);if(r.status!==409)return r}}
   }catch(e){console.error('online',e&&e.message);return no('Online is full today',503)}
   return no('Not found',404)}
 // Does this network let a live connection through? Answers one ping and closes. No room and no database.
