@@ -1,6 +1,7 @@
 // Prints the SQL for one moderation action. Input comes from the environment and is escaped here.
-import {nameKey} from '../public/js/names.js';import {dayKey} from '../public/js/period.js';
+import {nameKey,checkName} from '../public/js/names.js';import {dayKey} from '../public/js/period.js';
 const q=s=>"'"+String(s).replace(/'/g,"''")+"'",day=q(dayKey()),a=process.env.ACTION,p=(process.env.PLAYER||'').trim(),who=`(SELECT id FROM players WHERE key=${q(nameKey(p))})`;
+const renamed=a==='rename-player'?checkName((p.split('>')[1]||'').trim()):{ok:false};if(a==='rename-player'&&!renamed.ok){console.error('Type: old nickname > new nickname. The new one has to be allowed in the game.');process.exit(1)}
 if(/player|fate-once|wear-creator/.test(a||'')&&!p){console.error('Type the nickname in the player box.');process.exit(1)}
 const once="NOT EXISTS(SELECT 1 FROM meta WHERE k='reset1')",cols={best:'board,period,pid,score,wave,title,at',champ:'day,pid,msg,edits,hidden,at',ghosts:'day,pid,score,path,at'};
 export const RESET=[...Object.entries(cols).flatMap(([t,c])=>[`INSERT INTO old_${t}(${c}) SELECT ${c} FROM ${t} WHERE ${once}`,`DELETE FROM ${t} WHERE ${once} AND EXISTS(SELECT 1 FROM old_${t} o WHERE ${c.split(',').map(x=>`o.${x}=${t}.${x}`).join(' AND ')})`]),`DELETE FROM reports WHERE ${once}`,"INSERT OR IGNORE INTO meta(k,v) VALUES('reset1',CAST(strftime('%s','now') AS INTEGER)*1000)"].join('; ');
@@ -25,6 +26,8 @@ if(a)console.log({
  show:`SELECT p.name,c.msg,c.hidden,c.edits,(SELECT COUNT(*) FROM reports r WHERE r.day=c.day AND r.pid=c.pid) AS reports FROM champ c JOIN players p ON p.id=c.pid WHERE c.day=${day}`,
  'remove-message':`UPDATE champ SET hidden=1 WHERE day=${day}`,
  'restore-message':`UPDATE champ SET hidden=0 WHERE day=${day}; DELETE FROM reports WHERE day=${day}`,
+ // "old > new" in the player box. Nothing happens when the new nickname is taken or not allowed.
+ 'rename-player':renamed.ok?`UPDATE OR IGNORE players SET name=${q(renamed.name)},key=${q(nameKey(renamed.name))} WHERE key=${q(nameKey(p.split('>')[0].trim()))}; SELECT (SELECT COUNT(*) FROM players WHERE key=${q(nameKey(p.split('>')[0].trim()))}) AS still_old,(SELECT COUNT(*) FROM players WHERE key=${q(nameKey(renamed.name))}) AS new_name`:'',
  'ban-player':`UPDATE players SET banned=1 WHERE key=${q(nameKey(p))}`,
  'unban-player':`UPDATE players SET banned=0 WHERE key=${q(nameKey(p))}`,
  'delete-player':`DELETE FROM rate WHERE instr(k,${who})>0; DELETE FROM used WHERE instr(id,${who})>0; DELETE FROM meta WHERE k='scene1' AND v LIKE ${who}||'|%'; DELETE FROM best WHERE pid=${who}; DELETE FROM champ WHERE pid=${who}; DELETE FROM reports WHERE pid=${who}; DELETE FROM fates WHERE pid=${who}; DELETE FROM wear WHERE pid=${who}; DELETE FROM marks WHERE pid=${who}; UPDATE decrees SET pid='' WHERE pid=${who}; DELETE FROM rival_hits WHERE pid=${who}; DELETE FROM sea WHERE pid=${who}; UPDATE rival SET last='' WHERE last=${who}; DELETE FROM friends WHERE pid=${who} OR fid=${who}; DELETE FROM blocks WHERE pid=${who} OR fid=${who}; DELETE FROM lg WHERE pid=${who}; DELETE FROM ghosts WHERE pid=${who}; DELETE FROM old_best WHERE pid=${who}; DELETE FROM old_champ WHERE pid=${who}; DELETE FROM old_ghosts WHERE pid=${who}; DELETE FROM duels WHERE pid=${who}; DELETE FROM duel_runs WHERE pid=${who} OR duel NOT IN (SELECT id FROM duels); UPDATE users SET pid=NULL WHERE pid=${who}; DELETE FROM players WHERE key=${q(nameKey(p))}`,

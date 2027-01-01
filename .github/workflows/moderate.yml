@@ -6,9 +6,9 @@ on:
         description: What to do
         type: choice
         required: true
-        options: [health, boss-wins, marks, online-off, online-on, owner-scene, fate-once, prove-player, wear-creator, balance, reset-rankings, show, remove-message, restore-message, ban-player, unban-player, delete-player]
+        options: [health, boss-wins, marks, online-off, online-on, owner-scene, fate-once, prove-player, wear-creator, balance, reset-rankings, show, remove-message, restore-message, ban-player, unban-player, rename-player, delete-player]
       player:
-        description: Nickname, only for ban, unban, delete, fate-once, prove-player and wear-creator
+        description: Nickname, only for ban, unban, delete, fate-once, prove-player and wear-creator. For rename-player old nickname > new nickname
         required: false
 permissions: { contents: read }
 jobs:
@@ -27,6 +27,7 @@ jobs:
         run: |
           # What was typed is read here and hidden at once, because the logs of this repository are public.
           PLAYER=$(node -p 'require(process.env.GITHUB_EVENT_PATH).inputs.player||""'); [ -z "$PLAYER" ] || echo "::add-mask::$PLAYER"; export PLAYER
+          node -e 'for(const n of(process.env.PLAYER||"").split(">").map(x=>x.trim()))if(n&&/>/.test(process.env.PLAYER))console.log("::add-mask::"+n)'
           ACTION=$(node -p 'require(process.env.GITHUB_EVENT_PATH).inputs.action'); export ACTION
           node tools/moderate.mjs > "$RUNNER_TEMP/q.sql"
           cd "$RUNNER_TEMP"; if [ "$ACTION" = reset-rankings ]; then ./wr/node_modules/.bin/wrangler d1 time-travel info echoskim-scores 2>&1 | grep -io "bookmark.*" | head -1; fi
