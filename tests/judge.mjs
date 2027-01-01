@@ -35,6 +35,8 @@ await no(await play('endless',{before:g=>g.lot({grace:true})}),'a second life of
 // Friend challenges are checked the same way.
 {const r=await play('endless');shift+=3e5;const D={ticket:r.ticket,auth:ada,run:r.run,tape:r.tape,seed:r.tape.seed,world:0,mods:[]};assert.equal((await call('/api/duel',{...D,run:{...r.run,score:r.run.score+5}}))[0],422);const[c,d]=await call('/api/duel',D);assert.equal(c,200,JSON.stringify(d));
  const a=await play('endless',{seed:r.tape.seed}),b=await play('endless');shift+=3e5;assert.equal((await call('/api/duel/run',{id:d.id,auth:ada,ticket:b.ticket,run:b.run,tape:b.tape}))[0],422);assert.equal((await call('/api/duel/run',{id:d.id,auth:ada,ticket:a.ticket,run:a.run,tape:a.tape}))[0],200)}
+// Right after an update nothing is taken on trust either. A run from the older rules counts only if today's rules give the same run.
+{const was=shift;shift=SINCE-real()+6e4;const r=await play('endless');r.tape.v='older';assert.equal((await send(r))[0],200);for(const f of[r=>{r.run.score+=1},r=>{r.tape=undefined},r=>{r.tape.d='r'+btoa('nonsense')}]){shift=SINCE-real()+6e4;const q=await play('endless',{secs:20});q.tape.v='older';f(q);const[c,j]=await send(q);assert.equal(c,426,JSON.stringify(j));assert.match(j.error,/updated/)}shift=Math.max(was,shift)}
 // Broken tapes never do more than fail.
 for(let i=0;i<300;i++){const b=crypto.getRandomValues(new Uint8Array(40));try{read(b,()=>{},()=>{})}catch(e){assert.equal(e.message,'tape')}}await assert.rejects(unpack('x'));
 console.log('judge ok');process.exit(0)

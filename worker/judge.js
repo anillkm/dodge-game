@@ -3,9 +3,9 @@ import '../public/js/det.js';
 import {Game} from '../public/js/game.js';
 import {read,unpack} from '../public/js/tape.js';
 import {DIFFS} from '../public/js/content.js';
-import {SIM,SINCE} from '../public/js/simver.js';
+import {SIM} from '../public/js/simver.js';
 export const RULE={loose:false}; // tests only: lets runs without a tape through
-const KEYS=['score','time','waves','wave','grazes','echo','phase','events','upgrades'],GRACE=3*36e5;
+const KEYS=['score','time','waves','wave','grazes','echo','phase','events','upgrades'];
 // o: mode, diff, seed, world, mods, rival. Returns the run, how long it was played, and which of the two rare fates the tape asked for.
 export function replay(o,bytes){
   let run=null,secs=0,doom=0,grace=false;
@@ -17,9 +17,10 @@ export async function sit(o){let b;try{b=await unpack(o.d)}catch(e){return{why:'
 export const ask=async(env,id,o)=>{if(!env.HUB)return sit(o);const r=await env.HUB.get(env.HUB.idFromName('judge'+parseInt(id[0],16)%4)).fetch('https://hub/judge',{method:'POST',body:JSON.stringify(o)});if(!r.ok)throw new Error('judge '+r.status);return r.json()};
 // t: the ticket. want: what the server itself knows about this run (seed, rules, boss, fate). Returns {run} to rank, or {why, status}.
 export async function judge(env,b,t,want,elapsed){
-  const p=b.tape,fine={run:b.run},late=t.at<SINCE+GRACE;if(!p||typeof p!=='object')return RULE.loose||late?fine:{why:OLD,status:426,kind:'old'};
+  const p=b.tape;if(!p||typeof p!=='object')return RULE.loose?{run:b.run}:{why:OLD,status:426,kind:'old'};
   if(typeof p.d!=='string'||!Number.isInteger(p.seed)||p.seed<0||p.seed>4294967295||!Number.isInteger(p.world)||p.world<0||p.world>4||p.world&&t.mode!=='adventure')return{why:BAD,status:422,kind:'form'};
-  const bad=kind=>p.v!==SIM?late?fine:{why:OLD,status:426,kind:'old'}:{why:BAD,status:422,kind};
+  // A run from before an update is played with today's rules. Comes the same out, it counts; if not, nobody can say what it was worth, so it stays on the device and the page is told to reload.
+  const bad=kind=>p.v!==SIM?{why:OLD,status:426,kind:'old'}:{why:BAD,status:422,kind};
   if(want.seed!==undefined&&p.seed!==want.seed)return bad('seed');if(want.world!==undefined&&p.world!==want.world)return bad('world');
   const r=await ask(env,t.id,{mode:t.mode,diff:t.diff,seed:p.seed,world:p.world,mods:want.mods||[],rival:want.rival,d:p.d});if(r.why||!r.run)return bad(r.why||'open');
   // The rare fates belong to the ticket: nobody gives themselves a second life, or leaves out the hour of death.
