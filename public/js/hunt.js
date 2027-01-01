@@ -1,10 +1,10 @@
 // The numbers of "Be the Boss", shared by the page and the room. Nothing here needs a browser, so the server decides by the same table the players see.
 // Ticks are 1/120 s from the start of the round.
 export const HUNT='asboss',END=7200,START=288; // one minute. Nobody can hurt or be hurt by the boss in the first 2.4 seconds
-export const LEAD=24,CHARGE=72;                // an attack is announced, the boss glows and its name shows, and only then does it begin
+export const LEAD=24,CHARGE=84;                // an attack is announced, the boss glows and its name shows, and only then does it begin
 export const IDLE=168;                         // a boss that does nothing for this long after an attack attacks by itself
 export const BACK=1e4;                         // how long the round waits for a boss who lost the connection
-export const HEARTS=3,PACE=150,EDGE=136;       // the boss is slow and stays away from the walls, so nobody can be pinned in a corner
+export const HEARTS=3,PACE=135,EDGE=136;       // the boss is slow and stays away from the walls, so nobody can be pinned in a corner
 export const THROUGH=4;                        // a dash through the boss itself. Near misses and dashes through attacks hurt it as they hurt every boss
 export const RATE=6,BURST=48;                  // more than any player can deal: the room takes no more than this per second and at once
 // [name, seconds until it can be used again, seconds until the next attack may begin]
@@ -21,11 +21,11 @@ export const FORMS=[
 ];
 export const SKILLS=FORMS.flatMap((f,i)=>f.skills.map(([name,cool,busy],j)=>({k:i*4+j,form:i,name,cool:Math.round(cool*f.pace*10)/10,busy:Math.max(2,Math.round(busy*f.pace*10)/10)})));
 // Health and strength by the number of players against the boss. Found by letting bots play, see tests/hunt.sim.mjs.
-// The players win when the minute is over. Both sides are meant to win equally often, with 2 to 8 people and in every form.
+// The players win when the minute is over. A quick and sure boss against players of middling and lower skill should win about two rounds in five, with 2 to 8 people and in every form.
 // pace: how long the attacks of a form take and rest, so that no form is the strong one. skin: how much of a player's damage reaches the boss in it.
-export const POWER={hp:[0,80,177,327,440,550,660,780],k:[0,2.8,3.4,3.8,4,4.1,4.2,4.3],rest:[0,1,1,1,.93,.93,.87,.84]};
+export const POWER={hp:[0,54,115,205,264,352,415,497],k:[0,2.2,2.4,2.7,2.8,2.9,3,3.1],rest:[0,1.28,1.35,1.35,1.3,1.3,1.25,1.2]};
 export const power=n=>{const i=Math.max(1,Math.min(7,n));return{hp:POWER.hp[i],k:POWER.k[i],rest:POWER.rest[i]}};
-// How long an attack keeps the boss busy and how long it cannot be used again, in ticks. rest shortens both for bigger groups.
+// How long an attack keeps the boss busy and how long it cannot be used again, in ticks. rest makes both longer, a little less so for bigger groups.
 export const busyOf=(s,rest=1)=>Math.round(s.busy*rest*120),coolOf=(s,rest=1)=>Math.round(s.cool*rest*120);
 // What the end of a round is called.
 export const verdict=(won,rows)=>{const b=rows.find(x=>x.boss)||{};return won!=='run'?'Nobody is left':b.left?'The boss has left':b.hp>0?'Time is up':'The boss is down'};

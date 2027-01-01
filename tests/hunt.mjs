@@ -17,7 +17,7 @@ if(!args[0]){
   {const t=mk(4),lob=t.last('p0','room');assert.equal(lob.next,0);assert.equal(lob.turn,'order');const m=t.start(),B=m.boss,run=t.ids.filter(i=>i!==B),go=t.last(run[0],'go');assert.equal(B,'p0');assert.equal(go.hunt.boss,0);assert.equal(go.diff,'standard');assert.equal(go.hunt.hp,power(3).hp);assert.equal(go.lot,null);
     const cast=(i,k,no=1)=>{const n=m.casts.length&&m.no2;t.say(i,{t:'cast',no,k});return m.no2!==n&&m.no2>0&&m.no2>(n||0)};
     assert.ok(!cast(B,0),'nothing in the first seconds');t.go(START/.12);assert.ok(!cast(run[0],0),'only the boss attacks');assert.ok(!cast(B,99)&&!cast(B,-1)&&!cast(B,'0')&&!cast(B,0,7));assert.ok(cast(B,0));const c=t.last(run[0],'cast');assert.ok(c.k===0&&c.tick>=t.r.tick+LEAD-1&&c.seed>0);assert.ok(!cast(B,4),'one at a time');
-    t.go(SKILLS[0].busy*1000+100);assert.ok(!cast(B,0),'it still rests');assert.ok(cast(B,4));const n=m.no2;t.go(SKILLS[4].busy*1000+2600);assert.ok(m.no2>n,'a boss who only waits attacks anyway');
+    t.go(SKILLS[0].busy*m.rest*1000+100);assert.ok(!cast(B,0),'it still rests');assert.ok(cast(B,4));const n=m.no2;t.go(SKILLS[4].busy*m.rest*1000+2600);assert.ok(m.no2>n,'a boss who only waits attacks anyway');
     // nobody can claim more damage than possible, and nobody but the players can hurt the boss
     const h0=m.hp;now+=100;t.pos(run[0],{dmg:500});assert.ok(h0-m.hp<=BURST+.01,'at once '+(h0-m.hp));const h1=m.hp;for(let i=0;i<20;i++){now+=100;t.pos(run[0],{dmg:600+i*100})}assert.ok(h1-m.hp<16,'in two seconds '+(h1-m.hp));const h2=m.hp;t.pos(B,{dmg:900});assert.equal(m.hp,h2);
     now+=300;t.pos(B);assert.equal(t.last(run[1],'bhp').v,m.hp,'everybody hears it')}
