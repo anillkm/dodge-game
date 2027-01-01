@@ -26,7 +26,7 @@ export class Overlord extends Boss{
   damage(n){if(this.t<2.4||!this.net)return;this.net(n);this.flash=1}
   put(p,dt){if(!p)return;const x=p[0],y=p[1],q=Math.min(1,dt*12);this.vx+=((x-this.x)/dt-this.vx)*q;this.vy+=((y-this.y)/dt-this.vy)*q;const v=Math.hypot(this.vx,this.vy);if(v>PACE*1.4){this.vx*=PACE*1.4/v;this.vy*=PACE*1.4/v}this.x=x;this.y=y}
   update(dt,g){
-    this.t+=dt;this.flash=Math.max(0,this.flash-dt*5);this.put(g.me?[g.me.x,g.me.y]:g.net.one(g.hunt.boss,g.tick),dt);
+    this.t+=dt;this.flash=Math.max(0,this.flash-dt*5);this.put(g.me?[g.me.x,g.me.y]:g.lord(this),dt);
     this.phase=Math.min(3,Math.max(0,Math.floor((1-this.hp/this.max)*4)));
     while(g.list.length&&g.list[0].tick<=g.tick){const c=g.list.shift();this.form=c.k>>2;this.glow={k:c.k,t:0};this.run.push({c,w:CHARGE/120,co:null})}
     if(this.glow&&(this.glow.t+=dt)>CHARGE/120)this.glow=null;if(g.tick>END)this.run.length=0;
@@ -45,9 +45,12 @@ export class BossGame extends NetGame{
     this.boss.net=n=>{if(!this.out&&this.role==='run'&&this.tick<=END)this.dmgOut+=n*FORMS[this.boss.form].skin};
     this.track=TRACKS.mirror;this.sfx('boss');this.hooks.track&&this.hooks.track('mirror',true);this.hooks.wave&&this.hooks.wave(this)}
   endWave(){} planChallenge(){this.plan=[]}
+  // Where the boss stands. With a tape, one place for a picture, and the steps of the picture go there evenly.
+  ahead(n){const q=this.net.one(this.hunt.boss,this.tick+n);if(!q){this.way=null;return null}const l=[Math.round(q[0]*8),Math.round(q[1]*8)];this.way=[l[0]/8,l[1]/8,this.tick+n];return l}
+  lord(b){const w=this.way;if(w===undefined)return this.net.one(this.hunt.boss,this.tick);if(!w)return null;const k=Math.max(1,w[2]-this.tick+1);return[b.x+(w[0]-b.x)/k,b.y+(w[1]-b.y)/k]}
   // ---- what the room says ----
   note(c){const s=SKILLS[c.k],q=this.hunt.rest||1;this.busy=s.busy*q;(this.got||={})[c.i]=1;this.cd[c.k]=c.tick+coolOf(s,q);this.free=c.tick+busyOf(s,q)}
-  cast(c){if(this.got&&this.got[c.i])return;this.list.push(c);this.list.sort((a,b)=>a.tick-b.tick);this.note(c);this.want=null;this.asked=0;this.pop(SKILLS[c.k].name,this.boss.x,this.boss.y+84,this.pal.hz,20);this.sfx('w_laser')}
+  cast(c){if(this.got&&this.got[c.i])return;this.heard(9,c.i);this.list.push(c);this.list.sort((a,b)=>a.tick-b.tick);this.note(c);this.want=null;this.asked=0;this.pop(SKILLS[c.k].name,this.boss.x,this.boss.y+84,this.pal.hz,20);this.sfx('w_laser')}
   health(v){const b=this.boss;if(v<b.hp)b.flash=1;b.hp=v}
   // ---- what the boss does ----
   ready(k){return Math.max(0,(this.cd[k]||0)-this.tick)}
@@ -72,7 +75,7 @@ export class BossGame extends NetGame{
   updateEcho(dt){if(this.me||this.tick>END){this.echoes=[];return}super.updateEcho(dt)}
   // Whoever comes in the middle starts in the middle. There is nothing to replay.
   update(dt,input,now,raw){
-    if(!this.began){const w=this.net.tick(now);if(w>=1){this.began=true;if(w>240){this.tick=Math.floor(w)-1;this.t=this.waveT=this.boss.t=this.tick/120;this.list=this.list.filter(c=>c.tick>this.tick-120)}}}
+    if(!this.began){const w=this.due??this.net.tick(now);if(w>=1){this.began=true;if(w>240){this.tick=Math.floor(w)-1;this.t=this.waveT=this.boss.t=this.tick/120;this.list=this.list.filter(c=>c.tick>this.tick-120)}}}
     super.update(dt,input,now,raw);if(this.me)this.ask()}
   draw(c){
     if(!this.me)return super.draw(c);const b=this.boss,m=this.own||0,x=b.x,y=b.y,o=this.out,d=this.dieT,own=this.own,lo=14+EDGE,cl=v=>Math.max(lo,Math.min(800-lo,v));b.x=cl(this.me.x+this.me.vx*m);b.y=cl(this.me.y+this.me.vy*m);this.own=0;this.out=o||{};this.dieT=9;

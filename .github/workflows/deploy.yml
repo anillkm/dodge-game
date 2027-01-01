@@ -14,7 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: rules, eng: 'none', run: 'for t in security judge paradox api save account owner social fate decree rival online net lang update rooms season keys; do node tests/$t.mjs || exit 1; done' }
+          - { name: rules, eng: 'none', run: 'for t in security judge paradox api save account owner social fate decree rival online net lang update rooms season keys forged; do node tests/$t.mjs || exit 1; done' }
+          - { name: honest rounds are confirmed, eng: 'none', run: 'node --no-warnings tests/proof.mjs 240 honest' }
+          - { name: cheated rounds are not, eng: 'none', run: 'node --no-warnings tests/proof.mjs 0 cheats' }
+          - { name: rounds of real pages are confirmed, run: 'node --no-warnings tests/proof.page.mjs http://localhost:8080/ chromium,firefox,webkit' }
           - { name: whole matches, eng: 'none', run: 'node tests/online.full.mjs' }
           - { name: the boss somebody plays, eng: 'none', run: 'node --no-warnings tests/hunt.mjs' }
           - { name: both sides can win, eng: 'none', run: 'node --no-warnings tests/hunt.sim.mjs 240 2,3,4,5,6,7,8 check' }
