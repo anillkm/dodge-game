@@ -7,6 +7,8 @@ import {call,pack} from './leaderboard.js';
 import {guest} from './friends.js';
 import {T} from './lang.js';
 import {device} from './crowd.js';
+import {pack as press} from './tape.js';
+import {SIM} from './simver.js';
 export const nameOf=p=>p.guest?T('Guest')+' '+p.name.replace(/^Guest /,''):p.name;
 const now=()=>performance.now(),enc=o=>{let s='';for(const b of new TextEncoder().encode(JSON.stringify(o)))s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 // Every open page has a seat of its own. The seat is remembered on the device, so a reload or a closed tab finds it again.
@@ -34,7 +36,7 @@ const quick=()=>{if(ws&&ws.readyState===1){ws.askedAt=now();ws.send('ping')}}; /
 let last=0;const clock=(t=now())=>{const d=Math.max(0,Math.min(100,t-last));last=t;if(aim!==null)off+=Math.max(-d*.03,Math.min(d*.03,aim-off));return t+off};
 // ---- one run ----
 export function begin(m){
-  const L=net.live={no:m.no,at:m.at,n:m.n,slots:m.slots,boss:m.hunt?m.hunt.boss:null,m:m.n-(m.hunt?1:0),others:{},dead:{},sent:0,ups:0,chk:null,watching:null,sd:0,wave:0,px:-1,py:-1};
+  const L=net.live={no:m.no,at:m.at,n:m.n,slots:m.slots,boss:m.hunt?m.hunt.boss:null,m:m.n-(m.hunt?1:0),others:{},dead:{},sure:{},sent:0,ups:0,chk:null,watching:null,sd:0,wave:0,px:-1,py:-1};
   for(const s of m.slots)if(s!==net.room.you){const p=net.room.pl.find(p=>p.slot===s);L.others[s]={slot:s,l:[],lag:18,p,name:p?nameOf(p):'',skin:p?p.look.skin:'spark',color:p?p.look.color:'#ffe14d',trail:p&&p.look.trail||'line',ups:{}}}
   return{tick:t=>(clock(t)-L.at)*.12,others:t=>shown(L,t),one:(s,t)=>L.others[s]?at(L,L.others[s],t):null,cast:k=>send({t:'cast',no:L.no,k})}}
 const gapOf=L=>L.n<=4?12:24;
@@ -57,6 +59,8 @@ export function frame(g){
   if(since<gapOf(L)/.12-4)return;if(since<2000&&x===L.px&&y===L.py&&g.hp===L.hp&&d===L.sd)return;L.sent=t;L.px=x;L.py=y;L.hp=g.hp;L.sd=d;
   const v=new DataView(new ArrayBuffer(16)),k=Math.min(16777215,g.tick);v.setUint8(0,1);v.setUint8(1,k>>16);v.setUint16(2,k&65535);v.setUint16(4,x);v.setUint16(6,y);v.setUint8(8,Math.max(0,Math.min(255,g.hp)));v.setUint32(9,Math.min(4294967295,Math.floor(g.score)));v.setUint8(13,Math.min(255,g.wave));v.setUint16(14,Math.min(65535,d));ws.send(v.buffer)}
 export const out=(o)=>{const L=net.live;if(L){L.outMsg={t:'out',no:L.no,tick:o.tick,win:o.win,run:pack(o.run)};send(L.outMsg)}};
+// The tape of the round that is over, in small parts, so that a slow line is never blocked. The room plays it again. Without a tape the round simply stays unconfirmed.
+const PART=12000;async function proof(g,L){const r=g.rec;if(!r||r.full){send({t:'tape',no:L.no,n:0});return}if(!L.tape)L.tape=press(r.bytes()).catch(()=>'');const d=await L.tape,n=Math.ceil(d.length/PART);if(net.live===L||net.live&&net.live.no===L.no+1)for(let i=0;i<n;i++)send({t:'tape',no:L.no,i,n,v:SIM,d:d.slice(i*PART,i*PART+PART)})}
 export const picked=no=>send({t:'picked',no});
 // ---- messages ----
 function bytes(b){
@@ -69,14 +73,15 @@ function text(m){
   switch(m.t){
     case'room':{const old=net.room;net.room=m;secret='';if(old&&m.phase==='play'&&L&&!L.done)for(const p of m.pl){const q=old.pl.find(q=>q.slot===p.slot);if(q&&q.on!==p.on&&p.slot!==m.you&&L.slots.includes(p.slot)&&!L.dead[p.slot])say('line',nameOf(p),p.on)}keepSeat(true);if(since||!old){tries=0;since=0;fails=0;if(document.hidden)send({t:'hide',v:true})}if(!old)burst(5),setTimeout(()=>send({t:'ms',v:net.ms}),1300);say('room',m,!old);break}
     case'go':if(L&&L.no===m.no){if(L.outMsg)send(L.outMsg);else if(m.out)say('late');else if(m.hunt&&g&&g.health){g.health(m.hunt.hp);for(const c of m.hunt.casts)g.cast(c)}else if(g&&g.state==='ready')picked(g.offerNo);break}burst(7);say('go',m);break;
-    case'hp':if(g&&L&&!g.ledger.some(e=>e.tick===m.tick)&&!(L.led||={})[m.tick]){L.led[m.tick]=1;g.ledger.push(m)}break;
+    case'hp':if(g&&L&&!g.ledger.some(e=>e.tick===m.tick)&&!(L.led||={})[m.tick]){L.led[m.tick]=1;g.wound(m)}break;
     case'cast':if(g&&g.cast)g.cast(m);break;
     case'bhp':if(g&&g.health)g.health(m.v);break;
     case'pick':if(g)g.go(m.no,m.tick);break;
     case'check':if(L)L.chk=m.tick;break;
     case'ups':if(L&&L.others[m.slot])L.others[m.slot].ups=m.u;break;
     case'dead':if(L){L.dead[m.slot]=m;say('dead',m)}break;
-    case'over':if(L&&L.no===m.no&&!L.done){L.done=1;say('over',m)}break;
+    case'over':if(L&&L.no===m.no){if(!L.done&&g||L.tape)proof(g,L);if(!L.done){L.done=1;say('over',m)}}break;
+    case'sure':if(L&&L.no===m.no){L.sure[m.slot]=m.ok;say('sure',m)}break;
     case'lost':say('lost');break;
     case'no':say('no',m.e);break;
     case'say':say('say',m);break;

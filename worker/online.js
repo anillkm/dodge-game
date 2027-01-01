@@ -1,7 +1,9 @@
 // Online rooms and presence, as Durable Objects in a Worker of their own (echoskim-online). Only the site's Worker can reach it.
 // Each room is one object. It hands out the seed, the start time and the order of the finish. It never moves anybody: every player does that alone.
 import {tell} from './say.js';
-import {sit} from './judge.js';
+import {sit,RULE} from './judge.js';
+import {sitNet,ask,LONG,PARTS,PART} from './referee.js';
+import {SIM} from '../public/js/simver.js';
 import {lot,weekNo,dayKey,decreeDefault,DECREE_IDS} from '../public/js/period.js';
 import {WEEKLY,MODES,DIFFS,UPGRADES,CURSES} from '../public/js/content.js';
 import {plausible} from './index.js';
@@ -16,23 +18,28 @@ const WINS={adventure:300,rush:58,bossrush:40,rival:15,training:58}; // modes wi
 export function ranks(l){
   const k=o=>o.win?[2,-o.tick,o.score]:[o.last?1:0,o.tick,0],cmp=(a,b)=>{const x=k(a),y=k(b);for(let i=0;i<3;i++)if(x[i]!==y[i])return y[i]-x[i];return 0},s=l.slice().sort((a,b)=>cmp(a,b)||a.slot-b.slot);
   s.forEach((o,i)=>o.rank=i&&!cmp(s[i-1],o)?s[i-1].rank:i+1);return s}
-export const look=l=>{l=l&&typeof l==='object'?l:{};return{skin:/^[a-z0-9_-]{1,24}$/i.test(l.skin)?l.skin:'spark',color:/^#[0-9a-f]{6}$/i.test(l.color)?l.color:'#ffe14d',trail:/^[a-z0-9_-]{1,24}$/i.test(l.trail)?l.trail:'line'}};
+export const look=l=>{l=l&&typeof l==='object'?l:{};const ok=(r,v,d)=>typeof v==='string'&&r.test(v)?v:d,w=/^[a-z0-9_-]{1,24}$/i;return{skin:ok(w,l.skin,'spark'),color:ok(/^#[0-9a-f]{6}$/i,l.color,'#ffe14d'),trail:ok(w,l.trail,'line')}};
+const SOFT=new Set(['jolts','cast missing','cast late','late','slow','silent','none','boss']); // what being away for a moment looks like
+const PROOF=25e3; // how long the room waits for the tapes of a round that is over
 const CARD=Object.fromEntries([...UPGRADES,...CURSES].map(u=>[u.id,u.max||1]));
 const sane=(r,m,d,secs)=>!plausible(r,['daily','event','training'].includes(m)?'endless':m==='rival'?'bossrush':m,d,secs);
 // The rules of a room without any network in them. io: now, send(id,data), cut(id,code), save(state), wake(ms|null).
 export class RoomCore{
-  constructor(io,s){this.io=io;this.s=s||null;this.mem={};this.lf=0;this.pend=0;this.boot=io.now()}
+  constructor(io,s){this.io=io;this.s=s||null;this.mem={};this.lf=0;this.pend=0;this.boot=io.now();this.tok={};this.old=null;this.lord=[];this.tail=[];this.queue=Promise.resolve()}
+  // A bucket that fills again slowly: cap at once, then rate a second. Nobody who plays ever finds it empty.
+  spend(id,k,cap,rate){const now=this.io.now(),q=(this.tok[id]||={})[k]||=[cap,now];q[0]=Math.min(cap,q[0]+Math.max(0,now-q[1])/1e3*rate);q[1]=now;if(q[0]<1)return false;q[0]--;return true}
   list(){return Object.values(this.s.pl).sort((a,b)=>a.slot-b.slot)}
   all(m,not){const d=typeof m==='object'&&!(m instanceof Uint8Array)?J(m):m;for(const p of this.list())if(p.on&&p.id!==not)this.io.send(p.id,d)}
   get tick(){return(this.io.now()-this.s.m.at)*.12}
   state(){const s=this.s;for(const p of this.list())if(p.on)this.io.send(p.id,J({t:'room',code:s.code,kind:s.kind,cap:CAP[s.kind],min:MIN[s.kind],mode:s.mode,diff:s.diff,drill:s.drill,vis:s.vis||'private',phase:s.phase,...this.turns(),you:p.slot,pl:this.list().map(q=>({slot:q.slot,name:q.name,title:q.title||'',guest:!!q.guest,look:q.look,ready:!!q.ready,on:!!q.on&&!q.hid,ms:q.ms||0,host:q.id===s.host,...(q.vol?{vol:1}:{})}))}))}
   // Who the next boss is, for the room page.
   turns(){const s=this.s;if(s.mode!==hunt.HUNT)return{};const l=this.list().filter(p=>this.here(p)),b=s.pl[hunt.who(s,l)];return{turn:s.turn||'order',...(b?{next:b.slot}:{})}}
-  keep(){this.report();this.io.save(this.s);this.plan()}
+  keep(lazy){this.report(lazy);this.io.save(this.s,lazy);this.plan()} // lazy: what may be written a moment later, together with the next change
   // What the list of rooms and the counter may know. Told when it changes, and every two minutes as a sign of life.
-  report(){
+  report(lazy){
     const s=this.s,h=s&&s.pl[s.host];if(!s||!this.io.tell||!h)return;const l=this.list().filter(p=>this.here(p)),now=this.io.now(),o={c:s.code,n:h.name,...(h.title?{ti:h.title}:{}),...(h.guest?{g:1}:{}),k:s.kind,m:s.mode,d:s.diff,p:l.length,cap:CAP[s.kind],ph:s.phase,v:s.vis||'private',...(s.vis==='locked'?{l:1}:{}),...(this.list().length>=CAP[s.kind]&&!this.idle()?{f:1}:{}),who:[...new Set(l.map(p=>p.did||p.id))]},k=J(o);
-    if(s.told&&s.told.k===k&&(now-s.told.at<115e3||!l.length))return;s.told={k,at:now};this.io.tell(o)}
+    if(s.told&&s.told.k===k&&(now-s.told.at<115e3||!l.length)){delete s.told.due;return}if(lazy&&s.told&&s.told.k!==k&&now-s.told.at<2e3&&s.told.n>8){s.told.due=1;return}s.told={k,at:now,...(lazy&&s.told&&now-s.told.at<2e3?{n:(s.told.n||0)+1}:{})}; // after many choices in a row only every two seconds
+    this.io.tell(o)}
   // Phones cut the line whenever another app is in front, so being away is normal: the seat waits.
   here(p){return!!p.on&&!p.hid&&!(this.io.stale&&this.io.stale(p.id))}
   since(p){return this.here(p)?0:!p.on?p.gone:p.hid||this.io.now()}
@@ -53,7 +60,7 @@ export class RoomCore{
     // The same account on a second device is a second player: "name (2)".
     let nth=1;if(!old)while(this.list().some(q=>q.acc===acc&&q.nth===nth))nth++;
     if(old)Object.assign(old,{...(p.did?{did:p.did}:{}),on:1,gone:0,hid:0,title:p.title||'',name:p.name+(old.nth>1?` (${old.nth})`:''),look:p.look});else{let i=0;while(this.list().some(q=>q.slot===i))i++;s.pl[p.id]={id:p.id,...(p.did?{did:p.did}:{}),acc,nth,slot:i,name:p.name+(nth>1?` (${nth})`:''),title:p.title||'',guest:p.guest?1:0,look:p.look,ready:0,on:1,gone:0,ms:0}}
-    s.pl[p.id].nb=p.nb||[];this.mem[p.id]={...this.mem[p.id],seen:this.io.now()};this.crown();this.state();
+    s.pl[p.id].nb=p.nb||[];this.mem[p.id]={...this.mem[p.id],seen:this.io.now(),back:this.io.now(),...(s.phase==='play'?{away:1}:{})};this.crown();this.state();
     // The round this player missed the end of. The page knows whether it still waits for it.
     if(s.phase==='lobby'&&s.last&&s.last.ids.includes(p.id))this.io.send(p.id,J({t:'over',no:s.last.no,rows:s.last.rows,...(s.last.won?{won:s.last.won}:{})}));
     if(s.phase==='play'){this.io.send(p.id,J(this.start(p.id,1)));for(const l of s.m.led)this.io.send(p.id,J(l));for(const g of s.m.gos)this.io.send(p.id,J(g));for(const[id,u]of Object.entries(s.m.ups||{}))if(id!==p.id)this.io.send(p.id,J({t:'ups',slot:s.m.sl[id],u}));for(const[id,o]of Object.entries(s.m.out))this.io.send(p.id,J({t:'dead',slot:s.m.sl[id],tick:o.tick,win:o.win}));this.settle()}
@@ -64,12 +71,13 @@ export class RoomCore{
     const now=this.io.now(),r=n=>crypto.getRandomValues(new Uint32Array(n)),ids=on.map(p=>p.id),d=dayKey(now),rule=DECREE_IDS.includes(o.rule)?o.rule:decreeDefault(d),lots={};
     for(const i of ids){const q=r(2),l=lot(q[0],q[1],s.mode);if(l)lots[i]=l} // the same 1 in 1,000 as anywhere else, drawn for each player
     s.m={no:(s.m?s.m.no:0)+1,at:now+WAIT,seed:r(1)[0],mode:s.mode,diff:s.diff,drill:s.drill,mods:s.mode==='daily'&&rule?[rule]:s.mode==='event'?WEEKLY[weekNo(now)%WEEKLY.length].mods:[],kind:Number.isInteger(o.boss)&&o.boss>=0&&o.boss<4?o.boss:weekNo(now)%4,ids,sl:Object.fromEntries(on.map(p=>[p.id,p.slot])),nm:Object.fromEntries(on.map(p=>[p.id,p.name])),ti:Object.fromEntries(on.filter(p=>p.title).map(p=>[p.id,p.title])),gu:on.filter(p=>p.guest).map(p=>p.id),lots,ups:{},out:{},pick:{},led:[],gos:[]};s.last=null;if(s.mode===hunt.HUNT)hunt.open(s,s.m,on);
-    s.phase='play';this.pend=0;this.lf=now;for(const p of this.list()){p.ready=0;if(p.hid)p.hid=now;this.mem[p.id]={seen:now,dmg:0,bad:0}}for(const p of on)this.io.send(p.id,J(this.start(p.id)));this.keep();return null}
+    s.phase='play';this.pend=0;this.lf=now;this.lord=[];for(const p of this.list()){p.ready=0;if(p.hid)p.hid=now;this.mem[p.id]={seen:now,dmg:0,bad:0}}for(const p of on)this.io.send(p.id,J(this.start(p.id)));this.keep();return null}
   // ---- a run ends ----
   drop(id,o){
     const m=this.s.m;if(this.s.phase!=='play'||!m||m.out[id]||!m.ids.includes(id))return;const q=this.mem[id]||{},now=Math.max(0,this.tick),low=q.tick||0,secs=now/120+WAIT/1000,run=o.run&&typeof o.run==='object'?o.run:null,ok=run&&sane(run,m.mode,m.diff,secs);
     let tick=Number.isFinite(o.tick)?Math.floor(o.tick):Math.floor(low);tick=Math.max(low,Math.min(tick,Math.ceil(now)+12));
-    const win=!!o.win&&ok&&own(WINS,m.mode)&&run.time>=WINS[m.mode]&&tick/120>=WINS[m.mode];
+    const win=!!(o.win&&ok&&own(WINS,m.mode)&&run.time>=WINS[m.mode]&&tick/120>=WINS[m.mode]);
+    if(run&&Number.isFinite(o.tick))(m.said||={})[id]={tick:o.tick,win:!!o.win,last:!!o.last,score:run.score,time:run.time,wave:run.wave,...(now-o.tick>600&&this.io.now()-(q.back||0)>5e3?{late:1}:{})};
     m.out[id]={tick,win,last:!!o.last&&!o.win,score:ok?Math.floor(run.score):0,time:ok?Math.min(run.time,Math.round(tick/12)/10):Math.round(tick/12)/10,wave:ok?Math.floor(run.wave):0,left:!!o.left};
     this.all({t:'dead',slot:m.sl[id],tick,win});this.settle();if(this.s&&this.s.phase==='play')this.keep()}
   settle(){
@@ -82,23 +90,46 @@ export class RoomCore{
   end(won){
     const s=this.s,m=s.m;if(m.boss){m.endAt=Math.max(0,Math.min(hunt.END,Math.round(this.tick)));if(this.pend)this.all({t:'bhp',v:m.hp});this.pend=0}
     const rows=m.boss?hunt.rows(m,won):ranks(Object.entries(m.out).map(([id,o])=>({slot:m.sl[id],name:m.nm[id],title:(m.ti||{})[id]||'',guest:m.gu.includes(id),...o})));
-    this.worth(m,rows,won);s.phase='lobby';m.led=[];m.gos=[];s.last={no:m.no,ids:m.ids,rows,...(won?{won}:{})};this.all({t:'over',no:m.no,rows,...(won?{won}:{})});this.crown();this.state();this.keep()}
+    const pay=this.worth(m,rows,won);s.phase='lobby';this.review(m,rows,pay);m.led=[];m.gos=[];s.last={no:m.no,ids:m.ids,rows,...(won?{won}:{})};this.all({t:'over',no:m.no,rows,...(won?{won}:{})});this.crown();this.state();this.keep()}
   // What the round is worth for the season ranking, for everybody with a nickname. The main worker asks for it once per player.
-  worth(m,rows,won){if(m.mode==='training'||new Set(m.ids.map(i=>i.split('~')[0])).size<2)return;const id=Object.fromEntries(m.ids.map(i=>[m.sl[i],i])),pts={};
-    for(const r of rows){const i=id[r.slot];if(i===undefined||m.gu.includes(i))continue;const a=i.split('~')[0],v=roundPoints(Math.min(r.time??(r.tick||0)/120,Math.max(0,this.tick)/120),r.won===undefined?r.rank===1:r.won);pts[a]=Math.max(pts[a]||0,v)}this.s.sea=[...(this.s.sea||[]),{no:m.no,at:m.at,pts,...(m.boss?{h:hunt.tally(m,won)}:{})}].slice(-3)}
-  score(no,acc){const r=((this.s||{}).sea||[]).find(x=>x.no===no);return r&&own(r.pts,acc)?{pts:r.pts[acc],at:r.at,...(r.h?{h:r.h}:{})}:{pts:0}}
+  worth(m,rows,won){const of=i=>i.split('~')[0];if(m.mode==='training'||new Set(m.ids.map(of)).size<2)return null;const id=Object.fromEntries(m.ids.map(i=>[m.sl[i],i])),pts={},may={};
+    for(const r of rows){const i=id[r.slot];if(i===undefined||m.gu.includes(i))continue;const a=of(i),v=roundPoints(Math.min(r.time??(r.tick||0)/120,Math.max(0,this.tick)/120),r.won===undefined?r.rank===1:r.won);RULE.loose?pts[a]=Math.max(pts[a]||0,v):may[i]=v}
+    const e={no:m.no,at:m.at,pts,may,with:[...new Set(m.ids.map(i=>m.gu.includes(i)?'guest':of(i)))].sort(),...(m.boss?{h:hunt.tally(m,won)}:{})};this.s.sea=[...(this.s.sea||[]),e].slice(-3);return e}
+  // wait: the round of this player is still being played again.
+  score(no,acc){const r=((this.s||{}).sea||[]).find(x=>x.no===no)||this.tail.find(x=>x.no===no);if(r&&Object.keys(r.may||{}).some(i=>i.split('~')[0]===acc))return{pts:0,wait:1};return r&&own(r.pts,acc)?{pts:r.pts[acc],at:r.at,with:r.with,...(r.h?{h:r.h}:{})}:{pts:0}}
+  // ---- was it true? Every player sends the tape of the round, and the referee plays it again with what this room knows (worker/referee.js) ----
+  // Only a round that was confirmed is worth season points. Whoever has an old page, or reloaded in the middle, has no tape: nothing else happens to them.
+  review(m,rows,pay){
+    this.old=null;if(m.mode==='training')return;const old=this.old={no:m.no,m,rows,pay,led:m.led,gos:m.gos,mem:{...this.mem},lord:this.lord,from:this.boot>m.at?Math.ceil((this.boot-m.at)*.12):0,by:this.io.now()+PROOF,ok:{},why:{},got:{},n:{},busy:new Set()};
+    for(const i of m.ids)if(i!==m.boss){const q=old.mem[i]||{},c=(m.said||{})[i];if((m.out[i]||{}).left)this.sure(old,i,false,'left');else if(c&&c.late||(q.lag||0)>3+(q.n||0)*.1)this.sure(old,i,false,'slow')}}
+  tape(id,b){
+    const old=this.old;if(!old||b.no!==old.no||!old.m.ids.includes(id)||id===old.m.boss||own(old.ok,id)||old.busy.has(id))return;if(b.n===0)return this.sure(old,id,false,'none');
+    if(!Number.isInteger(b.n)||b.n<1||b.n>PARTS||!Number.isInteger(b.i)||typeof b.d!=='string'||b.d.length>PART||(old.n[id]=(old.n[id]||0)+1)>PARTS*3)return;if(b.v!==SIM)return this.sure(old,id,false,'old');
+    if(b.i===0)old.got[id]=[];const l=old.got[id];if(!l||l.length!==b.i)return;l.push(b.d);if(l.length<b.n)return;delete old.got[id];old.busy.add(id);
+    const m=old.m,q=old.mem[id]||{},c=(m.said||{})[id],o={mode:m.mode,kind:m.kind,diff:m.diff,drill:m.drill,seed:m.seed,mods:m.mods,lot:m.lots[id]||null,led:old.led,gos:old.gos,way:q.way||[],from:old.from,dmg:m.boss?m.dealt[id]||0:q.dmg||0,d:l.join(''),
+      claim:m.out[id]?c&&{tick:c.tick,out:!c.last,win:c.win,score:c.score,time:c.time,wave:c.wave}:{till:m.endAt},...(m.boss?{hunt:{k:m.k,rest:m.rest,hp:m.max,max:m.max,hearts:hunt.HEARTS,boss:m.sl[m.boss],name:''},casts:m.log||[],lord:old.lord}:{})};
+    if(!o.claim||o.claim.tick>LONG||Math.abs(o.claim.tick-(m.out[id]||{tick:o.claim.tick}).tick)>120)return this.sure(old,id,false,'claim');
+    this.queue=this.queue.then(()=>(this.io.ask||sitNet)(o)).catch(()=>({ok:false,why:'busy'})).then(r=>{if(this.io.seen)this.io.seen(r,o);this.sure(old,id,!!r.ok,r.why)})}
+  // ok: 1 confirmed, 0 not, 2 this player was away for a moment (another app, a tunnel, a reload), so there is nothing to confirm: no mark, and no points.
+  sure(old,id,ok,why){
+    if(own(old.ok,id))return;if(!ok&&SOFT.has(why)&&(old.mem[id]||{}).away)ok=2;const m=old.m,row=old.rows.find(r=>r.slot===m.sl[id]),e=old.pay;old.ok[id]=ok===2?2:ok?1:0;if(why)old.why[id]=why;if(row)row.ok=old.ok[id];if(e&&own(e.may,id)){const a=id.split('~')[0];if(ok===true)e.pts[a]=Math.max(e.pts[a]||0,e.may[id]);delete e.may[id]}
+    if(this.s&&id!==m.boss&&!(m.out[id]||{}).left)this.all({t:'sure',no:old.no,slot:m.sl[id],ok:old.ok[id]});
+    // The boss has nothing to claim: the room itself decides about every attack, and the others say when they fall. It counts when at least half of those who stayed until the end have proved that there was a real round, and when it walked no faster than a boss can.
+    if(m.boss&&id!==m.boss&&m.ids.every(i=>i===m.boss||own(old.ok,i))){const l=m.ids.filter(i=>i!==m.boss&&!(m.out[i]||{}).left);this.sure(old,m.boss,!(m.out[m.boss]||{}).left&&l.length>0&&l.filter(i=>old.ok[i]===1).length*2>=l.length&&!((old.mem[m.boss]||{}).off>3))}
+    else if(this.s){if(m.ids.every(i=>own(old.ok,i))&&this.old===old)this.old=null;this.io.save(this.s)}}
   crown(){const s=this.s,h=own(s.pl,s.host)?s.pl[s.host]:null;if(h&&(this.here(h)||this.io.now()-this.since(h)<HOST-50))return;const l=this.list(),n=l.find(p=>this.here(p))||(h?null:l.find(p=>p.on)||l[0]);if(n)s.host=n.id}
   leave(id){
     const s=this.s;if(!s||!own(s.pl,id))return;const play=s.phase==='play'&&s.m.ids.includes(id);s.pl[id].on=0;if(play)this.drop(id,{left:1});if(!own(s.pl,id))return;delete s.pl[id];this.crown();
-    if(!this.list().length){if(this.io.tell)this.io.tell({c:s.code,gone:1});this.s=null;this.io.save(null);this.io.wake(null);return}this.state();this.keep()}
+    delete this.tok[id];if(!this.list().length){this.tail=s.sea||[];if(this.io.tell)this.io.tell({c:s.code,gone:1});this.s=null;this.io.save(null);this.io.wake(null);return}this.state();this.keep()}
   gone(id){const s=this.s;if(!s||!own(s.pl,id)||!s.pl[id].on)return;s.pl[id].on=0;s.pl[id].gone=this.io.now();this.state();this.keep()}
   // The next moment something has to happen without anybody sending a message.
   plan(){
-    const s=this.s;if(!s)return;let t=Infinity;const now=this.io.now();for(const p of this.list()){const a=this.since(p),run=s.phase==='play'&&s.m.ids.includes(p.id)&&!s.m.out[p.id],B=run&&s.m.boss===p.id;if(this.io.tell&&!a&&s.told)t=Math.min(t,s.told.at+12e4);if(!p.on)t=Math.min(t,p.gone+(B?hunt.BACK:run?GRACE:KEEP));if(p.id===s.host&&a&&now-a<HOST)t=Math.min(t,a+HOST);if(p.hid&&s.phase==='play'&&!s.m.out[p.id])t=Math.min(t,p.hid+(B?hunt.BACK:AWAY))}
+    const s=this.s;if(!s)return;let t=Infinity;const now=this.io.now();for(const p of this.list()){const a=this.since(p),run=s.phase==='play'&&s.m.ids.includes(p.id)&&!s.m.out[p.id],B=run&&s.m.boss===p.id;if(this.io.tell&&!a&&s.told)t=Math.min(t,s.told.at+(s.told.due?2e3:12e4));if(!p.on)t=Math.min(t,p.gone+(B?hunt.BACK:run?GRACE:KEEP));if(p.id===s.host&&a&&now-a<HOST)t=Math.min(t,a+HOST);if(p.hid&&s.phase==='play'&&!s.m.out[p.id])t=Math.min(t,p.hid+(B?hunt.BACK:AWAY))}
+    if(this.old)t=Math.min(t,this.old.by);
     if(s.phase==='play'&&s.m.boss)t=Math.min(t,Math.max(now+200,hunt.ends(s.m)+20));
     if(s.phase==='play')for(const i of s.m.ids)if(!s.m.out[i]&&own(s.pl,i)&&s.pl[i].on)t=Math.min(t,Math.max(now+1e3,Math.max((this.mem[i]||{}).seen||0,s.m.at,this.boot)+(i===s.m.boss?hunt.BACK:SILENT)+50));if(t===Infinity)return;if(this.due&&this.due<=t&&this.due>now)return;this.due=t;this.io.wake(Math.max(now+50,t))}
   alarm(){
-    this.due=0;const s=this.s;if(!s)return;const now=this.io.now();
+    this.due=0;const s=this.s;if(!s)return;const now=this.io.now(),old=this.old;if(old&&now>=old.by-50)for(const i of old.m.ids)if(i!==old.m.boss&&!old.busy.has(i))this.sure(old,i,false,'none');if(this.old===old&&old&&now>=old.by-50)old.by=Infinity;
     for(const p of this.list()){if(!p.on&&now>=p.gone+KEEP-50){this.leave(p.id);if(!this.s)return;continue}const B=s.phase==='play'&&s.m.boss===p.id;if(!p.on&&now>=p.gone+(B?hunt.BACK:GRACE)-50&&s.phase==='play')this.drop(p.id,{left:1});
       if(this.s.phase==='play'&&this.s.m.ids.includes(p.id)&&!this.s.m.out[p.id]){const q=this.mem[p.id]||{};if(p.hid&&now>=p.hid+(B?hunt.BACK:AWAY)-50||p.on&&now>Math.max(q.seen||0,s.m.at,this.boot)+(B?hunt.BACK:SILENT))this.lost(p.id)}}
     if(this.s&&this.s.phase==='play'&&this.s.m.boss)hunt.over(this);
@@ -114,34 +145,39 @@ export class RoomCore{
     if(q.x!==undefined&&Math.hypot(x-q.x,y-q.y)>(tick-q.tick)/120*2000+70&&++q.bad>12)return this.lost(id); // faster than any dash
     if(q.tick===undefined&&tick>240)q.dmg=m.boss?Math.min(dmg,m.dealt[id]||0):dmg; // the room slept or moved: what was dealt before is already counted
     const span=q.tick===undefined?tick:tick-q.tick;q.tick=tick;q.x=x;q.y=y;
+    // What the referee compares the tape with, and how far this device is behind the clock: whoever lets the round run slower falls back more and more.
+    q.n=(q.n||0)+1;if(T-tick>360&&now-(q.back||0)>5e3)q.lag=(q.lag||0)+1;if(id!==m.boss){const w=q.way||=[];if((!w.length||tick-w[w.length-1][0]>=120)&&w.length<2000)w.push([tick,x,y,dmg])}
     const o=new Uint8Array(15);o[0]=2;o[1]=m.sl[id];o.set(new Uint8Array(v.buffer,v.byteOffset+1,12),2);this.all(o,id);
     if(m.boss)return hunt.heard(this,id,q,dmg,tick,v.getUint8(8));
-    if(dmg>q.dmg){const d=Math.min(dmg-q.dmg,span/120*30+12);q.dmg=dmg;if(q.w!==wave)q.w=wave;if(this.pw!==wave){this.pw=wave;this.pend=0;}this.pend+=d/m.ids.length}
-    if(this.pend>.05&&now-this.lf>=400){this.lf=now;const e={t:'hp',w:this.pw,tick:Math.ceil(T)+60,d:Math.round(this.pend*100)/100};this.pend=0;m.led.push(e);if(m.led.length>4000)m.led.shift();this.all(e)}
+    if(q.w!==wave){q.w=wave;q.pend=0}if(dmg>q.dmg){q.pend=(q.pend||0)+Math.min(dmg-q.dmg,span/120*30+12)/m.ids.length;q.dmg=dmg}
+    // The wave most players are in comes first, so nobody can push the damage of the others aside by naming another wave.
+    if(now-this.lf>=400){const v={};for(const i of m.ids)if(!m.out[i]&&this.mem[i]&&this.mem[i].w!==undefined){const a=v[this.mem[i].w]||=[0,0];a[0]++;a[1]+=this.mem[i].pend||0}const w=Object.keys(v).map(Number).filter(k=>v[k][1]>.05).sort((a,b)=>v[b][0]-v[a][0]||(a===this.pw)-(b===this.pw)||a-b)[0];
+     if(w!==undefined){this.lf=now;this.pw=w;const e={t:'hp',w,tick:Math.ceil(T)+60,d:Math.round(v[w][1]*100)/100};for(const i of m.ids)if(this.mem[i]&&this.mem[i].w===w)this.mem[i].pend=0;m.led.push(e);if(m.led.length>5000)m.led.shift();this.all(e)}}
     if(m.chk&&Object.keys(m.out).length===m.ids.length-1&&!q.asked){q.asked=1;this.io.send(id,J({t:'check',tick:m.chk}))}}
-  picks(){const m=this.s.m,live=m.ids.filter(i=>!m.out[i]);if(!live.length)return;const o=Math.max(0,...live.map(i=>m.pick[i]||0));if(o&&!m.gos.some(g=>g.no>=o)&&live.every(i=>m.pick[i]===o)){const g={t:'pick',no:o,tick:Math.ceil(this.tick)+60};m.gos.push(g);this.all(g)}}
+  picks(){const m=this.s.m,live=m.ids.filter(i=>!m.out[i]);if(!live.length)return;const o=Math.min(...live.map(i=>m.pick[i]||0));if(o&&!m.gos.some(g=>g.no>=o)){const g={t:'pick',no:o,tick:Math.ceil(this.tick)+60};m.gos.push(g);this.all(g)}}
   text(id,raw){
     let b;try{b=JSON.parse(raw)}catch(e){return}const s=this.s;if(!b||typeof b!=='object'||!s||!own(s.pl,id))return;const p=s.pl[id],host=s.host===id,lobby=s.phase==='lobby',m=s.m;if(this.mem[id])this.mem[id].seen=this.io.now();else this.mem[id]={seen:this.io.now(),dmg:0,bad:0};
-    const say=e=>this.io.send(id,J({t:'no',e})),show=()=>{this.state();this.keep()};
+    const say=e=>this.io.send(id,J({t:'no',e})),show=()=>{this.state();this.keep(1)},few=()=>this.spend(id,'save',12,.5);
     switch(b.t){
-      case'ready':if(lobby){p.ready=b.v?1:0;show()}break;
-      case'look':p.look=look(b.look);show();break;
-      case'ms':{const v=Math.max(0,Math.min(9999,b.v|0));if(Math.abs(v-(p.ms||0))>15&&lobby){p.ms=v;show()}break}
-      case'set':if(host&&lobby){const was=[s.mode,s.diff,s.drill,s.kind].join();if(MODE.has(b.mode))s.mode=b.mode;if(DIFF.has(b.diff))s.diff=b.diff;if(DRILL.has(b.drill))s.drill=b.drill;if(b.turn==='order'||b.turn==='free')s.turn=b.turn;if(own(CAP,b.kind)&&this.list().length<=CAP[b.kind])s.kind=b.kind;if([s.mode,s.diff,s.drill,s.kind].join()!==was){for(const q of this.list())q.ready=0}show()}break; // choosing what is already chosen must not undo a Ready that was on its way
+      case'ready':if(lobby&&!p.ready!==!b.v&&few()){p.ready=b.v?1:0;show()}break; // what changes nothing is neither told nor written
+      case'look':{const l=look(b.look);if(J(l)!==J(p.look)&&few()){p.look=l;show()}break}
+      case'ms':{const v=Number.isFinite(b.v)?Math.max(0,Math.min(9999,b.v|0)):0;if(Math.abs(v-(p.ms||0))>15&&lobby&&few()){p.ms=v;show()}break}
+      case'set':if(host&&lobby){const was=[s.mode,s.diff,s.drill,s.kind].join();if(MODE.has(b.mode))s.mode=b.mode;if(DIFF.has(b.diff))s.diff=b.diff;if(DRILL.has(b.drill))s.drill=b.drill;if(b.turn==='order'||b.turn==='free')s.turn=b.turn;if(typeof b.kind==='string'&&own(CAP,b.kind)&&this.list().length<=CAP[b.kind])s.kind=b.kind;if([s.mode,s.diff,s.drill,s.kind].join()!==was){for(const q of this.list())q.ready=0}show()}break; // choosing what is already chosen must not undo a Ready that was on its way
       case'say':tell(this,id,b.n);break;
-      case'vol':if(lobby){p.vol=b.v?1:0;show()}break;
+      case'vol':if(lobby&&!p.vol!==!b.v&&few()){p.vol=b.v?1:0;show()}break;
       case'cast':if(!lobby&&m.boss&&b.no===m.no)hunt.cast(this,id,b.k);break;
       case'start':if(host&&lobby){const e=this.begin(b);if(e)say(e)}break;
-      case'vis':if(host&&lobby)return this.lock(b.v,b.pw).then(e=>{if(e)say(e);if(this.s)show()});break;
-      case'let':if(host&&/^[a-f0-9]{12}$/.test(b.ref||'')){s.let=[...(s.let||[]).filter(r=>r!==b.ref),b.ref].slice(-30);this.keep()}break; // a friend the owner invites needs no password
+      case'vis':if(host&&lobby&&(b.v!==s.vis||b.pw!==undefined)&&this.spend(id,'vis',6,.2))return this.lock(b.v,b.pw).then(e=>{if(e)say(e);if(this.s)show()});break;
+      case'let':if(host&&typeof b.ref==='string'&&/^[a-f0-9]{12}$/.test(b.ref)&&!(s.let||[]).includes(b.ref)){s.let=[...(s.let||[]).filter(r=>r!==b.ref),b.ref].slice(-30);this.keep(1)}break; // a friend the owner invites needs no password
       case'kick':if(host&&lobby){const q=this.list().find(x=>x.slot===b.slot);if(q&&q.id!==id){s.no=[...s.no,q.acc].slice(-50);this.io.send(q.id,J({t:'bye',why:'removed'}));this.io.cut(q.id,4003);this.leave(q.id)}}break;
       case'leave':this.leave(id);this.io.cut(id,4000);break;
-      case'hide':p.hid=b.v?p.hid||this.io.now():0;if(!b.v)this.crown();show();break;
-      case'picked':if(!lobby&&m.ids.includes(id)&&!m.out[id]&&Number.isInteger(b.no)&&b.no>0&&b.no<200){m.pick[id]=b.no;this.picks()}break;
+      case'hide':if(!p.hid!==!b.v&&(!b.v||few())){p.hid=b.v?this.io.now():0;if(!b.v){this.crown();const q=this.mem[id];q.back=this.io.now();if(!lobby)q.away=1}show()}break;
+      case'picked':if(!lobby&&m.ids.includes(id)&&!m.out[id]&&Number.isInteger(b.no)&&b.no>(m.pick[id]||0)&&b.no<400){m.pick[id]=b.no;this.picks()}break;
       // What somebody has picked, for the list at the edge of the others' screens. Only cards that exist, never more than there are.
-      case'ups':if(!lobby&&b.no===m.no&&m.ids.includes(id)&&!m.out[id]&&b.u&&typeof b.u==='object'){const u={};for(const k of Object.keys(b.u).slice(0,80))if(own(CARD,k)&&Number.isInteger(b.u[k])&&b.u[k]>0)u[k]=Math.min(b.u[k],CARD[k]);(m.ups||={})[id]=u;this.all({t:'ups',slot:m.sl[id],u},id)}break;
-      case'out':if(!lobby&&b.no===m.no)this.drop(id,b);break;
-      case'at':if(!lobby&&b.no===m.no&&m.chk!==undefined&&b.tick>=m.chk&&Object.keys(m.out).length===m.ids.length-1&&!Object.values(m.out).some(o=>o.win)&&Math.max(...Object.values(m.out).map(o=>o.tick))<=b.tick)this.drop(id,{tick:b.tick,run:b.run,last:1});break;
+      case'ups':if(!lobby&&b.no===m.no&&m.ids.includes(id)&&!m.out[id]&&b.u&&typeof b.u==='object'){const u={};if(!this.spend(id,'ups',12,1))break;for(const k of Object.keys(b.u).slice(0,80))if(own(CARD,k)&&Number.isInteger(b.u[k])&&b.u[k]>0)u[k]=Math.min(b.u[k],CARD[k]);(m.ups||={})[id]=u;this.all({t:'ups',slot:m.sl[id],u},id)}break;
+      case'out':if(!lobby&&b.no===m.no)this.drop(id,{tick:b.tick,win:b.win,run:b.run});break; // only these three: who left or came last is for the room to say
+      case'tape':this.tape(id,b);break;
+      case'at':if(!lobby&&b.no===m.no&&m.chk!==undefined&&Number.isInteger(b.tick)&&Math.min(b.tick,Math.ceil(this.tick)+12)>=m.chk&&Object.keys(m.out).length===m.ids.length-1&&!Object.values(m.out).some(o=>o.win)&&Math.max(...Object.values(m.out).map(o=>o.tick))<=b.tick)this.drop(id,{tick:b.tick,run:b.run,last:1});break;
     }}
 }
 // ---------- who is online, and invitations. One object that sleeps between messages. ----------
@@ -157,7 +193,7 @@ export class HubCore{
   text(c,raw){
     let b;try{b=JSON.parse(raw)}catch(e){return}if(!b||typeof b!=='object')return;const a=c.get(),now=this.io.now();if(typeof b.to!=='string'||!a.fr.includes(b.to))return;const to=this.of(b.to);
     if(b.t==='ask'){
-      if(!/^[A-Z0-9]{6}$/.test(b.code||'')||!own(CAP,b.kind)||!MODE.has(b.mode)||!DIFF.has(b.diff))return;
+      if(typeof b.code!=='string'||!/^[A-Z0-9]{6}$/.test(b.code)||typeof b.kind!=='string'||!own(CAP,b.kind)||!MODE.has(b.mode)||!DIFF.has(b.diff))return;
       const l=(a.sent||[]).filter(t=>now-t<36e5);if(l.length>=30||l.filter(t=>now-t<2e4).length>=5)return c.send(J({t:'no',to:b.to,e:'Too many requests. Wait a moment.'}));
       if(!to.length)return c.send(J({t:'no',to:b.to,e:'Your friend just went offline.'}));c.set({...a,sent:[...l,now]});
       for(const x of to)x.send(J({t:'ask',ref:a.ref,name:a.name,code:b.code,kind:b.kind,mode:b.mode,diff:b.diff}));c.send(J({t:'sent',to:b.to}))}
@@ -189,9 +225,11 @@ class Line{
     this.seen=Date.now();return this.answer()}
 }
 export class Room{
-  constructor(ctx,env){this.ctx=ctx;this.busy=new Map();this.gone=new Set();let telling=Promise.resolve();
+  constructor(ctx,env){this.ctx=ctx;this.gone=new Set();let telling=Promise.resolve(),at=0,timer=0;
+    // Choices in the lobby are written at most every second and a half; everything a round depends on, at once.
+    const save=(s,lazy)=>{const w=at+1500-Date.now();if(s&&lazy&&w>0){timer||=setTimeout(()=>{timer=0;if(this.core.s)save(this.core.s)},w);return}clearTimeout(timer);timer=0;at=Date.now();s?ctx.storage.put('s',s):ctx.storage.deleteAll()};
     ctx.blockConcurrencyWhile(async()=>{const s=await ctx.storage.get('s');this.map=new Map();for(const w of ctx.getWebSockets()){const a=w.deserializeAttachment();if(a&&w.readyState===1)this.map.set(a.id,w)}
-      this.core=new RoomCore({now:()=>Date.now(),send:(id,d)=>{const w=this.map.get(id);if(w)try{w.send(d)}catch(e){}},cut:(id,c)=>{const w=this.map.get(id);if(w){this.map.delete(id);try{w.close(c,'')}catch(e){}}},save:s=>{s?ctx.storage.put('s',s):ctx.storage.deleteAll()},wake:t=>{t===null?ctx.storage.deleteAlarm():ctx.storage.setAlarm(t)},
+      this.core=new RoomCore({now:()=>Date.now(),send:(id,d)=>{const w=this.map.get(id);if(w)try{w.send(d)}catch(e){}},cut:(id,c)=>{const w=this.map.get(id);if(w){this.map.delete(id);try{w.close(c,'')}catch(e){}}},save,ask:async o=>{try{return await ask(env,this.core.s?this.core.s.code:'AA',o)}catch(e){await new Promise(r=>setTimeout(r,1500));return ask(env,'BC',o)}},wake:t=>{t===null?ctx.storage.deleteAlarm():ctx.storage.setAlarm(t)},
         tell:o=>{if(env&&env.HUB)telling=telling.then(()=>env.HUB.get(env.HUB.idFromName('crowd')).fetch('https://hub/crowd/room',{method:'POST',body:J(o)})).catch(()=>{})}, // the list is a bonus: a room works without it
         // A phone can go silent without closing the line. The page asks for a sign of life every 10 seconds; the room answers in its sleep.
         stale:id=>{const w=this.map.get(id);if(w&&w.poll)return Date.now()-w.seen>35e3;const a=w&&ctx.getWebSocketAutoResponseTimestamp&&ctx.getWebSocketAutoResponseTimestamp(w);return!!a&&Date.now()-Math.max(+a,(this.core.mem[id]||{}).seen||0)>35e3}},s);
@@ -219,8 +257,9 @@ export class Room{
     const old=this.map.get(p.id);if(older(old,p)){s.close(4009,'');return up(c)}s.serializeAttachment({id:p.id,k:p.k});this.map.set(p.id,s);if(old&&old.sid)this.gone.add(old.sid);if(old)try{old.close(4001,'')}catch(e){}
     this.core.join(p,make);return up(c)}
   webSocketMessage(w,m){
-    const a=w.deserializeAttachment();if(!a||this.map.get(a.id)!==w)return;const n=Date.now(),b=this.busy.get(a.id)||{t:n,n:0};if(n-b.t>1e3){b.t=n;b.n=0}this.busy.set(a.id,b);if(++b.n>60)return;
-    if(typeof m==='string'){if(m.length<2e4)this.core.text(a.id,m)}else if(m.byteLength<64)this.core.bytes(a.id,new Uint8Array(m))}
+    const a=w.deserializeAttachment();if(!a||this.map.get(a.id)!==w)return;const c=this.core;
+    // Places come ten times a second, words hardly ever. A tape is counted where it is taken apart.
+    if(typeof m==='string'){if(m.length<2e4&&(m.startsWith('{"t":"tape"')?c.spend(a.id,'tape',PARTS*3,2):c.spend(a.id,'text',20,4)))c.text(a.id,m)}else if(m.byteLength<64&&c.spend(a.id,'bin',45,25))c.bytes(a.id,new Uint8Array(m))}
   webSocketClose(w,code){const a=w.deserializeAttachment();try{w.close(1000,'')}catch(e){}if(!a||this.map.get(a.id)!==w)return;this.map.delete(a.id);this.core.gone(a.id)}
   webSocketError(w){this.webSocketClose(w)}
   alarm(){this.core.alarm()}
@@ -239,7 +278,7 @@ export class Hub{
     await this.ctx.storage.put('v',this.v);return Response.json({m:o.q,w:1e4})}
   async fetch(req){
     const u=new URL(req.url);if(u.pathname==='/crowd/room'){this.crowd.room(await req.json());return Response.json({ok:true})}if(u.pathname==='/crowd/here'){const p=player(req);return Response.json(this.crowd.here(p.d,p.w,await req.json()))}
-    if(u.pathname==='/judge')return Response.json(await sit(await req.json()));if(u.pathname==='/poll')return this.poll(player(req),await req.json());if(Object.keys(this.v).length)this.prune();if(u.pathname==='/ok')return Response.json({ok:true});if(u.pathname==='/set'){for(const x of await req.json())this.core.set(x.ref,x.fr);return Response.json({ok:true})}if(u.pathname==='/tell'){const x=await req.json();this.core.tell(x.ref,x.m);return Response.json({ok:true})}
+    if(u.pathname==='/referee')return Response.json(await sitNet(await req.json()));if(u.pathname==='/judge')return Response.json(await sit(await req.json()));if(u.pathname==='/poll')return this.poll(player(req),await req.json());if(Object.keys(this.v).length)this.prune();if(u.pathname==='/ok')return Response.json({ok:true});if(u.pathname==='/set'){for(const x of await req.json())this.core.set(x.ref,x.fr);return Response.json({ok:true})}if(u.pathname==='/tell'){const x=await req.json();this.core.tell(x.ref,x.m);return Response.json({ok:true})}
     const p=player(req),[c,s]=pair();if(u.pathname==='/crowd'){this.ctx.acceptWebSocket(s,['crowd']);s.serializeAttachment({cr:1,d:p.d,w:p.w,at:Date.now()});this.crowd.join(this.face(s));return up(c)}this.ctx.acceptWebSocket(s,['hub']);s.serializeAttachment({ref:p.ref,name:p.name,fr:p.fr,sent:[]});this.core.join(this.wrap(s));return up(c)}
   // The crowd is another object of this class: pages that only want to be counted, and to see the open rooms.
   face(w){return{get:()=>w.deserializeAttachment()||{},set:a=>w.serializeAttachment(a),send:d=>{try{w.send(d)}catch(e){}},close:c=>{try{w.close(c,'')}catch(e){}},seen:()=>+(this.ctx.getWebSocketAutoResponseTimestamp&&this.ctx.getWebSocketAutoResponseTimestamp(w)||0)}}

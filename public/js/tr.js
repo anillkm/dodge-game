@@ -1546,6 +1546,7 @@ Too many friend requests today. Try again tomorrow. = Bugün çok fazla arkadaş
 Too many requests are still waiting for an answer. = Cevap bekleyen çok fazla isteğin var.
 Online is full today = Online bugün dolu
 Left the game = Oyundan ayrıldı
+Not confirmed = Doğrulanamadı
 +{} XP = +{} XP
 2 to 8 players in one room = Bir odada 2 ile 8 oyuncu
 You were away and your seat went to somebody else. = Uzaktaydın, yerine başkası geçti.

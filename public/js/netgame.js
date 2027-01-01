@@ -14,7 +14,15 @@ export const RIVAL_HP=160;
 const swap=l=>[...new Set(l.map(i=>i==='still'?'slowmo':i))]; // time that waits for one player cannot be shared, so it is plain slow motion here
 export class NetGame extends Game{
   constructor(o){super({...o,mods:swap(o.mods||[]),rival:o.mode==='rival'?{kind:o.kind||0,hp:RIVAL_HP,max:RIVAL_HP,rage:0}:null})}
-  netInit(){this.perm0=new Set(this.perm);this.tick=0;this.debt=0;this.goAt=null;this.pickBy=0;this.offerNo=0;this.out=null;this.watch=null;this.ledger=[];this.dmgOut=0;this.dieT=9;this.steps=0;this.goes={}}
+  netInit(){this.rec=this.o.rec||null;this.due=this.lim=this.way=undefined;this.autoN=0;this.perm0=new Set(this.perm);this.tick=0;this.debt=0;this.goAt=null;this.pickBy=0;this.offerNo=0;this.out=null;this.watch=null;this.ledger=[];this.dmgOut=0;this.dieT=9;this.steps=0;this.goes={}}
+  // ---- the tape: see tape.js. The room plays it again after the round (worker/referee.js), so here too the game only sees what the tape can hold ----
+  play(dt,input,beat,now,raw){
+    const r=this.rec;this.way=undefined;if(!r||this.out||this.state==='over'||raw===undefined)return this.update(dt,input,now,raw);
+    const w=this.net.tick(now),n=w<1?0:1+Math.max(0,Math.min(1e6,Math.floor(w-this.tick))),q=r.pic(raw,input,n,n>1?this.ahead(n-1):null);this.due=w;this.update(Math.min(.05,q.dt),q,now,q.dt);this.due=undefined;if(this.steps<Math.min(2400,n-1))r.event(6,this.steps);if(input.dash&&!q.dash)input.dash=false}
+  ahead(){return null}
+  heard(k,v){if(this.rec&&!this.out)this.rec.event(k,v)}
+  wound(e){this.heard(7,e.tick);this.ledger.push(e)}
+  choose(i){if(!this.self&&this.state==='upgrade'&&this.choices[i])this.heard(0,i);super.choose(i)}
   // ---- one clock ----
   pace(){let q=1;if(this.has('slowmo'))q*=.5;if(this.has('overdrive'))q*=1.27;if(this.has('warp'))q*=.92+.33*Math.sin(this.t*2.4);return q}
   hitStop(){} sync(){}
@@ -32,8 +40,8 @@ export class NetGame extends Game{
     this.pickBy=this.tick+PICK;if(this.out){this.pendingPicks=0;this.state='ready';return}
     const h=this.hooks,late=this.fate;if(late)this.hooks={...h,upgrade:null};super.offer();this.hooks=h}
   picked(){this.state='ready';if(!this.out&&this.hooks.ready)this.hooks.ready(this)}
-  auto(){const l=this.choices.map((u,i)=>[u,i]).filter(x=>x[0].tag);this.choose((l.length?l[Math.floor(Math.random()*l.length)]:[0,0])[1])}
-  go(no,at){this.goes[no]=at;if(no!==this.offerNo||this.goAt===null||at>=this.goAt)return;if(this.tick>at)this.debt+=(this.tick-at)/120;this.goAt=at}
+  auto(){const l=this.choices.map((u,i)=>[u,i]).filter(x=>x[0].tag),r=makeRng((this.seed^0x6a09e667)+this.autoN++*7919);this.self=true;this.choose((l.length?l[Math.floor(r()*l.length)]:[0,0])[1]);this.self=false}
+  go(no,at){this.heard(8,no);this.goes[no]=at;if(no!==this.offerNo||this.goAt===null||at>=this.goAt)return;if(this.tick>at)this.debt+=(this.tick-at)/120;this.goAt=at}
   // ---- a boss fought together ----
   apply(){
     if(!this.ledger.length)return;const l=[];
@@ -62,12 +70,12 @@ export class NetGame extends Game{
   // The attacks follow the shared clock. The own character follows this device's pictures, exactly as it does alone: when the device stutters or the clock is corrected,
   // the attacks catch up at once, but nobody is carried on by a key that was held for a moment. now: when this picture began. raw: how long the last one really took.
   update(dt,input,now,raw){
-    if(this.state==='over'){this.fx(dt);return}this.fx(dt);this.dieT+=dt;const want=this.net.tick(now);this.steps=0;let first=true;const t0=performance.now();this.mdt=null;this.jolt=false;
+    if(this.state==='over'){this.fx(dt);return}this.fx(dt);this.dieT+=dt;const want=this.due??this.net.tick(now);this.steps=0;let first=true;const t0=performance.now();this.mdt=null;this.jolt=false;
     if(raw!==undefined){
       // A device that is always slow still walks at full speed. Only a picture that took much longer than usual is a stutter, and nothing can hit during one.
       this.pic=this.pic?this.pic+(Math.min(raw,.1)-this.pic)*.08:.017;const cap=Math.max(.05,Math.min(.1,this.pic*1.5));this.jolt=raw>cap+.01;this.own=(this.own||0)+Math.min(raw,cap);
       const n=Math.min(2400,Math.floor(want-this.tick));if(want<1||!['play','clear'].includes(this.state))this.own=0;else if(n>0){const k=Math.floor(this.own/STEP);this.mdt=k*STEP/n;this.own-=k*STEP}else if(this.own>.02&&!this.out&&!this.fate){const o=this.own;this.own=0;this.glide(o,input)}}
-    while(this.tick+1<=want&&this.steps<2400&&(this.steps<240||performance.now()-t0<14)){this.far=want-this.tick>240;this.tick++;this.steps++;this.netStep(input,first);first=false;if(this.state==='over')return}
+    while(this.tick+1<=want&&this.steps<(this.lim??2400)&&(this.lim!==undefined||this.steps<240||performance.now()-t0<14)){this.far=want-this.tick>240;this.tick++;this.steps++;this.netStep(input,first);first=false;if(this.state==='over')return}
     this.far=want-this.tick>240;this.acc=Math.max(0,Math.min(1,want-this.tick))*STEP;
     if(this.fate){ // the scene plays on top; the shared run goes on underneath
       const k={t:this.t,main:this.main,light:this.light,gap:this.gap,lgap:this.lgap,state:this.state,acc:this.acc,mode:this.mode},own=this.hist.slice(),hi=this.hi;this.inScene=true;this.scene=true;this.fate.update(dt,input);this.inScene=this.scene=false;Object.assign(this,k);

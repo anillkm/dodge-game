@@ -18,10 +18,18 @@ export class Tape{
   event(k,v=0){this.put(128|k);this.num(v)}
   bytes(){return this.b.slice(0,this.n)}
 }
-// Reads a tape: calls frame(r) and event(k,v) in order. Throws on anything that no tape looks like.
-export function read(b,frame,event){
+// The tape of an online round. The attacks follow the clock of the room there, so it also holds how many steps every picture made, and when a message of the room arrived (which one, never what it said: the room knows that).
+// 5 steps of the pictures that follow, plus one (0: the round has not begun), 6 steps the last picture really made, 7 damage done together, by its tick, 8 the next attack is called, by its number, 9 an attack of the boss, by its number, 10 where the boss stands.
+export class NetTape extends Tape{
+  constructor(){super();this.st=-1;this.bx=this.by=0}
+  // raw: how long the last picture took. n: see 5. boss: [x, y] in eighths, or null.
+  pic(raw,i,n,boss){if(n!==this.st){this.event(5,n);this.st=n}if(boss){const z=v=>v<0?-v*2-1:v*2,x=z(boss[0]-this.bx),y=z(boss[1]-this.by);this.event(10,x<64&&y<64?x*64+y:4096+x*16384+y);this.bx=boss[0];this.by=boss[1]}return this.frame(Math.min(raw,.25),i,null)}
+}
+export const spot=(v,at)=>{const u=z=>z%2?-(z+1)/2:z/2,w=v<4096?[v>>6,v&63]:[Math.floor((v-4096)/16384),(v-4096)%16384];return[at[0]+u(w[0]),at[1]+u(w[1])]};
+// Reads a tape: calls frame(r) and event(k,v) in order. Throws on anything that no tape looks like. top: the highest event this kind of tape may hold.
+export function read(b,frame,event,top=2){
   let p=0,dt=-1,mx=0,my=0,tx=0,ty=0,beat=0,back=false;const get=()=>{if(p>=b.length)throw new Error('tape');return b[p++]},num=()=>{let v=0,m=1,x;do{x=get();v+=(x&127)*m;m*=128;if(m>4398046511104)throw new Error('tape')}while(x>127);return v};
-  while(p<b.length){const f=get();if(f&128){const k=f&127,v=num();if(k===4)back=v===1;else if(k>2)throw new Error('tape');else if(event(k,v)===false)return;continue}
+  while(p<b.length){const f=get();if(f&128){const k=f&127,v=num();if(k===4)back=v===1;else if(k>top||k===3)throw new Error('tape');else if(event(k,v)===false)return;continue}
     if(f&64)dt=num();if(dt<0||dt>100000)throw new Error('tape');if(f&4){mx=get()-128;my=get()-128;if(Math.abs(mx)>120||Math.abs(my)>120)throw new Error('tape')}if(f&16){tx=num();ty=num();if(tx>14400||ty>14400)throw new Error('tape')}let q=null;if(f&32){const v=num();beat+=v%2?-(v+1)/2:v/2;q=beat/BE}
     const r={dt:dt/U,mx:mx/120,my:my/120,focus:!!(f&2),dash:!!(f&1),target:f&8?{x:(tx-4000)/8,y:(ty-4000)/8}:null,onDash:null,beat:q};if(back)r.onDash=p=>{if(r.target)r.target={x:p.x,y:p.y}};if(frame(r)===false)return}
 }

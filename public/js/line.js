@@ -9,8 +9,10 @@ export class Line{
   send(d){if(this.readyState!==1)return;const live=typeof d!=='string'&&new Uint8Array(d.buffer||d)[0]===1;this.q.push(typeof d==='string'?d:{b:b64(d.buffer||d)});if(!live)this.up();else if(!this.t)this.t=setTimeout(()=>{this.t=0;this.up()},Math.max(0,GAP-(performance.now()-this.sent)))}
   // The same request again until it is through, or until the line counts as broken.
   async sure(b,ms){for(let i=0;;i++)try{const j=await this.ask(b,ms);if(this.readyState===1)this.take(j);return true}catch(e){if(this.readyState!==1)return false;if(e.status||i>3){this.end(1006);return false}await wait([200,600,1200,2000][i]);b.a=this.got;ms=Math.min(ms,6000)}}
+  // As much as fits into one request: the server takes no big ones.
+  some(){let n=0,k=0;while(k<this.q.length&&k<150&&(n+=typeof this.q[k]==='string'?JSON.stringify(this.q[k]).length:30)<14500||!k)k++;return this.q.splice(0,k)}
   // What the player says: one request at a time, answered at once.
-  async up(){if(this.busy||this.readyState!==1)return;this.busy=true;while(this.q.length&&this.readyState===1){this.sent=performance.now();if(!await this.sure({s:this.s,n:++this.n,a:this.got,q:this.q.splice(0,150)},6000))break;const w=GAP-(performance.now()-this.sent);if(this.q.length&&w>0&&this.q.every(m=>m.b&&m.b.startsWith('AQ')))await wait(w)}this.busy=false}
+  async up(){if(this.busy||this.readyState!==1)return;this.busy=true;while(this.q.length&&this.readyState===1){this.sent=performance.now();if(!await this.sure({s:this.s,n:++this.n,a:this.got,q:this.some()},6000))break;const w=GAP-(performance.now()-this.sent);if(this.q.length&&w>0&&this.q.every(m=>m.b&&m.b.startsWith('AQ')))await wait(w)}this.busy=false}
   // What the room says: one request that waits until there is something to tell.
   async turn(){while(this.readyState===1){if(!await this.sure({s:this.s,n:0,a:this.got,q:[]},26000))return;if(this.w)await wait(this.w)}}
   end(code){if(this.readyState===3)return;this.readyState=3;clearTimeout(this.t);this.onclose&&this.onclose({code})}
