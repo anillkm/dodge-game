@@ -6,7 +6,9 @@ export const IDLE=168;                         // a boss that does nothing for t
 export const BACK=1e4;                         // how long the round waits for a boss who lost the connection
 export const HEARTS=3,PACE=135,EDGE=136;       // the boss is slow and stays away from the walls, so nobody can be pinned in a corner
 export const THROUGH=4;                        // a dash through the boss itself. Near misses and dashes through attacks hurt it as they hurt every boss
-export const RATE=6,BURST=48;                  // more than any player can deal: the room takes no more than this per second and at once, and never more than six tenths of a boss at once
+// More than any player can deal: the room takes no more than this per second and at once, never more than six tenths of a boss at once, and with two or more against it never the whole boss from one player.
+// Measured with very good players (tests/hunt.sim.mjs): at most 31 at once, 66 in ten seconds, 82 in twenty, 123 in a round; 92 of 100 parts of a boss for two players, 43 for four.
+export const RATE=2.5,BURST=42,shareOf=n=>n<2?9:n<3?.9:n<5?.7:.5;
 // [name, seconds until it can be used again, seconds until the next attack may begin]
 export const FORMS=[
  {id:'prism',pace:0.59,skin:1,name:'PRISM',skills:[['Fan',13,3],['Triple beam',12,3],['Spinning arms',18,7.5],['Turning beams',13,4]]},
