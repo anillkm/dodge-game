@@ -10,6 +10,8 @@ function mk(ids,o={}){const box={},cut=[],st={};let wake=null;const io={now:()=>
 const R=l=>ranks(l.map((o,i)=>({slot:i,score:0,...o}))).map(o=>[o.slot,o.rank]);
 assert.deepEqual(R([{tick:100},{tick:300},{tick:200},{tick:310,last:1}]),[[3,1],[1,2],[2,3],[0,4]]);assert.deepEqual(R([{tick:100},{tick:300},{tick:300}]),[[1,1],[2,1],[0,3]],'the same moment is a tie');
 assert.deepEqual(R([{tick:900,win:1,score:5},{tick:900,win:1,score:9},{tick:800,win:1,score:1},{tick:950}]),[[2,1],[1,2],[0,3],[3,4]]);
+{ // somebody falls or leaves while it still counts down: whoever is left has won, at once or when the clock has started
+  const t=mk(['a','b']);t.start();now-=2000;t.out('a',0);assert.equal(t.last('b','check').tick,0);t.say('b',{t:'at',no:1,tick:0});assert.equal(t.last('b','over').rows[0].name,'Nb')}
 { // the message of the one who died first arrives last
   const t=mk(['a','b','c']);t.start();now+=6e4;t.out('b',7000);t.out('a',3000);const k=t.last('c','check');assert.equal(k.tick,7000);assert.equal(t.r.s.phase,'play');t.say('c',{t:'at',no:1,tick:6999});assert.equal(t.r.s.phase,'play','too early');t.say('c',{t:'at',no:1,tick:7010,run:run(58)});const o=t.last('a','over');assert.deepEqual(o.rows.map(x=>[x.name,x.rank]),[['Nc',1],['Nb',2],['Na',3]]);assert.equal(t.r.s.phase,'lobby');
   // again, in the same room

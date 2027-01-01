@@ -153,7 +153,7 @@ export class RoomCore{
     // The wave most players are in comes first, so nobody can push the damage of the others aside by naming another wave.
     if(now-this.lf>=400){const v={};for(const i of m.ids)if(!m.out[i]&&this.mem[i]&&this.mem[i].w!==undefined){const a=v[this.mem[i].w]||=[0,0];a[0]++;a[1]+=this.mem[i].pend||0}const w=Object.keys(v).map(Number).filter(k=>v[k][1]>.05).sort((a,b)=>v[b][0]-v[a][0]||(a===this.pw)-(b===this.pw)||a-b)[0];
      if(w!==undefined){this.lf=now;this.pw=w;const e={t:'hp',w,tick:Math.ceil(T)+60,d:Math.round(v[w][1]*100)/100};for(const i of m.ids)if(this.mem[i]&&this.mem[i].w===w)this.mem[i].pend=0;m.led.push(e);if(m.led.length>5000)m.led.shift();this.all(e)}}
-    if(m.chk&&Object.keys(m.out).length===m.ids.length-1&&!q.asked){q.asked=1;this.io.send(id,J({t:'check',tick:m.chk}))}}
+    if(m.chk!==undefined&&Object.keys(m.out).length===m.ids.length-1&&now-(q.asked||0)>1e3){q.asked=now;this.io.send(id,J({t:'check',tick:m.chk}))}}
   picks(){const m=this.s.m,live=m.ids.filter(i=>!m.out[i]);if(!live.length)return;const o=Math.min(...live.map(i=>m.pick[i]||0));if(o&&!m.gos.some(g=>g.no>=o)){const g={t:'pick',no:o,tick:Math.ceil(this.tick)+60};m.gos.push(g);this.all(g)}}
   text(id,raw){
     let b;try{b=JSON.parse(raw)}catch(e){return}const s=this.s;if(!b||typeof b!=='object'||!s||!own(s.pl,id))return;const p=s.pl[id],host=s.host===id,lobby=s.phase==='lobby',m=s.m;if(this.mem[id])this.mem[id].seen=this.io.now();else this.mem[id]={seen:this.io.now(),dmg:0,bad:0};
@@ -177,7 +177,7 @@ export class RoomCore{
       case'ups':if(!lobby&&b.no===m.no&&m.ids.includes(id)&&!m.out[id]&&b.u&&typeof b.u==='object'){const u={};if(!this.spend(id,'ups',12,1))break;for(const k of Object.keys(b.u).slice(0,80))if(own(CARD,k)&&Number.isInteger(b.u[k])&&b.u[k]>0)u[k]=Math.min(b.u[k],CARD[k]);(m.ups||={})[id]=u;this.all({t:'ups',slot:m.sl[id],u},id)}break;
       case'out':if(!lobby&&b.no===m.no)this.drop(id,{tick:b.tick,win:b.win,run:b.run});break; // only these three: who left or came last is for the room to say
       case'tape':this.tape(id,b);break;
-      case'at':if(!lobby&&b.no===m.no&&m.chk!==undefined&&Number.isInteger(b.tick)&&Math.min(b.tick,Math.ceil(this.tick)+12)>=m.chk&&Object.keys(m.out).length===m.ids.length-1&&!Object.values(m.out).some(o=>o.win)&&Math.max(...Object.values(m.out).map(o=>o.tick))<=b.tick)this.drop(id,{tick:b.tick,run:b.run,last:1});break;
+      case'at':if(!lobby&&b.no===m.no&&m.chk!==undefined&&Number.isInteger(b.tick)&&Math.min(b.tick,Math.ceil(Math.max(0,this.tick))+12)>=m.chk&&Object.keys(m.out).length===m.ids.length-1&&!Object.values(m.out).some(o=>o.win)&&Math.max(...Object.values(m.out).map(o=>o.tick))<=b.tick)this.drop(id,{tick:b.tick,run:b.run,last:1});break;
     }}
 }
 // ---------- who is online, and invitations. One object that sleeps between messages. ----------
