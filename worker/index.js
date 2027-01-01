@@ -13,7 +13,7 @@ import * as friends from './friends.js';
 import * as titles from './titles.js';
 import * as season from './season.js';
 import * as hunt from './tally.js';
-import {rank} from './rank.js';
+import {rank,nextUp} from './rank.js';
 import {SITES} from '../public/js/config.js';
 const N0=o=>Object.assign(Object.create(null),o); // no inherited names, so odd input is simply unknown
 const MODES=N0({adventure:1,endless:1,rush:1,bossrush:1,daily:1,event:1,rival:1}),DIFF=N0({calm:.6,standard:1,sharp:1.5,brutal:2.2,hairline:3.2}),FIXED=N0({daily:'standard',event:'standard',rival:'standard'});
@@ -213,7 +213,7 @@ async function api(req,env,url){
     const r=[];for(const q of P)r.push(await rankOf(db,bd,q,pl.id));let champ=false;if(bd===CHAMP){const c=await champion(db,now);champ=!!c&&c.pid===pl.id}
     const rv=m==='rival'&&pace.ok?await rival.strike(db,b.run,pl.id,now,+ts):null;
     const ghost=m==='daily'&&r[0]&&r[0].rank===1&&r[0].score===s&&day0(now)===day0(+ts);
-    return out({...(ghost?{ghost}:{}),...(rv?{rival:rv}:{}),day:r[0]&&r[0].rank,week:r[1]&&r[1].rank,all:r[2]&&r[2].rank,champion:champ});
+    const next=await nextUp(db,bd,P,r,s).catch(()=>null);return out({...(next?{next}:{}),...(ghost?{ghost}:{}),...(rv?{rival:rv}:{}),day:r[0]&&r[0].rank,week:r[1]&&r[1].rank,all:r[2]&&r[2].rank,champion:champ});
   }
   if(path==='/api/message'){
     const pl=await auth(db,b.auth);if(!pl)return no('Pick a nickname first',403);const c=await champion(db,now);if(!c||c.pid!==pl.id)return no('Someone has beaten your score. Take the top spot back to write.',403);

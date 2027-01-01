@@ -79,6 +79,7 @@ function text(m){
     case'over':if(L&&L.no===m.no&&!L.done){L.done=1;say('over',m)}break;
     case'lost':say('lost');break;
     case'no':say('no',m.e);break;
+    case'say':say('say',m);break;
     case'bye':finish(m.why);break;
   }}
 function finish(why){want=null;secret='';clearTimeout(rt);keepSeat(false);const w=ws;ws=null;clearInterval(timer);net.room=null;if(w)try{w.close(1000)}catch(e){}say('bye',why)}

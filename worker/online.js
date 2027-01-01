@@ -1,5 +1,6 @@
 // Online rooms and presence, as Durable Objects in a Worker of their own (echoskim-online). Only the site's Worker can reach it.
 // Each room is one object. It hands out the seed, the start time and the order of the finish. It never moves anybody: every player does that alone.
+import {tell} from './say.js';
 import {sit} from './judge.js';
 import {lot,weekNo,dayKey,decreeDefault,DECREE_IDS} from '../public/js/period.js';
 import {WEEKLY,MODES,DIFFS,UPGRADES,CURSES} from '../public/js/content.js';
@@ -52,7 +53,7 @@ export class RoomCore{
     // The same account on a second device is a second player: "name (2)".
     let nth=1;if(!old)while(this.list().some(q=>q.acc===acc&&q.nth===nth))nth++;
     if(old)Object.assign(old,{...(p.did?{did:p.did}:{}),on:1,gone:0,hid:0,title:p.title||'',name:p.name+(old.nth>1?` (${old.nth})`:''),look:p.look});else{let i=0;while(this.list().some(q=>q.slot===i))i++;s.pl[p.id]={id:p.id,...(p.did?{did:p.did}:{}),acc,nth,slot:i,name:p.name+(nth>1?` (${nth})`:''),title:p.title||'',guest:p.guest?1:0,look:p.look,ready:0,on:1,gone:0,ms:0}}
-    this.mem[p.id]={...this.mem[p.id],seen:this.io.now()};this.crown();this.state();
+    s.pl[p.id].nb=p.nb||[];this.mem[p.id]={...this.mem[p.id],seen:this.io.now()};this.crown();this.state();
     // The round this player missed the end of. The page knows whether it still waits for it.
     if(s.phase==='lobby'&&s.last&&s.last.ids.includes(p.id))this.io.send(p.id,J({t:'over',no:s.last.no,rows:s.last.rows,...(s.last.won?{won:s.last.won}:{})}));
     if(s.phase==='play'){this.io.send(p.id,J(this.start(p.id,1)));for(const l of s.m.led)this.io.send(p.id,J(l));for(const g of s.m.gos)this.io.send(p.id,J(g));for(const[id,u]of Object.entries(s.m.ups||{}))if(id!==p.id)this.io.send(p.id,J({t:'ups',slot:s.m.sl[id],u}));for(const[id,o]of Object.entries(s.m.out))this.io.send(p.id,J({t:'dead',slot:s.m.sl[id],tick:o.tick,win:o.win}));this.settle()}
@@ -127,6 +128,7 @@ export class RoomCore{
       case'look':p.look=look(b.look);show();break;
       case'ms':{const v=Math.max(0,Math.min(9999,b.v|0));if(Math.abs(v-(p.ms||0))>15&&lobby){p.ms=v;show()}break}
       case'set':if(host&&lobby){const was=[s.mode,s.diff,s.drill,s.kind].join();if(MODE.has(b.mode))s.mode=b.mode;if(DIFF.has(b.diff))s.diff=b.diff;if(DRILL.has(b.drill))s.drill=b.drill;if(b.turn==='order'||b.turn==='free')s.turn=b.turn;if(own(CAP,b.kind)&&this.list().length<=CAP[b.kind])s.kind=b.kind;if([s.mode,s.diff,s.drill,s.kind].join()!==was){for(const q of this.list())q.ready=0}show()}break; // choosing what is already chosen must not undo a Ready that was on its way
+      case'say':tell(this,id,b.n);break;
       case'vol':if(lobby){p.vol=b.v?1:0;show()}break;
       case'cast':if(!lobby&&m.boss&&b.no===m.no)hunt.cast(this,id,b.k);break;
       case'start':if(host&&lobby){const e=this.begin(b);if(e)say(e)}break;

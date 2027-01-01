@@ -14,3 +14,10 @@ export async function rank(db,t,args,key,score,at){
   let a=0,b=l.v.length;while(a<b){const m=(a+b)>>1;if(l.v[m]>score)a=m+1;else b=m} // a = how many of the listed scores are better
   const hi=a?l.v[a-1]:score,lo=a<l.v.length?l.v[a]:0,part=hi>lo?Math.min(1,Math.max(0,(hi-score)/(hi-lo))):0;
   return{rank:Math.max(EXACT+1,Math.round(a*STEP+part*STEP)),near:1}}
+// The next place above, when it is close. r: the places of this player in `periods`. Only a score that stands there as the best of that period counts.
+export const NEAR=.05;
+export async function nextUp(db,board,periods,r,s){
+  for(let i=periods.length-1;i>=0;i--){const q=r[i];if(!q||q.near||q.score!==s||q.rank<2)continue;
+    const a=await db.prepare('SELECT b.score,COUNT(*) AS n FROM best b WHERE b.board=? AND b.period=? AND b.score>=? AND NOT(b.score=? AND b.at>=?) AND b.pid NOT IN (SELECT id FROM players WHERE banned=1) GROUP BY b.score ORDER BY b.score ASC LIMIT 1').bind(board,periods[i],s,s,q.at).first();
+    const gap=a?a.score-s+1:0;if(gap>0&&gap<=s*NEAR)return{p:['day','week','all'][i],rank:Math.max(1,q.rank-a.n),gap}}
+  return null}

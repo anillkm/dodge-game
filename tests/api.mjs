@@ -35,4 +35,5 @@ assert.ok(checkName('Anıl').ok&&checkName('Dickens').ok&&!checkName('Admin').ok
   assert.equal((await call('/api/home',null))[1].champion,null);
   await D.prepare("UPDATE meta SET v=? WHERE k='reset1'").bind(String(Date.now())).run();shift=0;const old=await tk();await D.prepare("UPDATE meta SET v=? WHERE k='reset1'").bind(String(Date.now()+1)).run();shift+=210e3;
   assert.equal((await call('/api/submit',{...M,ticket:old,auth:neo,run:RUN}))[0],410,'a run from before the reset');const r=await go(neo);assert.equal(r[0],200);assert.equal(r[1].day,1);assert.ok(r[1].champion);const k=await n('best');await run();assert.equal(await n('best'),k,'never twice')}
+{const C={mode:'endless',diff:'calm'},a=await reg('Yakin1','81'),b=await reg('Yakin2','82');assert.equal((await go(a,{},C))[1].next,undefined,'first place has nobody above');assert.deepEqual((await go(b,{score:19500},C))[1].next,{p:'all',rank:1,gap:501},'how far the next place is');assert.equal((await go(b,{score:19400},C))[1].next,undefined,'only for the run that stands there')}
 console.log('leaderboard API ok');
