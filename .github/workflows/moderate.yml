@@ -6,7 +6,7 @@ on:
         description: What to do
         type: choice
         required: true
-        options: [health, boss-wins, online-off, online-on, owner-scene, fate-once, prove-player, wear-creator, balance, reset-rankings, show, remove-message, restore-message, ban-player, unban-player, delete-player]
+        options: [health, boss-wins, marks, online-off, online-on, owner-scene, fate-once, prove-player, wear-creator, balance, reset-rankings, show, remove-message, restore-message, ban-player, unban-player, delete-player]
       player:
         description: Nickname, only for ban, unban, delete, fate-once, prove-player and wear-creator
         required: false

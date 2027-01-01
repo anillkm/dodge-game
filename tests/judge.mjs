@@ -55,4 +55,6 @@ await no(await play('endless',{before:g=>g.lot({grace:true})}),'a second life of
 {const was=shift;shift=SINCE-real()+6e4;const r=await play('endless');r.tape.v='older';assert.equal((await send(r))[0],200);for(const f of[r=>{r.run.score+=1},r=>{r.tape=undefined},r=>{r.tape.d='r'+btoa('nonsense')}]){shift=SINCE-real()+6e4;const q=await play('endless',{secs:20});q.tape.v='older';f(q);const[c,j]=await send(q);assert.equal(c,426,JSON.stringify(j));assert.match(j.error,/updated/)}shift=Math.max(was,shift)}
 // Broken tapes never do more than fail.
 for(let i=0;i<300;i++){const b=crypto.getRandomValues(new Uint8Array(40));try{read(b,()=>{},()=>{})}catch(e){assert.equal(e.message,'tape')}}await assert.rejects(unpack('x'));
+// A program's steering leaves a note for the maker and changes nothing else: the run is ranked as always and the answer does not mention it.
+{const r=await play('adventure',{diff:'calm',secs:600}),[c,j]=await send(r);assert.equal(c,200);assert.ok(!/angle|marks/.test(JSON.stringify(j)));assert.ok((await env.DB.prepare("SELECT 1 AS x FROM marks WHERE pid=? AND kind='angle'").bind(ada.id).first()),'no note for the bot')}
 console.log('judge ok');process.exit(0)
