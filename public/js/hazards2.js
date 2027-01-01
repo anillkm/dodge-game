@@ -1,4 +1,5 @@
 // The second family of hazards. Same contract as hazards.js: dist(x,y,a) is the distance to the lethal part in `a` seconds.
+import './det.js';
 import {S,Hazard,segDist} from './hazards.js';
 import {edge,TAU,rgba,glow,neonLine,style} from './draw.js';
 const hyp=Math.hypot,ease=t=>t*t*(3-2*t),cl=(v,a,b)=>v<a?a:v>b?b:v,sin=Math.sin,cos=Math.cos;
@@ -34,6 +35,7 @@ export class Lattice extends Hazard{
 export class Boomerang extends Hazard{
   constructor(o){super('boomerang');Object.assign(this,{ang:0,len:620,wide:150,r:21,warn:1,time:2.7},o);this.rearm=.6}
   at(a=0){const u=cl((this.t+a-this.warn)/this.time,0,1),f=sin(u*Math.PI)*this.len,s=sin(u*TAU)*this.wide,x=cos(this.ang),y=sin(this.ang);return[this.x+x*f-y*s,this.y+y*f+x*s]}
+  disc(a){return this.at(a)}
   dist(x,y,a=0){const t=this.t+a;if(t<this.warn||t>this.warn+this.time)return Infinity;const[u,v]=this.at(a);return hyp(x-u,y-v)-this.r}
   update(dt,g){begin(this,dt,g,'missile');if(this.t>this.warn+this.time)this.dead=true}
   draw(c,g){

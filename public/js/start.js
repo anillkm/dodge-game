@@ -9,10 +9,12 @@
   }
   window.__fail=fail;
   // Networks drop files. Anything that did not arrive is asked for again before giving up.
-  var tries={},busy=0,note;function again(t){var css=t.tagName==='LINK',u=(css?t.href:t.src).split('?')[0],n=tries[u]=(tries[u]||0)+1;if(n>3)return false;busy++;setTimeout(function(){busy--;var s=document.createElement(t.tagName);if(css){s.rel='stylesheet';s.href=u+'?n='+n}else{if(t.type)s.type=t.type;s.src=u+'?n='+n}document.head.appendChild(s)},700*n*n);return true}
+  var tries={},busy=0,note;function again(t){var css=t.tagName==='LINK',u=(css?t.href:t.src).split('?')[0].replace(/^https?:\/\/[^\/]+(?=\/a\/)/,''),n=tries[u]=(tries[u]||0)+1;if(n>3)return false;busy++;setTimeout(function(){busy--;var s=document.createElement(t.tagName);if(css){s.rel='stylesheet';s.href=u+'?n='+n}else{if(t.type)s.type=t.type;s.src=u+'?n='+n}document.head.appendChild(s)},t.crossOrigin?0:700*n*n);return true}
+  // The game file may come from another of our addresses. If that one stays silent, it is asked for here.
+  setTimeout(function(){var s=document.querySelector('script[crossorigin][src*="/a/"]');if(s&&!window.__echo&&!window.__up)again(s)},5000);
   setTimeout(function(){if(window.__up||shown)return;note=document.createElement('p');note.className='nojs';note.setAttribute('data-raw','');note.textContent=tr?'Oyun y\u00fckleniyor. Ba\u011flant\u0131n yava\u015f g\u00f6r\u00fcn\u00fcyor.':'The game is loading. Your connection looks slow.';document.getElementById('ui').appendChild(note)},4000);
   // A style file that failed before this script ran left no event behind.
-  addEventListener('load',function(){var l=document.querySelectorAll('link[rel=stylesheet]');for(var i=0;i<l.length;i++)if(getComputedStyle(document.getElementById('cv')).position!=='fixed'&&!tries[l[i].href.split('?')[0]])again(l[i])});
+  addEventListener('load',function(){var l=document.querySelectorAll('link[rel=stylesheet]');for(var i=0;i<l.length;i++)if(getComputedStyle(document.getElementById('cv')).position!=='fixed'&&!tries[l[i].href.split('?')[0].replace(/^https?:\/\/[^\/]+(?=\/a\/)/,'')])again(l[i])});
   addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__bip=e});
   addEventListener('error',function(e){var t=e.target;if(t&&(t.tagName==='SCRIPT'&&!/google/.test(t.src)&&!window.__up||t.tagName==='LINK'&&t.rel==='stylesheet')){if(!again(t)&&t.tagName==='SCRIPT')fail('File did not load: '+t.src)}else if(t&&t.tagName)return;else if(e.message)fail(e.error||e.message)},true);
   addEventListener('unhandledrejection',function(e){if(!document.querySelector('.home'))fail(e.reason)});

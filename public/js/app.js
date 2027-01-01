@@ -12,6 +12,10 @@ export function fresh(){if(!ready)return false;try{const n=+sessionStorage.getIt
 // ---------- home screen ----------
 const ua=typeof navigator==='undefined'?'':navigator.userAgent;
 export const ios=/iPhone|iPad|iPod/.test(ua)||/Macintosh/.test(ua)&&navigator.maxTouchPoints>1;
+// The browser inside another app. Google does not sign anyone in there, and its storage can be emptied at any time.
+export const inside=(u=ua)=>/Instagram/i.test(u)?'Instagram':/musical_ly|Bytedance|TikTok|\btrill/i.test(u)?'TikTok':/FBAN|FBAV|FB_IAB/.test(u)?'Facebook':/Snapchat/.test(u)?'Snapchat':/Twitter/i.test(u)?'X':/; wv\)/.test(u)?'this app':'';
+// The address that makes the phone open url in its own browser.
+export const outside=(url,u=ua)=>/Android/.test(u)?url.replace(/^https?/,'intent')+'#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;end':url.replace(/^https/,'x-safari-https');
 export const installed=()=>navigator.standalone===true||['standalone','fullscreen','minimal-ui'].some(m=>m!=='fullscreen'?matchMedia(`(display-mode:${m})`).matches:matchMedia('(display-mode:fullscreen)').matches&&!document.fullscreenElement);
 export const canAsk=()=>!!window.__bip;
 export async function ask(){const e=window.__bip;if(!e)return null;window.__bip=null;try{e.prompt();return(await e.userChoice).outcome==='accepted'}catch(x){return null}}

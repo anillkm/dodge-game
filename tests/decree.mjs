@@ -1,5 +1,6 @@
 // The Throne's Decree: who may choose, when it locks, and that every rule stays playable.
 import assert from 'node:assert/strict';import w from '../worker/index.js';import {fakeD1} from './d1.mjs';import {decreeChoices,decreeDefault,DECREE_IDS,dayKey} from '../public/js/period.js';import {DECREES,DIFFS} from '../public/js/content.js';import {CH} from '../public/js/challenges.js';import {Game} from '../public/js/game.js';import {botInput} from '../public/js/bot.js';
+(await import('../worker/judge.js')).RULE.loose=true; // these runs are made up; tests/judge.mjs looks at real ones
 assert.deepEqual(DECREE_IDS.slice().sort(),Object.keys(DECREES).sort());for(const i of DECREE_IDS)assert.ok(CH[i],i);
 const D0=Date.parse('2027-01-04T10:00:00Z');for(let i=0;i<60;i++){const a=decreeChoices(dayKey(D0+i*864e5)),b=decreeChoices(dayKey(D0+(i+1)*864e5));assert.equal(new Set(a).size,3);assert.ok(a.some(x=>!b.includes(x)),'changes every day')}assert.deepEqual(decreeChoices('2026-12-29'),[]);
 let now=D0;Date.now=()=>now;const env={DB:fakeD1()},call=async(p,b,ip='1')=>{const r=await w.fetch(new Request('http://x'+p,b?{method:'POST',headers:{'cf-connecting-ip':ip},body:JSON.stringify(b)}:{}),env);return[r.status,await r.json()]};

@@ -1,5 +1,6 @@
 // The owner account has everything; nobody else can get it.
 import assert from 'node:assert/strict';import w from '../worker/index.js';import {fakeD1} from './d1.mjs';import {GOOGLE_CLIENT_ID as aud} from '../public/js/config.js';
+(await import('../worker/judge.js')).RULE.loose=true; // these runs are made up; tests/judge.mjs looks at real ones
 const mem={};globalThis.localStorage={getItem:k=>mem[k]??null,setItem:(k,v)=>{mem[k]=String(v)},removeItem:k=>{delete mem[k]}};
 const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']),jwk=await crypto.subtle.exportKey('jwk',pair.publicKey);
 const env={DB:fakeD1(),TEST_KEYS:[{...jwk,kid:'t'}]},u8=s=>Buffer.from(s).toString('base64url');let down=false;

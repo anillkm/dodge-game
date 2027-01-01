@@ -9,21 +9,24 @@ export const THROUGH=4;                        // a dash through the boss itself
 export const RATE=6,BURST=48;                  // more than any player can deal: the room takes no more than this per second and at once
 // [name, seconds until it can be used again, seconds until the next attack may begin]
 export const FORMS=[
- {id:'prism',name:'PRISM',skills:[['Fan',13,3],['Triple beam',12,3],['Spinning arms',18,7.5],['Turning beams',13,4]]},
- {id:'forge',name:'FORGE',skills:[['Hammer',16,6.5],['Meteors',15,5.5],['Moving walls',16,5.5],['Blast field',14,4]]},
- {id:'warden',name:'WARDEN',skills:[['Ice shards',16,6],['Closing ice',17,7],['Shock rings',16,5.5],['Crossfire',13,3.5]]},
- {id:'abyss',name:'ABYSS',skills:[['Moons',17,7],['Twin waves',15,5],['Hunters',15,5],['Deep spinner',19,8]]},
- {id:'mirror',name:'MIRROR',skills:[['Mirrored shots',17,6.5],['Sweeping beams',12,3],['Two walls',16,6.5],['Floor tiles',15,5]]},
- {id:'korvax',name:'KORVAX',skills:[['Crown',14,4],['Verdict',14,4.5],['Star',12,3],['Lanes',13,3.5]]},
- {id:'nocturn',name:'NOCTURN',skills:[['Dark spiral',14,4],['Night hunt',15,5],['Orbits',17,6.5],['Ring burst',13,3.5]]},
- {id:'obelus',name:'OBELUS',skills:[['Ice stream',13,3.5],['Quake',17,6.5],['Blasts',14,4],['Triple spiral',14,4.5]]},
- {id:'vespera',name:'VESPERA',skills:[['Echoed fans',14,4],['Curved rain',16,5.5],['Shock and fire',17,6.5],['Long spiral',15,5.5]]},
+ {id:'prism',pace:0.59,skin:1,name:'PRISM',skills:[['Fan',13,3],['Triple beam',12,3],['Spinning arms',18,7.5],['Turning beams',13,4]]},
+ {id:'forge',pace:1.17,skin:1,name:'FORGE',skills:[['Hammer',16,6.5],['Meteors',15,5.5],['Moving walls',16,5.5],['Blast field',14,4]]},
+ {id:'warden',pace:0.78,skin:1,name:'WARDEN',skills:[['Ice shards',16,6],['Closing ice',17,7],['Shock rings',16,5.5],['Crossfire',13,3.5]]},
+ {id:'abyss',pace:0.67,skin:1,name:'ABYSS',skills:[['Moons',17,7],['Twin waves',15,5],['Hunters',15,5],['Deep spinner',19,8]]},
+ {id:'mirror',pace:0.83,skin:1,name:'MIRROR',skills:[['Mirrored shots',17,6.5],['Sweeping beams',12,3],['Two walls',16,6.5],['Floor tiles',15,5]]},
+ {id:'korvax',pace:0.6,skin:0.72,name:'KORVAX',skills:[['Crown',14,4],['Verdict',14,4.5],['Star',12,3],['Lanes',13,3.5]]},
+ {id:'nocturn',pace:0.55,skin:0.7,name:'NOCTURN',skills:[['Dark spiral',13,3.5],['Night hunt',12,3],['Orbits',12,3],['Ring burst',11,2.6]]},
+ {id:'obelus',pace:0.655,skin:1,name:'OBELUS',skills:[['Ice stream',13,3.5],['Quake',17,6.5],['Blasts',14,4],['Triple spiral',14,4.5]]},
+ {id:'vespera',pace:0.77,skin:1,name:'VESPERA',skills:[['Echoed fans',14,4],['Curved rain',16,5.5],['Shock and fire',17,6.5],['Long spiral',15,5.5]]},
 ];
-export const SKILLS=FORMS.flatMap((f,i)=>f.skills.map(([name,cool,busy],j)=>({k:i*4+j,form:i,name,cool,busy})));
+export const SKILLS=FORMS.flatMap((f,i)=>f.skills.map(([name,cool,busy],j)=>({k:i*4+j,form:i,name,cool:Math.round(cool*f.pace*10)/10,busy:Math.max(2,Math.round(busy*f.pace*10)/10)})));
 // Health and strength by the number of players against the boss. Found by letting bots play, see tests/hunt.sim.mjs.
-// The players win when the minute is over. The boss is meant to be the underdog: its health follows the number of players, but stays low.
-const HP=[0,58,130,205,270,335,405,480],K=[0,2.7,3,3.3,3.5,3.8,4,4.2];
-export const power=n=>{const i=Math.max(1,Math.min(7,n));return{hp:HP[i],k:K[i]}};
+// The players win when the minute is over. Both sides are meant to win equally often, with 2 to 8 people and in every form.
+// pace: how long the attacks of a form take and rest, so that no form is the strong one. skin: how much of a player's damage reaches the boss in it.
+export const POWER={hp:[0,80,177,327,440,550,660,780],k:[0,2.8,3.4,3.8,4,4.1,4.2,4.3],rest:[0,1,1,1,.93,.93,.87,.84]};
+export const power=n=>{const i=Math.max(1,Math.min(7,n));return{hp:POWER.hp[i],k:POWER.k[i],rest:POWER.rest[i]}};
+// How long an attack keeps the boss busy and how long it cannot be used again, in ticks. rest shortens both for bigger groups.
+export const busyOf=(s,rest=1)=>Math.round(s.busy*rest*120),coolOf=(s,rest=1)=>Math.round(s.cool*rest*120);
 // What the end of a round is called.
 export const verdict=(won,rows)=>{const b=rows.find(x=>x.boss)||{};return won!=='run'?'Nobody is left':b.left?'The boss has left':b.hp>0?'Time is up':'The boss is down'};
 // Whose turn it is. In turn: whoever was the boss least often, then whoever waited longest. Volunteers: the same among those who want to. Never the same person twice in a row while somebody else can.

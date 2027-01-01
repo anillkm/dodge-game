@@ -1,5 +1,6 @@
 // Every hazard answers one question: how far is (x,y) from the lethal part, `a` seconds from now?
 // dist() <= 0 means inside. Infinity means it cannot hurt at that moment. The game, the menu bot and the tests all use it.
+import './det.js';
 import {TUNE} from './content.js';
 import {TAU,rgba,glow,bulletSprite,neonLine,neonRect,style,edge} from './draw.js';
 export const S=800;
@@ -219,7 +220,10 @@ export class Comet extends Hazard{
 export class Orbiter extends Hazard{
   // Circles a centre while its orbit breathes in and out.
   constructor(o){super('bullet');Object.assign(this,{r:10,warn:1.1,life:8,om:1,rad:200,amp:0},o);this.rearm=1.2;this.t0=this.ang}
-  at(a=0){const t=this.t+a,l=Math.max(0,t-this.warn),R=this.rad+this.amp*Math.sin(l*1.1),q=this.t0+this.om*l;return[this.cx+Math.cos(q)*R,this.cy+Math.sin(q)*R]}
+  // The same few moments ahead are asked for again and again in one step, so they are worked out once.
+  at(a=0){if(this.kt!==this.t){this.kt=this.t;this.ka=[];this.kv=[];this.kn=0}else if(a===this.la)return this.lv;const k=this.ka.indexOf(a);this.la=a;if(k>=0)return this.lv=this.kv[k];
+    const t=this.t+a,l=Math.max(0,t-this.warn),R=this.rad+this.amp*Math.sin(l*1.1),q=this.t0+this.om*l,n=this.kn++%10;this.ka[n]=a;return this.lv=this.kv[n]=[this.cx+Math.cos(q)*R,this.cy+Math.sin(q)*R]}
+  disc(a){return this.at(a)}
   dist(x,y,a=0){if(this.t+a<this.warn)return Infinity;const[u,v]=this.at(a);return hyp(x-u,y-v)-this.r}
   update(dt){this.t+=dt;if(this.t>this.warn+this.life)this.dead=true}
   draw(c,g){const[u,v]=this.at(),col=g.pal.hz;if(this.t<this.warn){const p=this.t/this.warn;c.strokeStyle=rgba(col,.25+.6*p);c.lineWidth=2;c.beginPath();c.arc(u,v,this.r*(2.4-1.4*p),0,TAU);c.stroke();c.strokeStyle=rgba(col,.12*p);c.beginPath();c.arc(this.cx,this.cy,this.rad,0,TAU);c.stroke();return}if(look('orbiter',c,g,this,g,u,v))return;const s=bulletSprite(col,this.r,'dot'),R=s.R;c.drawImage(s,u-R,v-R,R*2,R*2)}

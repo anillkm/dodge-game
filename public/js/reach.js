@@ -10,7 +10,10 @@ const isShot=h=>h.kind==='bullet'&&h.vx!==undefined;
 function block(list,shots,g,a,R,edge){
   blk.fill(0);
   for(const h of shots){const q=h.r+R+3,x=h.x+h.vx*a,y=h.y+h.vy*a,x0=Math.max(0,Math.ceil((x-q)/C-.5)),x1=Math.min(N-1,Math.floor((x+q)/C-.5)),y0=Math.max(0,Math.ceil((y-q)/C-.5)),y1=Math.min(N-1,Math.floor((y+q)/C-.5));for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){const dx=(i+.5)*C-x,dy=(j+.5)*C-y;if(dx*dx+dy*dy<q*q)blk[j*N+i]=1}}
-  const now=[];for(const h of list)if(h.dist(400,400,a)!==Infinity)now.push(h);if(!now.length&&!edge)return; // most hazards are only live for a moment
+  const now=[];for(const h of list)if(h.dist(400,400,a)!==Infinity){
+    if(!h.disc){now.push(h);continue} // a round thing says where it will be: only the cells around it have to be looked at
+    const[x,y]=h.disc(a),q=h.r+R+2,x0=Math.max(0,Math.ceil((x-q)/C-.5)),x1=Math.min(N-1,Math.floor((x+q)/C-.5)),y0=Math.max(0,Math.ceil((y-q)/C-.5)),y1=Math.min(N-1,Math.floor((y+q)/C-.5));for(let j=y0;j<=y1;j++)for(let i=x0;i<=x1;i++){const dx=(i+.5)*C-x,dy=(j+.5)*C-y;if(nxt[j*N+i]&&dx*dx+dy*dy<q*q)blk[j*N+i]=1}}
+  if(!now.length&&!edge)return; // most hazards are only live for a moment
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){const k=j*N+i;if(!nxt[k]||blk[k])continue;const x=(i+.5)*C,y=(j+.5)*C;if(edge&&(x<edge||y<edge||x>S-edge||y>S-edge)){blk[k]=1;continue}for(const h of now)if(h.dist(x,y,a)<R+2){blk[k]=1;break}}
 }
 export function canEscape(g,extra=[],far=6){

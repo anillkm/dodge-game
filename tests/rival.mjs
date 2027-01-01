@@ -1,5 +1,6 @@
 // Rival Boss and Last Word: how often it falls, what the server lets through, the last hit, the monument.
 import assert from 'node:assert/strict';import w from '../worker/index.js';import {fakeD1} from './d1.mjs';import {nextBoss,allowed} from '../worker/rival.js';import {weekEnds,weekNo} from '../public/js/period.js';import {WORDS,okWords,sentence} from '../public/js/words.js';import {Game} from '../public/js/game.js';import {DIFFS} from '../public/js/content.js';
+(await import('../worker/judge.js')).RULE.loose=true; // these runs are made up; tests/judge.mjs looks at real ones
 // ---- one week in three, for a handful and for a crowd, for weak and strong players, and while the crowd grows
 let seed=1;const R=()=>(seed=(seed*16807)%2147483647)/2147483647,N=()=>Math.sqrt(-2*Math.log(R()))*Math.cos(6.283*R()),W=7*864e5,M=Date.parse('2027-01-04T00:00:00Z');
 for(const[n,skill,grow]of[[14,1,1],[14,.3,1],[14,4,1],[100,1,1.01],[1000,1,1],[1000,2.5,1]]){

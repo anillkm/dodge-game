@@ -4,15 +4,15 @@ import {clean,merge,isFresh} from './save.js';
 import {SITES,SITE,MOVED} from './config.js';
 import {installed} from './app.js';
 import {linkTo,pickUp} from './move.js';
-const tr=/^tr/i.test(navigator.language||''),OURS=[/^https:\/\/[\w-]+\.github\.io\//,/^http:\/\/localhost(:\d+)?\//],known=u=>SITES.some(s=>u.startsWith(s.url))||OURS[0].test(u)||location.hostname==='localhost'&&OURS[1].test(u);
+const tr=/^tr/i.test(navigator.language||''),known=u=>SITES.some(s=>u.startsWith(s.url))||location.hostname==='localhost'&&/^http:\/\/localhost(:\d+)?\//.test(u);
 // Some browsers never finish unpacking, so nothing here may hold up the game.
 const inTime=p=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),2500))]);
 // Adds a save from another address to the one here. The better of both stays, nothing is overwritten by less.
-// Someone else's link must not slip a save in unasked, so only our own addresses and empty devices skip the question.
+// Someone else's link must not slip a save in unasked, so only a player sent on by one of our own addresses is not asked.
 function add(j,again){
   const old=clean(j,DEF);let raw=null;try{raw=JSON.parse(localStorage.getItem(KEY))}catch(e){}const cur=clean(raw||{},DEF);
   if(isFresh(old)&&!(old.acct&&!cur.acct)||cur.moved.includes(old.lid)&&!again)return false;
-  if(!(known(document.referrer)||!document.referrer&&isFresh(cur))&&!confirm(tr?'Diğer adresteki ilerlemen buraya eklensin mi?':'Bring your progress over from the other address?'))return false;
+  if(!known(document.referrer)&&!confirm(tr?'Bu bağlantıdaki ilerleme bu cihaza eklensin mi? Yalnızca bağlantıyı kendin oluşturduysan kabul et.':'Add the progress in this link to this device? Only accept if you made the link yourself.'))return false;
   const next=raw&&!isFresh(cur)?merge(old,cur,priceOf):{...old,...(cur.acct&&!old.acct?{acct:cur.acct,nick:cur.nick}:cur.acct&&old.acct&&cur.acct.id!==old.acct.id?{alt:[{nick:cur.nick,acct:cur.acct}]}:{})};
   next.moved=[...new Set([...cur.moved,old.lid])];localStorage.setItem(KEY,JSON.stringify(next));sessionStorage.setItem('moved','1');return true}
 // Everything else the browser keeps: it only fills gaps. Runs that wait for a connection are put together.

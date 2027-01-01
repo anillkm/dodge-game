@@ -1,0 +1,40 @@
+// A ranked run is played again by the server. Honest runs of every mode pass, a page that was tampered with never does.
+import assert from 'node:assert/strict';import w from '../worker/index.js';import {fakeD1} from './d1.mjs';import {fakeDO} from './do.mjs';import {Room,Hub} from '../worker/online.js';import {Game} from '../public/js/game.js';import {Tape,pack,unpack,read} from '../public/js/tape.js';import {pack as sum} from '../public/js/leaderboard.js';import {botInput} from '../public/js/bot.js';import {DIFFS,WEEKLY} from '../public/js/content.js';import {SIM,SINCE} from '../public/js/simver.js';import {hash} from '../public/js/rng.js';import {weekNo,dayKey} from '../public/js/period.js';import {now as print} from '../tools/simver.mjs';
+assert.equal(SIM,print(),'the rules changed: run node tools/simver.mjs');
+const real=Date.now,day=864e5;let shift=Math.max(0,SINCE-real())+2*day;Date.now=()=>real()+shift;const D=fakeDO({Room,Hub}),env={DB:fakeD1(),ROOMS:D.ns('Room'),HUB:D.ns('Hub'),ASSETS:{fetch:()=>new Response('x')}};
+let ip=1;const call=async(p,b)=>{const r=await w.fetch(new Request('http://x'+p,b?{method:'POST',body:JSON.stringify(b),headers:{'cf-connecting-ip':'10.0.0.'+(ip++%250)}}:{}),env);return[r.status,await r.json()]};
+const ada=(await call('/api/name',{name:'Ada'}))[1].auth,FIX=['daily','event','rival'];
+// Plays as the page does. hack: what somebody typed into the console.
+async function play(m,{hack,diff='standard',n=0,touch=false,seed=Math.floor(Math.random()*2**32),before,secs=70}={}){
+  const s=(await call('/api/start',{mode:m,diff}))[1],o={mode:m,diff:FIX.includes(m)?'standard':diff,world:0,seed:m==='daily'?hash('echoskim'+dayKey()):seed,mods:m==='event'?WEEKLY[weekNo()%8].mods:m==='daily'?[(await call('/api/home'))[1].decree?.today?.rule||RULE0]:[]},boss=m==='rival'?(({kind,hp,max,rage})=>({kind,hp,max,rage}))((await call('/api/rival'))[1]):undefined,tape=new Tape();
+  let run=null;const inp={mx:0,my:0,focus:false,dash:false,target:null,source:'touch',onDash:touch?p=>{inp.target={x:p.x,y:p.y}}:null},g=new Game({...o,diff:DIFFS.find(d=>d.id===o.diff),rival:boss&&{...boss},tape,settings:{},hooks:{over:r=>run=r}});if(s.fate)g.lot(s.fate);if(before)before(g);
+  for(let f=0,b=0;f<2e5&&!run;f++){if(hack&&f<3000)hack(g,f);if(g.state==='upgrade'){g.choose(f%3);continue}const dt=1/60+(f%7-3)*1e-4,i=g.t<secs?botInput(g):{mx:0,my:0};if(touch)inp.target={x:g.player.x+i.mx*40,y:g.player.y+i.my*40};else{inp.mx=i.mx;inp.my=i.my}inp.dash=!!i.dash;b+=dt*2;g.play(dt,inp,f%2?b:null,0,dt)}
+  return{ticket:s.ticket,run:sum(run),rule:o.mods[0],o,boss,tape:{v:SIM,seed:o.seed,world:0,...(boss?{rival:boss}:{}),d:await pack(tape.bytes())}}}
+const RULE0=(await import('../public/js/period.js')).decreeDefault(dayKey()),send=(r,x={})=>{shift+=Math.ceil(r.run.time*1e3)+5e4;return call('/api/submit',{ticket:r.ticket,auth:ada,mode:r.o.mode,diff:r.o.diff,run:r.o.mode==='daily'?{...r.run,rule:r.rule}:r.run,tape:r.tape,...x})},no=async(r,why,x)=>{const[c,j]=await send(r,x);assert.equal(c,422,why+' '+JSON.stringify(j));assert.match(j.error,/could not be confirmed/)};
+// Honest runs, keys and touch, in every ranked mode.
+for(const m of['endless','adventure','rush','bossrush','daily','event','rival'])for(const touch of[false,true]){const r=await play(m,{touch}),[c,j]=await send(r);assert.equal(c,200,m+' '+JSON.stringify(j));assert.ok(j.all>=1)}
+// The console: ten times the multiplier, no more hits, more health, a pushed score, slow attacks, a second life, a card that was not offered.
+await no(await play('endless',{hack:g=>{g.mult=10}}),'multiplier');
+await no(await play('endless',{diff:'hairline',hack:g=>{g.inv=9}}),'nobody can hit');
+await no(await play('endless',{diff:'hairline',hack:g=>{g.hp=Math.max(g.hp,3)},secs:5}),'immortal');
+await no(await play('endless',{hack:(g,f)=>{if(f===300)g.score+=500}}),'pushed score');
+await no(await play('endless',{diff:'hairline',hack:g=>{g.s.haz=.3}}),'slow attacks');
+await no(await play('endless',{before:g=>g.lot({grace:true})}),'a second life of its own');
+{const r=await play('endless');r.run.score+=1;await no(r,'one point more')}
+{const r=await play('endless');r.tape.seed^=1;await no(r,'another seed')}
+{const r=await play('endless');r.tape.d=(await play('endless')).tape.d;await no(r,'another tape')}
+{const r=await play('endless');r.tape.d='r'+btoa('nonsense');await no(r,'no tape at all')}
+{const r=await play('rival');r.tape.rival={...r.boss,hp:1};await no(r,'a weaker boss')}
+{const r=await play('daily',{}),q=await play('endless');r.tape.seed=q.tape.seed;r.tape.d=q.tape.d;r.run=q.run;await no(r,'an easier day')}
+// Without a tape, or with one from other rules, nothing is ranked and the page says what to do.
+{const r=await play('endless'),[c,j]=await send(r,{tape:undefined});assert.equal(c,426);assert.match(j.error,/Reload/)}
+// The same play cannot be sent twice, not even with a new ticket.
+{const r=await play('endless');assert.equal((await send(r))[0],200);assert.equal((await send(r))[0],409);const t=(await call('/api/start',{mode:'endless',diff:'standard'}))[1].ticket;assert.equal((await send({...r,ticket:t}))[0],409)}
+// When the judge cannot answer, the page is told to keep the run and send it later; the later try counts.
+{const r=await play('endless'),H=env.HUB;env.HUB={idFromName:()=>0,get:()=>({fetch:async()=>{throw new Error('down')}})};assert.equal((await send(r))[0],503);env.HUB=H;assert.equal((await send(r))[0],200)}
+// Friend challenges are checked the same way.
+{const r=await play('endless');shift+=3e5;const D={ticket:r.ticket,auth:ada,run:r.run,tape:r.tape,seed:r.tape.seed,world:0,mods:[]};assert.equal((await call('/api/duel',{...D,run:{...r.run,score:r.run.score+5}}))[0],422);const[c,d]=await call('/api/duel',D);assert.equal(c,200,JSON.stringify(d));
+ const a=await play('endless',{seed:r.tape.seed}),b=await play('endless');shift+=3e5;assert.equal((await call('/api/duel/run',{id:d.id,auth:ada,ticket:b.ticket,run:b.run,tape:b.tape}))[0],422);assert.equal((await call('/api/duel/run',{id:d.id,auth:ada,ticket:a.ticket,run:a.run,tape:a.tape}))[0],200)}
+// Broken tapes never do more than fail.
+for(let i=0;i<300;i++){const b=crypto.getRandomValues(new Uint8Array(40));try{read(b,()=>{},()=>{})}catch(e){assert.equal(e.message,'tape')}}await assert.rejects(unpack('x'));
+console.log('judge ok');process.exit(0)

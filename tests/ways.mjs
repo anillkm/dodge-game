@@ -1,6 +1,7 @@
 // Several addresses, one game: who may ask, whose address counts, nothing written twice, progress that moves between addresses.
 // Usage: PW=<package.json next to playwright> DENO=<deno> node tests/ways.mjs <built site> [engines] [port]
 import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {lab} from './lab.mjs';import w,{okOrigin} from '../worker/index.js';import {fakeD1} from './d1.mjs';import {fakeDO} from './do.mjs';import {Room,Hub} from '../worker/online.js';import {SITES} from '../public/js/config.js';
+(await import('../worker/judge.js')).RULE.loose=true; // these runs are made up; tests/judge.mjs looks at real ones
 const KEY='s'.repeat(40),D=fakeDO({Room,Hub}),env={DB:fakeD1(),RELAY_KEY:KEY,ROOMS:D.ns('Room'),HUB:D.ns('Hub')},real=Date.now;let shift=0;Date.now=()=>real()+shift;
 const call=async(p,b,h={})=>{const r=await w.fetch(new Request('https://echoskim.pages.dev'+p,b?{method:'POST',headers:h,body:JSON.stringify(b)}:{headers:h}),env);return{s:r.status,h:r.headers,j:await r.json()}};
 // origins

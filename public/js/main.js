@@ -9,8 +9,9 @@ import {botInput} from './bot.js';
 import {input,poll,pollMenu,on,setView,setPlaying,setPlayer,clearInput} from './input.js';
 import {backdrop,frame,outer,hourClock} from './backdrop.js';
 import {store,save,record,today,refresh,event,auraId,bestKey} from './store.js';
-import {find} from './cosmetics.js';
+import {find,kit} from './cosmetics.js';
 import {hash} from './rng.js';
+import {Tape} from './tape.js';
 import {glow,rgba,TAU} from './draw.js';
 import {initAudio,setTrack,setMix,setVoice,cue,beatNow,setVolume,sfx,suspendAudio} from './audio.js';
 import {keepCopy,fresh} from './app.js';
@@ -46,7 +47,7 @@ function attract(i=Math.floor(Math.random()*5)){
 const go={online:()=>O.page(),idle:()=>phase!=='play'&&phase!=='pause',extra:()=>{const d=UI.decree(),r=UI.rival();return{rule:d?d.id:'',...(r?{boss:r.kind%4}:{})}},
  // The room is gone. A run that is still going ends here, unless its results are already on the screen.
  leaveRun(){if(phase==='results'&&UI.screen()==='netres')return false;if(opts&&opts.net&&phase==='play')payNet();N.net.game=null;return true},theme,layout,placed:()=>place(),home(){if(fresh())return;Bar.draw(null);document.body.classList.remove('fated','watching');if(trial){trial=null;g=null;theme()}phase='menu';tut=null;clearInput();$('#hud').hidden=$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');document.body.classList.remove('playing');setTrack('menu');setMix({intensity:.35,duck:1,rate:1,low:false});UI.home(go);O.dot();O.showAsk();if(!g||!g.menu||g.state==='over')attract();g.menu=true;place()},
- preview:i=>{attract(i);g.menu=true},play(){if(!store.tut&&store.mode!=='training')go.tutorial(true);else{const w=store.mode==='daily'&&UI.readyDecree();w?w.then(()=>phase==='menu'&&begin()):fight()}},restart(){const o=opts;if(o.mode==='rival'){fight(o);return}begin(o);if(trial)g.mult=2.4},resume(){if(phase!=='pause')return;UI.hide();phase='play';clearInput();setMix({duck:1});last=performance.now()},tutorial:t=>startTut(t),duel(d){const o={mode:d.mode,diff:d.diff,world:d.world,seed:d.seed,mods:d.mods,duel:d};store.tut?begin(o):startTut(o)},tryOn(k,id){trial={[k]:id};theme();begin({mode:'training',diff:'calm',drill:'bullets',world:0,trial:true});g.mult=2.4;hooks.banner(find(k,id).name,'Graze to see every form',2.2)},rematch(o){begin({...o,duel:null,rematch:true})}};
+ preview:i=>{attract(i);g.menu=true},play(){if(!store.tut&&store.mode!=='training')go.tutorial(true);else{const w=store.mode==='daily'&&UI.readyDecree();w?w.then(()=>phase==='menu'&&begin()):fight()}},restart(){const o=opts;if(o.mode==='rival'){fight(o);return}begin(o);if(trial)g.mult=2.4},resume(){if(phase!=='pause')return;UI.hide();phase='play';clearInput();setMix({duck:1});last=performance.now()},tutorial:t=>startTut(t),duel(d){const o={mode:d.mode,diff:d.diff,world:d.world,seed:d.seed,mods:d.mods,duel:d};store.tut?begin(o):startTut(o)},tryOn(k,id){trial={[k]:id,...k==='skin'&&kit(find(k,id))};theme();begin({mode:'training',diff:'calm',drill:'bullets',world:0,trial:true});g.mult=2.4;hooks.banner(find(k,id).name,'Graze to see every form',2.2)},rematch(o){begin({...o,duel:null,rematch:true})}};
 // The Rival Boss is fought with the health it has right now. Once it has fallen there is only the monument.
 async function fight(o){if((o?o.mode:store.mode)==='rival'){const p=phase;if(!UI.rival()||UI.rival().old)await Promise.race([UI.loadRival(true),new Promise(r=>setTimeout(r,2500))]);if(phase!==p)return;const d=UI.rival();if(d&&d.old&&!d.fell)UI.toast('No connection. You fight the boss as it was last seen, and this fight does not count.');if(d&&(d.fell||d.hp<=0)){go.home();UI.rivalPage(go);return}if(!d)UI.toast('You are offline. This fight does not count.')}begin(o)}
 function begin(o){
@@ -55,10 +56,11 @@ function begin(o){
   UI.hide();phase='play';document.body.classList.add('playing');tut=null;hudc={};beat=false;setMix({duck:1,rate:1,low:false});clearInput();$('#hud').hidden=false;$('#boss').hidden=$('#event').hidden=$('#tip').hidden=true;$('#banner').classList.remove('on');place();
   document.body.classList.remove('fated');ticket=startRun(mode,diff);if(mode==='daily')X.loadGhost(); // fresh for the next try
   if(mode==='rival'){const d=UI.rival();opts.rival=d?{kind:d.kind,hp:d.hp,max:d.max,rage:d.rage}:{kind:weekNo()%4,hp:1000,max:1000,rage:0}}
-  g=new Game({odd,mode,rival:opts.rival,diff:DIFFS.find(d=>d.id===diff),world:opts.world,drill:opts.drill,drillK:1.2,seed:opts.seed,mods:opts.mods,record:mode==='daily'&&!duel,ghost:mode==='daily'&&!duel?X.ghostFor():null,cos:cos(),settings:store.set,hooks});
+  if(mode!=='training'){opts.tape=new Tape();if(opts.rival)opts.boss={...opts.rival}}
+  g=new Game({odd,mode,tape:opts.tape,rival:opts.rival,diff:DIFFS.find(d=>d.id===diff),world:opts.world,drill:opts.drill,drillK:1.2,seed:opts.seed,mods:opts.mods,record:mode==='daily'&&!duel,ghost:mode==='daily'&&!duel?X.ghostFor():null,cos:cos(),settings:store.set,hooks});
   if(opts.rule!==null)g.run.rule=opts.rule;if(opts.rule){const d=UI.decree();hooks.banner(d.name,d.rule,3)}
   // The lot comes with the server's ticket. Offline the device draws it, with the same odds.
-  const x=g,t0=ticket;if(mode!=='training')Promise.resolve(t0).then(t=>{if(g!==x)return;const r=crypto.getRandomValues(new Uint32Array(2)),f=location.hostname==='localhost'&&window.__fate||(t?lotOf():lot(r[0],r[1],mode));if(f&&f.doom)x.doom=Math.max(f.doom,x.t+3);if(f&&f.grace)x.grace=true});
+  const x=g,t0=ticket;if(mode!=='training')Promise.resolve(t0).then(t=>{if(g!==x)return;const r=crypto.getRandomValues(new Uint32Array(2)),f=location.hostname==='localhost'&&window.__fate||(t?lotOf():lot(r[0],r[1],mode));if(f)x.lot(f)});
 }
 // ---------- a run with other people ----------
 let paid=null;
@@ -86,7 +88,7 @@ let bt;const hooks={sfx,cue,fate(k){document.body.classList.toggle('fated',!!k);
  async over(run,x){
   document.body.classList.remove('fated');if(phase!=='play')return;if(opts.mode==='adventure'){const reach=Math.min(4,run.win?4:Math.floor((x.wave-1)/5));if(reach>store.world)store.world=reach}
   run.cause=x.killer||'';phase='results';document.body.classList.remove('playing');clearInput();setMix({duck:.55,low:false,rate:1,intensity:.3});const o=opts,tk=ticket,rec=record(run,o.mode,o.diff,o.day,!!o.duel),path=x.path&&x.path.b.length?X.packPath(x.path):null;if(o.mode!=='training')X.count(run,o,run.win?'win':x.killer||'other');if(!o.duel)saveLocal(run,o.mode,o.diff,o.day);if(path)X.keepGhost(path,run.score,o.day);await adBreak('results');
-  const fin=()=>{UI.results(run,rec,o,go,tk);place();if(o.duel){Promise.resolve(tk).then(t=>X.duelRun(run,o,t)).then(r=>{if(opts===o&&phase==='results')UI.duelNote(r,o,go)}).catch(e=>UI.duelNote({error:e.message},o,go));return}Promise.resolve(tk).then(t=>submit(run,o.mode,o.diff,t)).then(r=>{if(r.ghost&&path)X.sendGhost(path);if(opts===o&&phase==='results')UI.rankNote(r,o)})};
+  const fin=()=>{UI.results(run,rec,o,go,tk);place();if(o.duel){Promise.resolve(tk).then(t=>X.duelRun(run,o,t)).then(r=>{if(opts===o&&phase==='results')UI.duelNote(r,o,go)}).catch(e=>UI.duelNote({error:e.message},o,go));return}Promise.resolve(tk).then(t=>submit(run,o.mode,o.diff,t,o)).then(r=>{if(r.ghost&&path)X.sendGhost(path);if(opts===o&&phase==='results')UI.rankNote(r,o)})};
   if(!store.acct&&store.stats.runs>=Math.max(2,store.asked||0))UI.askName(fin);else fin();if(rec.pb&&rec.old)sfx('record');else if(rec.L1.level>rec.L0.level||rec.fresh.length)sfx('unlock');
  }};
 // ---------- tutorial ----------
@@ -133,7 +135,7 @@ function render(t){
 }
 function loop(now){
   requestAnimationFrame(loop);const raw=(now-last)/1000,dt=Math.min(.05,raw);last=now;if(!g||document.hidden)return;
-  if(phase==='play'){input.boss=!!g.me;input.mirror=g.has('mirror');poll();g.focus=input.focus;g.sync(beatNow());g.update(dt,input,now,raw);if(g.net)N.frame(g);if(tut&&g.state==='play'){tut.hold=(tut.hold||0)-dt;if(TS[tut.i].run(dt))next()}if(phase==='play'){hud();if(!g.fate)setMix({odd,intensity:Math.min(1,.18+(g.mult-1)/7*.7+(g.boss?.3:0)+(g.ev.length?.15:0)+Math.min(.22,g.k*.04)),rate:g.has('overdrive')?1.12:g.mode==='rush'&&g.waveT>50?1.06:1,low:g.state==='dying'||g.lowT>0||g.slowT>.2||g.has('slowmo')||g.has('still')&&g.still2<.35})}}
+  if(phase==='play'){input.boss=!!g.me;input.mirror=g.has('mirror');poll();g.focus=input.focus;g.play(dt,input,beatNow(),now,raw);if(g.net)N.frame(g);if(tut&&g.state==='play'){tut.hold=(tut.hold||0)-dt;if(TS[tut.i].run(dt))next()}if(phase==='play'){hud();if(!g.fate)setMix({odd,intensity:Math.min(1,.18+(g.mult-1)/7*.7+(g.boss?.3:0)+(g.ev.length?.15:0)+Math.min(.22,g.k*.04)),rate:g.has('overdrive')?1.12:g.mode==='rush'&&g.waveT>50?1.06:1,low:g.state==='dying'||g.lowT>0||g.slowT>.2||g.has('slowmo')||g.has('still')&&g.still2<.35})}}
   else{pollMenu();if(phase==='menu'&&UI.screen()==='home'||phase==='results'){g.sync(beatNow());if(phase==='menu')g.update(dt,botInput(g));else g.fx(dt)}}
   if(phase==='menu'?UI.screen()==='home':phase!=='pause'||frames%4===0)render(now/1000);UI.tickUI(now/1000);
   // drop resolution when a device cannot keep up

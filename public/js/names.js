@@ -19,11 +19,13 @@ export function isClean(raw){
   const flat=uleet(fold(src)).replace(/ı/g,'i').replace(/[^a-z]/g,''),one=flat.replace(/(.)\1+/g,'$1');
   return!STRONG.some(b=>flat.includes(b)||one.includes(b.replace(/(.)\1+/g,'$1')));
 }
+// Names that would look like the game itself, or like a player without a nickname in a room.
+const RESERVED=/^(echoskim|guest\d*$|misafir\d*$)/;
 export function checkName(raw){
   const n=String(raw??'').normalize('NFC').replace(/\s+/g,' ').trim();
   if([...n].length<2||[...n].length>14)return{ok:false,why:'Use 2 to 14 characters.'};
   if(!/^[\p{L}\p{N} _.\-]+$/u.test(n)||!/[\p{L}\p{N}]/u.test(n))return{ok:false,why:'Use letters, numbers, spaces, dots, dashes or underscores.'};
-  if(!isClean(n)||/^(admin|moderator|echoskim|system|owner)$/i.test(nameKey(n)))return{ok:false,why:'Pick a different nickname.'};
+  if(!isClean(n)||/^(admin|administrator|moderator|mod|echoskim.*|system|server|owner|support|official|resmi|yonetici|guest\d*|misafir\d*)$/i.test(nameKey(n).normalize('NFKD').replace(/[\u0300-\u036f]/g,''))||RESERVED.test(fold(n).replace(/[^a-z0-9]/g,'')))return{ok:false,why:'Pick a different nickname.'};
   return{ok:true,name:n};
 }
 // Lookalikes ("N3o", "n_e_o") share one key, so they count as the same name.

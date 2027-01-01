@@ -1,19 +1,17 @@
 name: Retire the old address
-on: { workflow_dispatch: { inputs: { step: { type: choice, options: [clean-tests, delete-worker], required: true } } } }
+on: { workflow_dispatch: { inputs: { step: { type: choice, options: [clean-tests], required: true } } } }
 permissions: { contents: read }
 jobs:
   retire:
     runs-on: ubuntu-latest
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: 22 }
-      - run: npm install --prefix "$RUNNER_TEMP/wr" wrangler@4 --no-audit --no-fund
-      - if: inputs.step == 'delete-worker'
-        run: cd "$RUNNER_TEMP" && ./wr/node_modules/.bin/wrangler delete --name echoskim --force > out.txt 2>&1 && echo done || { grep -o "code. [0-9]*" out.txt; exit 1; }
+      - run: npm install --prefix "$RUNNER_TEMP/wr" wrangler@4.177.0 --no-audit --no-fund
       - if: inputs.step == 'clean-tests'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           cd "$RUNNER_TEMP"; q() { ./wr/node_modules/.bin/wrangler d1 execute echoskim-scores --remote --yes --json --command "$1"; }
           q "DELETE FROM duel_runs WHERE duel='KTW8D2QZvY'; DELETE FROM duels WHERE id='KTW8D2QZvY'; DELETE FROM ends WHERE world='driftline' AND wave=1 AND secs<=n*9 AND ((mode='endless' AND diff='hairline') OR mode='daily')" > /dev/null

@@ -3,6 +3,7 @@
 //        PW=... node tests/season.mjs <built site> [engines] [port] [--shots=folder]    in browsers
 import assert from 'node:assert/strict';import path from 'node:path';import {spawn} from 'node:child_process';
 import {SEASONS,POOL,theme,number,tierReward,until,runPoints,roundPoints,TIERS,TIER_XP,TITLE_AT} from '../public/js/season.js';import {find} from '../public/js/cosmetics.js';import {TITLES} from '../public/js/titles.js';import {seasonNo,seasonEnds} from '../public/js/period.js';
+(await import('../worker/judge.js')).RULE.loose=true; // these runs are made up; tests/judge.mjs looks at real ones
 const args=process.argv.slice(2).filter(a=>a[0]!=='-'),shots=(process.argv.find(a=>a.startsWith('--shots='))||'').slice(8),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 if(!args[0]){
   // ---- the content ----

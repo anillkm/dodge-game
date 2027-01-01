@@ -1,3 +1,4 @@
+import './det.js';
 import {label} from './plate.js';
 import {S,Blast} from './hazards.js';
 import {CH,CH_IDS,PAIRS,FROM,push,veil} from './challenges.js';
@@ -36,7 +37,7 @@ export class Game{
     this.wave=0;this.world=WORLDS[0];this.startWorld=o.world||0;this.wave=o.mode==='adventure'?this.startWorld*5:0;this.beat=0;this.still=false;
     this.drill=o.drill||'lasers';this.drillK=o.drillK??1;this.tut=o.tutorial||false;
     this.pendingPicks=o.mode==='adventure'?this.startWorld*2:o.mode==='rival'?3:0;
-    this.path=o.record?{w:[],b:[]}:null;this.pt=0;this.wt=0;
+    this.path=o.record?{w:[],b:[]}:null;this.tape=o.tape||null;this.pt=0;this.wt=0;
     this.doom=o.doom||0;this.grace=!!o.grace;this.fate=null;this.offers=0; // see fate.js
     this.setWorld(0);
     if(this.pendingPicks)this.offer();else this.nextWave();
@@ -111,7 +112,7 @@ export class Game{
   }
   tagCount(t){let n=0;for(const u of UPGRADES)if(u.tag===t)n+=this.up[u.id]||0;return n}
   choose(i){
-    const u=this.choices[i];if(!u||this.state!=='upgrade')return;this.up[u.id]=(this.up[u.id]||0)+1;u.u(this.s,this);this.run.upgrades++;this.dashes=this.s.charges;if(!u.tag)this.run.curses=(this.run.curses||0)+1;this.sfx(u.tag?'pick':'curse');
+    const u=this.choices[i];if(!u||this.state!=='upgrade')return;if(this.tape)this.tape.event(0,i);this.up[u.id]=(this.up[u.id]||0)+1;u.u(this.s,this);this.run.upgrades++;this.dashes=this.s.charges;if(!u.tag)this.run.curses=(this.run.curses||0)+1;this.sfx(u.tag?'pick':'curse');
     if(u.tag&&this.tagCount(u.tag)>=3&&!this.sets.has(u.tag)){this.sets.add(u.tag);this.run.sets++;if(u.tag==='guard')this.phoenix=true;this.banner(TAGS[u.tag]+' complete',SETS[u.tag],2.6)}
     if(this.pendingPicks>1){this.pendingPicks--;this.offer();return}this.pendingPicks=0;this.inv=Math.max(this.inv,1);this.picked();
   }
@@ -182,6 +183,12 @@ export class Game{
     if(this.state==='dying'){this.dieT+=dt;for(const h of this.hazards)h.update(dt*.12,this);this.hazards=this.hazards.filter(h=>!h.dead);if(this.dieT>1.15)this.finish(false);return}
     this.acc+=dt;let first=true;while(this.acc>=STEP){this.acc-=STEP;this.step(STEP,input,first);first=false;if(this.state!=='play'&&this.state!=='clear')break}
   }
+  // One picture of a real run. With a tape, the game only ever sees what the tape can hold, so the server can play the very same run again (worker/judge.js).
+  play(dt,input,beat,now,raw){
+    const t=this.tape;if(!t){this.sync(beat);this.update(dt,input,now,raw);return}if(this.state==='upgrade'||this.state==='over')return;
+    const r=t.frame(Math.min(dt,.05),input,beat);this.sync(r.beat);this.update(r.dt,r);if(input.dash&&!r.dash)input.dash=false}
+  // What the lot of this run is: see fate.js
+  lot(f){const t=this.tape;if(f.doom){const ms=Math.round(f.doom*1e3);if(t)t.event(1,ms);this.doom=Math.max(ms/1e3,this.t+3)}if(f.grace){if(t)t.event(2);this.grace=true}}
   sync(b){ // follow the music's beat when there is one
     if(b==null)return;const d=b-this.bt;if(Math.abs(d)>1)this.bt=b,this.beatN=Math.floor(b);else this.bt+=Math.max(0,d)}
   fx(dt){

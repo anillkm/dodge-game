@@ -14,11 +14,11 @@ jobs:
       matrix: { kind: [duel, group], nows: ['', '1'] }
     name: ${{ matrix.kind }} ${{ matrix.nows && 'without live connections' || 'normal' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: 22 }
       - run: |
-          npm install --prefix "$RUNNER_TEMP/wr" playwright --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/wr" playwright@1.66.1 --no-audit --no-fund
           cd "$RUNNER_TEMP/wr" && ./node_modules/.bin/playwright install --with-deps webkit firefox chromium > /dev/null
       - env: { SITE: '${{ inputs.site }}', ROUNDS: '${{ inputs.rounds }}', NOWS: '${{ matrix.nows }}', KIND: '${{ matrix.kind }}' }
         run: |

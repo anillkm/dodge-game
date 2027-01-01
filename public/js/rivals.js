@@ -1,4 +1,5 @@
 // The Rival Boss: one a week, with one pool of health for everybody. Time never hurts it. Near misses, dashing through it and leading an Echo into it do.
+import './det.js';
 import {TAU,glow,rgba,style} from './draw.js';
 import {bossInfo,Boss} from './bosses.js';
 import {P,LIGHT,aim,shoot,ring} from './patterns.js';

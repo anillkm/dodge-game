@@ -1,15 +1,17 @@
 // "Be the Boss" in the room: who is the boss, when an attack may begin, how much health is left and who has won. The pages only ask.
-import {END,START,LEAD,CHARGE,IDLE,BACK,HEARTS,EDGE,RATE,BURST,SKILLS,power,nextBoss} from '../public/js/hunt.js';
+import {END,START,LEAD,CHARGE,IDLE,BACK,HEARTS,EDGE,RATE,BURST,SKILLS,power,busyOf,coolOf,nextBoss} from '../public/js/hunt.js';
 export {HUNT,END,BACK} from '../public/js/hunt.js';
 const LATE=700; // the last near misses are still on their way when the minute is over
 export const who=(s,l)=>nextBoss(l,s.turn,s.was,s.lastBoss);
 export function open(s,m,l){ // l: the players of this round
   const id=who(s,l),p=power(l.length-1),n=(s.was||{})[id],low=Math.min(...l.map(q=>(s.was||{})[q.id]?s.was[q.id][0]:0));
   s.was={...(s.was||{}),[id]:[(n?n[0]:low)+1,m.no]};for(const k of Object.keys(s.was))if(!Object.hasOwn(s.pl,k))delete s.was[k];s.lastBoss=id;
-  Object.assign(m,{diff:'standard',mods:[],lots:{},boss:id,hp:p.hp,max:p.hp,k:p.k,cd:{},free:START,casts:[],dealt:{},no2:0})}
-export const brief=m=>({boss:m.sl[m.boss],name:m.nm[m.boss],hp:m.hp,max:m.max,k:m.k,hearts:HEARTS,casts:m.casts.slice(-3)});
+  Object.assign(m,{diff:'standard',mods:[],lots:{},boss:id,hp:p.hp,max:p.hp,k:p.k,rest:p.rest,cd:{},free:START,casts:[],dealt:{},no2:0,used:{}})}
+export const brief=m=>({boss:m.sl[m.boss],name:m.nm[m.boss],hp:m.hp,max:m.max,k:m.k,rest:m.rest,hearts:HEARTS,casts:m.casts.slice(-3)});
 const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
-function begin(core,k,T){const m=core.s.m,s=SKILLS[k],c={t:'cast',i:++m.no2,k,tick:Math.ceil(T)+LEAD,seed:seed()};m.cd[k]=c.tick+s.cool*120;m.free=c.tick+s.busy*120;m.casts=[...m.casts.slice(-5),c];core.all(c)}
+function begin(core,k,T){const m=core.s.m,s=SKILLS[k],c={t:'cast',i:++m.no2,k,tick:Math.ceil(T)+LEAD,seed:seed()};m.cd[k]=c.tick+coolOf(s,m.rest);m.free=c.tick+busyOf(s,m.rest);m.casts=[...m.casts.slice(-5),c];m.used={...m.used,[s.form]:((m.used||{})[s.form]||0)+1};core.all(c)}
+// For the nameless count of worker/tally.js: how many people, the form used most, did the boss win. A round somebody walked out of says nothing about the balance.
+export const tally=(m,won)=>{const u=Object.entries(m.used||{}).sort((a,b)=>b[1]-a[1])[0];return!u||Object.values(m.out).some(o=>o.left)?null:[m.ids.length,+u[0],won==='boss'?1:0]};
 // The boss asks for an attack. One at a time, each with its own rest.
 export function cast(core,id,k){const m=core.s.m,T=core.tick;if(id!==m.boss||!Number.isInteger(k)||!SKILLS[k]||T<START-LEAD||T>END-CHARGE-LEAD||T+LEAD<m.free||T+LEAD<(m.cd[k]||0))return false;begin(core,k,T);return true}
 // Called with every place a player sends: the clock of the round needs no alarm of its own while anybody plays.

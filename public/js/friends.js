@@ -1,5 +1,5 @@
 // Friend challenges, ghosts, leagues and the anonymous end-of-run counter.
-import {call,pack} from './leaderboard.js';
+import {call,pack,tapeOf} from './leaderboard.js';
 import {store,today} from './store.js';
 import {SITE} from './config.js';
 import {base} from './route.js';
@@ -11,8 +11,8 @@ export const duelList=()=>(LS('echoskim.duels')||[]).filter(d=>d&&/^\w{10}$/.tes
 const remember=d=>LS('echoskim.duels',[d,...duelList().filter(x=>x.id!==d.id)].slice(0,20));
 export const duelLink=id=>SITE+'?c='+id;
 export const duelInfo=id=>call(`/api/duel?id=${encodeURIComponent(id)}&${store.acct?'p='+store.acct.id:'g='+guest()}`);
-export async function duelCreate(run,o,ticket){if(!ticket)throw new Error('You were offline when this run started, so it cannot be shared.');const r=await call('/api/duel',{...meNow(),ticket,run:pack(run),seed:o.seed,world:o.world||0,mods:o.mods||[]});remember({id:r.id,mode:o.mode,diff:o.diff,at:Date.now(),mine:1});return r.id}
-export async function duelRun(run,o,ticket){if(!ticket)throw new Error('You were offline when this run started, so it does not count for the challenge.');await call('/api/duel/run',{...meNow(),id:o.duel.id,ticket,run:pack(run)});remember({id:o.duel.id,mode:o.mode,diff:o.diff,at:Date.now()});return duelInfo(o.duel.id)}
+export async function duelCreate(run,o,ticket){if(!ticket)throw new Error('You were offline when this run started, so it cannot be shared.');const r=await call('/api/duel',{...meNow(),ticket,run:pack(run),tape:await tapeOf(o),seed:o.seed,world:o.world||0,mods:o.mods||[]});remember({id:r.id,mode:o.mode,diff:o.diff,at:Date.now(),mine:1});return r.id}
+export async function duelRun(run,o,ticket){if(!ticket)throw new Error('You were offline when this run started, so it does not count for the challenge.');await call('/api/duel/run',{...meNow(),id:o.duel.id,ticket,run:pack(run),tape:await tapeOf(o)});remember({id:o.duel.id,mode:o.mode,diff:o.diff,at:Date.now()});return duelInfo(o.duel.id)}
 export const duelParam=()=>{const m=location.search.match(/[?&]c=(\w{10})(?:&|$)/);if(!m)return null;history.replaceState(null,'',location.pathname+location.search.replace(/([?&])c=\w{10}&?/,'$1').replace(/[?&]$/,''));return m[1]};
 // ---- ghosts ----
 const pack64=b=>{let s='';for(let i=0;i<b.length;i++)s+=String.fromCharCode(b[i]);return btoa(s)};

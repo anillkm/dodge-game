@@ -36,7 +36,7 @@ export async function get(path,sp,{db,env,now,out,no,sha}){
   if(path==='/api/numbers'){const w=weekNo(now),n=Math.min(26,Math.max(1,sp.get('weeks')|0||4));return out({weeks:n,rows:(await db.prepare('SELECT mode,diff,world,wave,cause,SUM(n) AS n,SUM(secs) AS secs FROM ends WHERE week>? GROUP BY mode,diff,world,wave,cause').bind(w-n).all()).results})}
   return null;
 }
-export async function post(path,b,{db,now,out,no,sha,auth,limit,me,ticket,plausible,take,champPid}){
+export async function post(path,b,{db,now,out,no,sha,auth,limit,me,ticket,plausible,take,champPid,verdict}){
   if(path==='/api/stat'||path==='/api/end'){
     const M=['adventure','endless','rush','bossrush','daily','event','rival'],D=['calm','standard','sharp','brutal','hairline'],W=['driftline','cinder','glasswater','undertow','hall'];
     if(!M.includes(b.mode)||!D.includes(b.diff)||!W.includes(b.world)||!Number.isInteger(b.wave)||b.wave<1||!CAUSE.test(b.cause||'')||!(b.secs>=0&&b.secs<14400))return no('Bad request');if(!await limit('s'+me,300))return out({ok:true});
@@ -48,9 +48,9 @@ export async function post(path,b,{db,now,out,no,sha,auth,limit,me,ticket,plausi
     const t=await ticket(b.ticket);if(t.error)return no(t.error,403);if(t.mode==='rival')return no('Bad request');const why=plausible(b.run,t.mode,t.diff,(now-t.at)/1000);if(why)return no(why,422);if(!await limit('d'+me,120))return no('Too many tries. Come back tomorrow.',429);
     const p=b.auth?await auth(b.auth):null,pid=p?p.id:typeof b.guest==='string'&&/^[a-f0-9]{16,64}$/.test(b.guest)?'g'+(await sha('guest'+b.guest)).slice(0,20):null;if(!pid)return no('Bad request');let id=b.id;
     if(path==='/api/duel'){
-      const w=b.world|0,mods=Array.isArray(b.mods)?b.mods:[];if(!Number.isInteger(b.seed)||b.seed<0||b.seed>4294967295||w<0||w>4||mods.length>3||mods.some(m=>!/^[a-z]{2,12}$/.test(m)))return no('Bad request');if(!await take('d'+t.id))return no('This run already has a challenge link.',409);id=code();
+      const w=b.world|0,mods=Array.isArray(b.mods)?b.mods:[];if(!Number.isInteger(b.seed)||b.seed<0||b.seed>4294967295||w<0||w>4||mods.length>3||mods.some(m=>!/^[a-z]{2,12}$/.test(m)))return no('Bad request');const v=await verdict(b,t,t.mode==='daily'||t.mode==='event'?{seed:b.seed,mods}:{seed:b.seed,world:w,mods:[]});if(v.why)return no(v.why,v.status);b.run=v.run;if(!await take('d'+t.id))return no('This run already has a challenge link.',409);id=code();
       await db.batch([db.prepare('INSERT INTO duels(id,seed,mode,diff,world,mods,pid,at) VALUES(?,?,?,?,?,?,?,?)').bind(id,b.seed,t.mode,t.diff,w,JSON.stringify(mods),pid,now),db.prepare('DELETE FROM duels WHERE at<?').bind(now-60*864e5),db.prepare('DELETE FROM duel_runs WHERE duel NOT IN (SELECT id FROM duels)')]);
-    }else{const d=ID.test(id||'')?await db.prepare('SELECT mode,diff FROM duels WHERE id=?').bind(id).first():null;if(!d)return no('This challenge no longer exists.',404);if(d.mode!==t.mode||d.diff!==t.diff)return no('Ticket is for another mode',403);if(!await take('d'+t.id))return no('This run was already submitted',409);
+    }else{const d=ID.test(id||'')?await db.prepare('SELECT mode,diff,seed,world,mods FROM duels WHERE id=?').bind(id).first():null;if(!d)return no('This challenge no longer exists.',404);if(d.mode!==t.mode||d.diff!==t.diff)return no('Ticket is for another mode',403);const v=await verdict(b,t,{seed:d.seed,world:d.world,mods:JSON.parse(d.mods)});if(v.why)return no(v.why,v.status);b.run=v.run;if(!await take('d'+t.id))return no('This run was already submitted',409);
       if(!await db.prepare('SELECT 1 AS x FROM duel_runs WHERE duel=? AND pid=?').bind(id,pid).first()&&(await db.prepare('SELECT COUNT(*) AS n FROM duel_runs WHERE duel=?').bind(id).first()).n>=100)return no('This challenge is full.',409)}
     await db.prepare("INSERT INTO duel_runs(duel,pid,name,score,wave,at) VALUES(?,?,'',?,?,?) ON CONFLICT(duel,pid) DO UPDATE SET score=excluded.score,wave=excluded.wave,at=excluded.at WHERE excluded.score>duel_runs.score").bind(id,pid,Math.floor(b.run.score),Math.floor(b.run.wave),now).run();return out({id});
   }

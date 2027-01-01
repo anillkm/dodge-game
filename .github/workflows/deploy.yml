@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
 concurrency: { group: deploy, cancel-in-progress: false }
-permissions: { contents: write }
+permissions: { contents: read }
 jobs:
   # Every mode on every kind of connection, in real browsers, before anything is published.
   modes:
@@ -14,13 +14,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: rules, eng: 'none', run: 'for t in api save account owner social fate decree rival online net lang update rooms season; do node tests/$t.mjs || exit 1; done' }
+          - { name: rules, eng: 'none', run: 'for t in security judge paradox api save account owner social fate decree rival online net lang update rooms season; do node tests/$t.mjs || exit 1; done' }
           - { name: whole matches, eng: 'none', run: 'node tests/online.full.mjs' }
           - { name: the boss somebody plays, eng: 'none', run: 'node --no-warnings tests/hunt.mjs' }
-          - { name: both sides can win, eng: 'none', run: 'node --no-warnings tests/hunt.sim.mjs 160 2,3,4,6,8 check' }
+          - { name: both sides can win, eng: 'none', run: 'node --no-warnings tests/hunt.sim.mjs 240 2,3,4,5,6,7,8 check' }
           - { name: every attack can be escaped, eng: 'none', run: 'node tests/escape.mjs 120 && node tests/curve.mjs 16 endless 0,1,2,3,4 10 --check' }
           - { name: hazards stay clear, eng: 'chromium', run: 'node tests/contrast.mjs http://localhost:8081/ 4 && node tests/contrast.mjs http://localhost:8081/ 4 ",odd:1"' }
           - { name: starts everywhere, run: 'node tests/smoke.mjs http://localhost:8080/ && node tests/offline.mjs $SITE' }
+          - { name: the big files from the second address, run: 'node --no-warnings tests/cdn.mjs $SITE' }
+          - { name: from inside another app, eng: 'chromium webkit', run: 'node --no-warnings tests/inapp.mjs $SITE chromium,webkit' }
           - { name: titles, run: 'node --no-warnings tests/titles.mjs $SITE' }
           - { name: seasons, run: 'node --no-warnings tests/season.mjs $SITE' }
           - { name: top ten in the menu, run: 'node --no-warnings tests/menutop.mjs $SITE' }
@@ -39,15 +41,17 @@ jobs:
           - { name: bad lines 2, eng: 'chromium', run: 'node --no-warnings tests/cuts.mjs $SITE chromium 8301 lagpoll,cut20,cut20poll,off20,change,away,reload,owner' }
           - { name: bad lines firefox, eng: 'firefox', run: 'node --no-warnings tests/cuts.mjs $SITE firefox 8301 lag250,cut20,cut20poll,change,reload,owner' }
           - { name: bad lines webkit, eng: 'webkit', run: 'node --no-warnings tests/cuts.mjs $SITE webkit 8301 lag250,cut20,cut20poll,change,reload,owner' }
+          - { name: the judge in every browser, run: 'node --no-warnings tests/judge-page.mjs $SITE chromium,webkit,firefox' }
           - { name: addresses, run: 'node --no-warnings tests/ways.mjs $SITE chromium,webkit,firefox && node tests/vercel.mjs $SITE $RUNNER_TEMP/wr/node_modules/.bin/esbuild' }
     name: ${{ matrix.name }}
     env: { ENG: "${{ matrix.eng || 'webkit firefox chromium' }}" }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: 22 }
       - run: |
-          npm install --prefix "$RUNNER_TEMP/wr" esbuild playwright deno --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/wr" esbuild@0.28.2 playwright@1.66.1 deno@2.9.10 --no-audit --no-fund
           printf 'Acquire::Retries "4";\nAcquire::http::Timeout "12";\nAcquire::https::Timeout "12";\n' | sudo tee /etc/apt/apt.conf.d/99quick > /dev/null # a silent package server is given up on quickly
           # Only the browsers this job drives. Chromium and Firefox find everything they need on the runner, WebKit asks for system packages, and those can hang.
           cd "$RUNNER_TEMP/wr"; P=./node_modules/.bin/playwright; again() { for i in 1 2 3 4; do timeout -k 5 $1 "${@:2}" > "$RUNNER_TEMP/in.log" 2>&1 && return 0; echo "try $i did not finish"; sudo sed -i 's#azure.archive.ubuntu.com#archive.ubuntu.com#g' /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null || true; tail -4 "$RUNNER_TEMP/in.log"; sudo pkill -9 -x 'apt-get|apt|dpkg' || true; sleep 3; sudo dpkg --configure -a || true; done; return 1; }
@@ -61,20 +65,15 @@ jobs:
     needs: modes
     runs-on: ubuntu-latest
     timeout-minutes: 50
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      WORKERS_NAME: '1'
+    permissions: { contents: write } # only to move the tag of the last working version
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { fetch-depth: 0 }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with: { node-version: 22 }
       - name: Install tools outside the site folder
         run: |
-          npm install --prefix "$RUNNER_TEMP/wr" wrangler@4 esbuild playwright --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/wr" wrangler@4.177.0 esbuild@0.28.2 playwright@1.66.1 --no-audit --no-fund
           printf 'Acquire::Retries "4";\nAcquire::http::Timeout "12";\nAcquire::https::Timeout "12";\n' | sudo tee /etc/apt/apt.conf.d/99quick > /dev/null # a silent package server is given up on quickly
           # Only WebKit needs system packages. A slow package server is left for another one after the first try; what is already here is kept.
           cd "$RUNNER_TEMP/wr"; P=./node_modules/.bin/playwright; again() { for i in 1 2 3 4 5; do timeout -k 5 $1 "${@:2}" > "$RUNNER_TEMP/in.log" 2>&1 && return 0; echo "try $i did not finish"; tail -4 "$RUNNER_TEMP/in.log"; sudo pkill -9 -x 'apt-get|apt|dpkg' || true; sudo sed -i 's#azure.archive.ubuntu.com#archive.ubuntu.com#g' /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null || true; sleep 3; sudo dpkg --configure -a || true; done; return 1; }
@@ -82,6 +81,12 @@ jobs:
       - name: Build
         run: node tools/release.mjs "$RUNNER_TEMP/site" "$RUNNER_TEMP/wr/node_modules/.bin/esbuild"
       - name: Publish, then check the live site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          WORKERS_NAME: '1'
         run: |
           W="$RUNNER_TEMP/wr/node_modules/.bin/wrangler"
           ID=$(cd "$RUNNER_TEMP" && "$W" d1 list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const l=JSON.parse(s.slice(s.indexOf("[")));console.log((l.find(d=>d.name==="echoskim-scores")||{}).uuid||"")})')
@@ -101,11 +106,12 @@ jobs:
             if [ -n "$ROOMS" ] && [ -f "$1/tools/online.wrangler.json" ]; then node -e 'const f=process.argv[1],fs=require("fs"),j=JSON.parse(fs.readFileSync(f));j.durable_objects={bindings:[["ROOMS","Room"],["HUB","Hub"]].map(([name,class_name])=>({name,class_name,script_name:"echoskim-online"}))};fs.writeFileSync(f,JSON.stringify(j))' "$B/wrangler.json"; fi
             (cd "$B" && "$W" pages deploy --branch main --commit-dirty=true)
             # The same game at every other address whose key is here. The live check below looks at all of them.
-            if [ -f "$1/tools/mirrors.sh" ]; then RELAY_KEY="$KEY" bash "$1/tools/mirrors.sh" "$B/site" "$1" "$RUNNER_TEMP/wr" || echo "::warning::One of the other addresses was not published"; fi
+            if [ -f "$1/tools/mirrors.sh" ]; then DB_ID="$ID" ROOMS="$ROOMS" RELAY_KEY="$KEY" bash "$1/tools/mirrors.sh" "$B/site" "$1" "$RUNNER_TEMP/wr" || echo "::warning::One of the other addresses was not published"; fi
           }
           MAIN=$(node --input-type=module -e 'import("./public/js/config.js").then(c=>console.log(c.SITES[0].url.slice(0,-1)))')
           check() { sleep 12; for U in $(node --input-type=module -e 'import("./public/js/config.js").then(c=>console.log(c.SITES.filter(s=>!(c.MOVED&&s.old)).map(s=>s.url).join(" ")))'); do echo "live check of $U"
             PW="$RUNNER_TEMP/wr/package.json" node tests/smoke.mjs "$U" || { sleep 25; PW="$RUNNER_TEMP/wr/package.json" node tests/smoke.mjs "$U"; } || return 1; done
+            node --no-warnings tests/judge.live.mjs || { sleep 30; node --no-warnings tests/judge.live.mjs; } || return 1
             PW="$RUNNER_TEMP/wr/package.json" node tests/address.live.mjs || { sleep 40; PW="$RUNNER_TEMP/wr/package.json" node tests/address.live.mjs; }; }
           (cd "$RUNNER_TEMP" && "$W" d1 time-travel info echoskim-scores 2>&1 | grep -io "bookmark.*" | head -1) || true
           publish "$PWD"

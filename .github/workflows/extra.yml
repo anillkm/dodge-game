@@ -8,21 +8,22 @@ jobs:
   extra:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      NICKS: ${{ inputs.nicknames }}
     steps:
-      - run: npm install --prefix "$RUNNER_TEMP/wr" wrangler@4 --no-audit --no-fund
+      - run: npm install --prefix "$RUNNER_TEMP/wr" wrangler@4.177.0 --no-audit --no-fund
       - name: Find the accounts and store their numbers as a secret, without printing them
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          # What was typed is read here and hidden at once, because the logs of this repository are public.
+          NICKS=$(node -p 'require(process.env.GITHUB_EVENT_PATH).inputs.nicknames||""'); [ -z "$NICKS" ] || echo "::add-mask::$NICKS"; printf '%s' "$NICKS" | tr ',' '\n' | while read -r n || [ -n "$n" ]; do [ "${#n}" -lt 3 ] || echo "::add-mask::$n"; done; export NICKS
           cd "$RUNNER_TEMP"; W=./wr/node_modules/.bin/wrangler
           "$W" d1 execute echoskim-scores --remote --yes --json --command "SELECT p.name,u.uid FROM players p LEFT JOIN users u ON u.pid=p.id" > out.json 2> /dev/null
           cat > pick.cjs <<'JS'
           // An exact nickname first. Otherwise the same letters with other capitals, spaces or signs, if only one player fits.
           const fs=require('fs'),key=x=>x.normalize('NFC').toLocaleLowerCase('tr').replace(/ı/g,'i').normalize('NFD').replace(/[^\p{L}\p{N}]/gu,''),l=process.env.NICKS.split(',').map(x=>x.trim().normalize('NFC')).filter(Boolean),r=JSON.parse(fs.readFileSync('out.json','utf8'))[0].results;let ok=l.length>0;
-          const ids=l.map((n,i)=>{let m=r.filter(x=>x.name===n);const exact=m.length;if(!exact)m=r.filter(x=>key(x.name)===key(n));const g=m.filter(x=>x.uid);console.log(`account ${i+1}: exact ${exact}, fits ${m.length}, with Google ${g.length}`+(exact||m.length!==1?'':`, written "${m[0].name}"`));if(m.length!==1||g.length!==1)ok=false;return g[0]&&g[0].uid});
-          if(!ok){for(const n of l)if(!r.some(x=>key(x.name)===key(n))){const k=key(n),c=r.filter(x=>{const q=key(x.name);return q&&(q.includes(k)||k.includes(q)&&q.length>2||q.slice(0,3)===k.slice(0,3))});console.log(`near "${n}": `+(c.map(x=>`"${x.name}" (${x.uid?'Google':'no Google'})`).join(', ')||'none'))}console.log('nothing changed');process.exit(1)}
+          const ids=l.map((n,i)=>{let m=r.filter(x=>x.name===n);const exact=m.length;if(!exact)m=r.filter(x=>key(x.name)===key(n));const g=m.filter(x=>x.uid);console.log(`account ${i+1}: exact ${exact}, fits ${m.length}, with Google ${g.length}`);if(m.length!==1||g.length!==1)ok=false;return g[0]&&g[0].uid});
+          if(!ok){for(const n of l)if(!r.some(x=>key(x.name)===key(n))){const k=key(n),c=r.filter(x=>{const q=key(x.name);return q&&(q.includes(k)||k.includes(q)&&q.length>2||q.slice(0,3)===k.slice(0,3))});console.log(`account ${l.indexOf(n)+1}: not found, similar names: ${c.length}`)}console.log('nothing changed');process.exit(1)}
           fs.writeFileSync('uids',ids.join(','));
           JS
           node pick.cjs

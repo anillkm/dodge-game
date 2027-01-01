@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';import w from '../worker/index.js';import {fakeD1} from './d1.mjs';import {settle,moves,badPath} from '../worker/social.js';
 import {decreeDefault,dayKey} from '../public/js/period.js';
+(await import('../worker/judge.js')).RULE.loose=true; // these runs are made up; tests/judge.mjs looks at real ones
 const env={DB:fakeD1()},real=Date.now;let shift=(8-((Math.floor(real()/864e5)+3)%7))*864e5-real()%864e5+36e5;Date.now=()=>real()+shift; // start on a Tuesday
 const call=async(p,b,ip='1')=>{const r=await w.fetch(new Request('http://x'+p,b?{method:'POST',headers:{'cf-connecting-ip':ip},body:JSON.stringify(b)}:{}),env);return[r.status,await r.json()]};
 const RUN=(score,time=200)=>({score,time,waves:4,wave:5,grazes:70,echo:8,phase:4,events:1,upgrades:2,rule:decreeDefault(dayKey(Date.now())),log:[[40,score*.1,10],[80,score*.25,25],[120,score*.45,40],[170,score*.8,60]]}),G='ab'.repeat(12);

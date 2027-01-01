@@ -1,5 +1,6 @@
 // Online rooms and presence, as Durable Objects in a Worker of their own (echoskim-online). Only the site's Worker can reach it.
 // Each room is one object. It hands out the seed, the start time and the order of the finish. It never moves anybody: every player does that alone.
+import {sit} from './judge.js';
 import {lot,weekNo,dayKey,decreeDefault,DECREE_IDS} from '../public/js/period.js';
 import {WEEKLY,MODES,DIFFS,UPGRADES,CURSES} from '../public/js/content.js';
 import {plausible} from './index.js';
@@ -80,11 +81,11 @@ export class RoomCore{
   end(won){
     const s=this.s,m=s.m;if(m.boss){m.endAt=Math.max(0,Math.min(hunt.END,Math.round(this.tick)));if(this.pend)this.all({t:'bhp',v:m.hp});this.pend=0}
     const rows=m.boss?hunt.rows(m,won):ranks(Object.entries(m.out).map(([id,o])=>({slot:m.sl[id],name:m.nm[id],title:(m.ti||{})[id]||'',guest:m.gu.includes(id),...o})));
-    this.worth(m,rows);s.phase='lobby';m.led=[];m.gos=[];s.last={no:m.no,ids:m.ids,rows,...(won?{won}:{})};this.all({t:'over',no:m.no,rows,...(won?{won}:{})});this.crown();this.state();this.keep()}
+    this.worth(m,rows,won);s.phase='lobby';m.led=[];m.gos=[];s.last={no:m.no,ids:m.ids,rows,...(won?{won}:{})};this.all({t:'over',no:m.no,rows,...(won?{won}:{})});this.crown();this.state();this.keep()}
   // What the round is worth for the season ranking, for everybody with a nickname. The main worker asks for it once per player.
-  worth(m,rows){if(m.mode==='training'||new Set(m.ids.map(i=>i.split('~')[0])).size<2)return;const id=Object.fromEntries(m.ids.map(i=>[m.sl[i],i])),pts={};
-    for(const r of rows){const i=id[r.slot];if(i===undefined||m.gu.includes(i))continue;const a=i.split('~')[0],v=roundPoints(Math.min(r.time??(r.tick||0)/120,Math.max(0,this.tick)/120),r.won===undefined?r.rank===1:r.won);pts[a]=Math.max(pts[a]||0,v)}this.s.sea=[...(this.s.sea||[]),{no:m.no,at:m.at,pts}].slice(-3)}
-  score(no,acc){const r=((this.s||{}).sea||[]).find(x=>x.no===no);return r&&own(r.pts,acc)?{pts:r.pts[acc],at:r.at}:{pts:0}}
+  worth(m,rows,won){if(m.mode==='training'||new Set(m.ids.map(i=>i.split('~')[0])).size<2)return;const id=Object.fromEntries(m.ids.map(i=>[m.sl[i],i])),pts={};
+    for(const r of rows){const i=id[r.slot];if(i===undefined||m.gu.includes(i))continue;const a=i.split('~')[0],v=roundPoints(Math.min(r.time??(r.tick||0)/120,Math.max(0,this.tick)/120),r.won===undefined?r.rank===1:r.won);pts[a]=Math.max(pts[a]||0,v)}this.s.sea=[...(this.s.sea||[]),{no:m.no,at:m.at,pts,...(m.boss?{h:hunt.tally(m,won)}:{})}].slice(-3)}
+  score(no,acc){const r=((this.s||{}).sea||[]).find(x=>x.no===no);return r&&own(r.pts,acc)?{pts:r.pts[acc],at:r.at,...(r.h?{h:r.h}:{})}:{pts:0}}
   crown(){const s=this.s,h=own(s.pl,s.host)?s.pl[s.host]:null;if(h&&(this.here(h)||this.io.now()-this.since(h)<HOST-50))return;const l=this.list(),n=l.find(p=>this.here(p))||(h?null:l.find(p=>p.on)||l[0]);if(n)s.host=n.id}
   leave(id){
     const s=this.s;if(!s||!own(s.pl,id))return;const play=s.phase==='play'&&s.m.ids.includes(id);s.pl[id].on=0;if(play)this.drop(id,{left:1});if(!own(s.pl,id))return;delete s.pl[id];this.crown();
@@ -236,7 +237,7 @@ export class Hub{
     await this.ctx.storage.put('v',this.v);return Response.json({m:o.q,w:1e4})}
   async fetch(req){
     const u=new URL(req.url);if(u.pathname==='/crowd/room'){this.crowd.room(await req.json());return Response.json({ok:true})}if(u.pathname==='/crowd/here'){const p=player(req);return Response.json(this.crowd.here(p.d,p.w,await req.json()))}
-    if(u.pathname==='/poll')return this.poll(player(req),await req.json());if(Object.keys(this.v).length)this.prune();if(u.pathname==='/ok')return Response.json({ok:true});if(u.pathname==='/set'){for(const x of await req.json())this.core.set(x.ref,x.fr);return Response.json({ok:true})}if(u.pathname==='/tell'){const x=await req.json();this.core.tell(x.ref,x.m);return Response.json({ok:true})}
+    if(u.pathname==='/judge')return Response.json(await sit(await req.json()));if(u.pathname==='/poll')return this.poll(player(req),await req.json());if(Object.keys(this.v).length)this.prune();if(u.pathname==='/ok')return Response.json({ok:true});if(u.pathname==='/set'){for(const x of await req.json())this.core.set(x.ref,x.fr);return Response.json({ok:true})}if(u.pathname==='/tell'){const x=await req.json();this.core.tell(x.ref,x.m);return Response.json({ok:true})}
     const p=player(req),[c,s]=pair();if(u.pathname==='/crowd'){this.ctx.acceptWebSocket(s,['crowd']);s.serializeAttachment({cr:1,d:p.d,w:p.w,at:Date.now()});this.crowd.join(this.face(s));return up(c)}this.ctx.acceptWebSocket(s,['hub']);s.serializeAttachment({ref:p.ref,name:p.name,fr:p.fr,sent:[]});this.core.join(this.wrap(s));return up(c)}
   // The crowd is another object of this class: pages that only want to be counted, and to see the open rooms.
   face(w){return{get:()=>w.deserializeAttachment()||{},set:a=>w.serializeAttachment(a),send:d=>{try{w.send(d)}catch(e){}},close:c=>{try{w.close(c,'')}catch(e){}},seen:()=>+(this.ctx.getWebSocketAutoResponseTimestamp&&this.ctx.getWebSocketAutoResponseTimestamp(w)||0)}}

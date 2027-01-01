@@ -1,7 +1,7 @@
 import {TAU,glow,rgba,style,soft,prepare} from './draw.js';
 import {THEMES} from './themes.js';
 import * as P from './premium.js';
-import * as X from './eternal.js';
+import * as X from './eternal.js';import * as Y from './paradox.js';
 import {TRAILS as FATED} from './special-themes.js';
 const calmR=R=>style.fx>1?R:{...REST,under:R.under,...(style.fx?{beat:R.beat*.25,graze:R.graze*.4,dash:R.dash*.4,mult:Math.min(.27,R.mult*.4)}:{})},pace=t=>t*[.25,.55,1][style.fx];
 const REST={graze:0,dash:0,mult:0,beat:0},INK='#160f2b';
@@ -142,12 +142,12 @@ export const COLORS=[
  {id:'coral',name:'Coral',hex:'#ff8f7a',how:['coins',100]},{id:'peach',name:'Peach',hex:'#ffc9a0',how:['coins',100]},{id:'teal',name:'Teal',hex:'#2fe0d0',how:['coins',120]},{id:'orchid',name:'Orchid',hex:'#e58bff',how:['coins',120]},{id:'leaf',name:'Leaf',hex:'#8ef06a',how:['level',14]},
  {id:'cobalt',name:'Cobalt',hex:'#5f7dff',how:['coins',160]},{id:'honey',name:'Honey',hex:'#ffb52e',how:['level',18]},{id:'pearl',name:'Pearl',hex:'#ffe9f4',how:['coins',200]},{id:'neon',name:'Neon',hex:'#39ff9c',how:['season',0]},{id:'plasma',name:'Plasma',hex:'#ff6bff',how:['season',1]},{id:'seaglass',name:'Sea Glass',hex:'#2fe6c8',how:['season',2]},{id:'glacier',name:'Glacier',hex:'#a8d8ff',how:['season',3]},
 ];
-SKINS.push(...P.SKINS,...X.SKINS);TRAILS.push(...P.TRAILS,...X.TRAILS,...FATED);BURSTS.push(...P.BURSTS,...X.BURSTS);
+SKINS.push(...P.SKINS,...X.SKINS,...Y.SKINS);TRAILS.push(...P.TRAILS,...X.TRAILS,...FATED,...Y.TRAILS);BURSTS.push(...P.BURSTS,...X.BURSTS,...Y.BURSTS);
 // Collections: own all four parts for the title, wear them together for the aura.
 export const COLLECTIONS=[['paper','Paper Cut','origami','scraps','crumple'],['arcade','Coin-Op','pixel','bits','gameover'],['blueprint','Blueprint','compass','dashed','exploded'],['sakura','Petal Night','petal','petals','bloom'],['abyssal','Deep End','jelly','bubbles','splash'],['solar','Solar Court','sunny','rays','flare'],['toxic','Lab Accident','flask','spill','meltdown'],['candy','Sugar Rush','lolly','sprinkles','pinata'],['haunt','Closing Time','lanternjack','wisps','spooked'],['aurora','North Lights','polaris','curtain','skyfall'],...P.SETS,...X.SETS].map(([id,name,skin,trail,burst])=>({id,name,parts:{skin,trail,burst,theme:id}}));
 export const COSMETICS={skin:SKINS,trail:TRAILS,burst:BURSTS,color:COLORS,theme:THEMES};
-for(const k in COSMETICS)for(const c of COSMETICS[k])c.rar??=({free:0,event:3,season:2,finale:4,mastery:3,ach:2}[c.how[0]]??(c.how[0]==='coins'?(c.how[1]>=25000?6:c.how[1]>=7000?5:c.how[1]>=2000?4:c.how[1]>=450?3:c.how[1]>=250?2:c.how[1]>=130?1:0):c.how[1]>=13?3:c.how[1]>=7?2:c.how[1]>=4?1:0));
-export const RARITY=['Common','Uncommon','Rare','Epic','Legendary','Mythic','Eternal'];
+for(const k in COSMETICS)for(const c of COSMETICS[k])c.rar??=({free:0,with:7,event:3,season:2,finale:4,mastery:3,ach:2}[c.how[0]]??(c.how[0]==='coins'?(c.how[1]>=150000?7:c.how[1]>=25000?6:c.how[1]>=7000?5:c.how[1]>=2000?4:c.how[1]>=450?3:c.how[1]>=250?2:c.how[1]>=130?1:0):c.how[1]>=13?3:c.how[1]>=7?2:c.how[1]>=4?1:0));
+export const RARITY=['Common','Uncommon','Rare','Epic','Legendary','Mythic','Eternal','Paradox'];
 export const find=(k,id)=>COSMETICS[k].find(x=>x.id===id)||COSMETICS[k][0];
 // Faded copies of detailed skins go through a small buffer so the fade applies to the whole figure.
 let buf=null;
@@ -163,7 +163,9 @@ function figure(c,id,x,y,color,t,ang,scale,R){
   else{glow(c,0,0,38+14*R.mult,color,.8*q);pad();if(s.rar>3&&style.fx)style.fx>1?P.regalia(c,s,color,t,R):soft(c,.5,()=>P.regalia(c,s,color,t,R))}
   if(s.dir)c.rotate(ang);s.d(c,color,t,R);c.restore();
 }
-const big=(c,s,color,t,R)=>style.fx>1?style.light?soft(c,.42,()=>X.mantle(c,s,color,t,R)):X.mantle(c,s,color,t,R):soft(c,.4,()=>{c.scale(.8,.8);X.mantle(c,s,color,t,R)});
+// What belongs to a Paradox skin: its own trail and its own exit.
+export const kit=c=>c&&c.rar===7&&SKINS.includes(c)?{trail:TRAILS.find(x=>x.how[0]==='with'&&x.how[1]===c.id).id,burst:BURSTS.find(x=>x.how[0]==='with'&&x.how[1]===c.id).id}:null;
+const big=(c,s,color,t,R)=>{const M=s.in?Y.mantle:X.mantle;style.fx>1?style.light?soft(c,.42,()=>M(c,s,color,t,R)):M(c,s,color,t,R):soft(c,.4,()=>{c.scale(.8,.8);M(c,s,color,t,R)})};
 // The great shape of an Eternal skin, drawn by the game underneath every hazard.
 export function skinMantle(c,id,x,y,color,t,ang,R){const s=find('skin',id);if(!s.m||!style.fx)return;c.save();c.translate(x,y);if(s.dir)c.rotate(ang);big(c,s,color,pace(t),calmR(R));c.restore()}
 // Trails and exits, at the strength of the effects setting. h(q) is the way back, q from 0 to 1.

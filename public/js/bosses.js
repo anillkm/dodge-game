@@ -45,6 +45,7 @@ export class Boss{
     // body behaves like a hazard so it can hurt and be grazed
     this.near=Infinity;this.cool=0;this.rearm=1.2;this.kind='boss'}
   to(x,y){this.tx=x;this.ty=y}
+  disc(){return[this.x,this.y]}
   dist(x,y,a=0){return this.t+a<2.4?Infinity:Math.hypot(x-this.x,y-this.y)-this.r}
   // Online every attack rolls its own dice and all damage goes through the room, so the boss is the same for everyone.
   dice(g,j=0){return g.net?makeRng((g.seed^0x51ed270b)+g.wave*977+this.phase*131+this.i*17+j*7001):this.rng}
