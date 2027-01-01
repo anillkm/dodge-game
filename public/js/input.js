@@ -87,5 +87,7 @@ let prev=[];function pad(){
 export const pollMenu=()=>{pad()};
 export const clearInput=()=>{fingers.clear();release();input.dash=false;rmb=false;for(const c of late)held.delete(c);late.clear();fresh.clear()}; // keys that are physically down stay down
 // ---------- keep the page itself still while playing ----------
-addEventListener('touchmove',e=>{if(playing())e.preventDefault()},{passive:false});for(const n of['gesturestart','gesturechange','dblclick'])document.addEventListener(n,e=>e.preventDefault(),{passive:false});
+// Between two waves, in the pause and in the countdown too: only a card that is longer than the screen scrolls, inside itself.
+const nailed=t=>{if(playing())return true;if(!document.body.classList.contains('playing'))return false;const b=t.closest&&t.closest('.over,.sheet');return!b||b.scrollHeight<=b.clientHeight+1};
+addEventListener('touchmove',e=>{if(e.cancelable&&nailed(e.target))e.preventDefault()},{passive:false});for(const n of['gesturestart','gesturechange','dblclick'])document.addEventListener(n,e=>e.preventDefault(),{passive:false});
 addEventListener('contextmenu',e=>{if(playing()||e.target===cv)e.preventDefault()});document.addEventListener('selectstart',e=>{if(!(e.target.closest&&e.target.closest('input,textarea,.sel')))e.preventDefault()});
