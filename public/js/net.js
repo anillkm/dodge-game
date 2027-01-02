@@ -36,9 +36,9 @@ const quick=()=>{if(ws&&ws.readyState===1){ws.askedAt=now();ws.send('ping')}}; /
 let last=0;const clock=(t=now())=>{const d=Math.max(0,Math.min(100,t-last));last=t;if(aim!==null)off+=Math.max(-d*.03,Math.min(d*.03,aim-off));return t+off};
 // ---- one run ----
 export function begin(m){
-  const L=net.live={no:m.no,at:m.at,n:m.n,slots:m.slots,boss:m.hunt?m.hunt.boss:null,m:m.n-(m.hunt?1:0),others:{},dead:{},sure:{},sent:0,ups:0,chk:null,watching:null,sd:0,wave:0,px:-1,py:-1};
+  const L=net.live={no:m.no,at:m.at,n:m.n,slots:m.slots,boss:m.hunt?m.hunt.boss:null,bond:!!m.bond,m:m.n-(m.hunt?1:0),others:{},dead:{},sure:{},sent:0,ups:0,chk:null,watching:null,sd:0,wave:0,px:-1,py:-1};
   for(const s of m.slots)if(s!==net.room.you){const p=net.room.pl.find(p=>p.slot===s);L.others[s]={slot:s,l:[],lag:18,p,name:p?nameOf(p):'',skin:p?p.look.skin:'spark',color:p?p.look.color:'#ffe14d',trail:p&&p.look.trail||'line',ups:{}}}
-  return{tick:t=>(clock(t)-L.at)*.12,others:t=>shown(L,t),one:(s,t)=>L.others[s]?at(L,L.others[s],t):null,cast:k=>send({t:'cast',no:L.no,k})}}
+  return{tick:t=>(clock(t)-L.at)*.12,others:t=>shown(L,t),one:(s,t)=>L.others[s]?at(L,L.others[s],t):null,cast:k=>send({t:'cast',no:L.no,k}),bond:o=>send({...o,t:'bond',no:L.no})}}
 const gapOf=L=>L.n<=4?12:24;
 function at(L,o,t){const l=o.l;if(!l.length)return null;const T=t-o.lag;if(T<=l[0][0])return[l[0][1],l[0][2],0];
   for(let i=l.length-1;i>=0;i--)if(l[i][0]<=T){const a=l[i],b=l[i+1];if(!b)return[a[1],a[2],o.a||0];const s=Math.max(a[0],b[0]-gapOf(L)*1.7),f=Math.max(0,Math.min(1,(T-s)/(b[0]-s||1)));if(Math.hypot(b[1]-a[1],b[2]-a[2])>2)o.a=Math.atan2(b[2]-a[2],b[1]-a[1]);return[a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f,o.a||0]}return null}
@@ -48,15 +48,15 @@ function shown(L,t){const r=[];for(const s in L.others){const o=L.others[s];if(L
 export const crewOf=()=>{const L=net.live;return L?Object.values(L.others).filter(o=>o.slot!==L.boss).map(o=>({name:o.name,short:o.p&&o.p.guest?o.name.replace(/^\D+/,''):o.name,color:o.color,hp:o.hp,dead:!!L.dead[o.slot],ups:o.ups})):[]};
 export const alive=()=>{const L=net.live;return L?L.slots.filter(s=>!L.dead[s]&&s!==L.boss).length:0};
 export function follow(step=0){const L=net.live;if(!L)return null;const l=L.slots.filter(s=>!L.dead[s]&&L.others[s]&&s!==L.boss);if(!l.length){L.watching=null;return null}const i=l.indexOf(L.watching);if(i<0)L.watching=l[0];else if(step)L.watching=l[(i+step)%l.length];return L.others[L.watching]}
-export const rival=()=>{const L=net.live;if(!L||L.n!==2||L.boss!==null)return null;const l=Object.values(L.others),o=l[0];return l.length===1&&o.l.length?{hp:L.dead[o.slot]?0:o.hp,score:o.score}:null};
+export const rival=()=>{const L=net.live;if(!L||L.n!==2||L.boss!==null||L.bond)return null;const l=Object.values(L.others),o=l[0];return l.length===1&&o.l.length?{hp:L.dead[o.slot]?0:o.hp,score:o.score}:null};
 export const watch=t=>{const L=net.live,o=L&&L.watching!==null&&L.others[L.watching];return o?at(L,o,t):null};
 // Called every frame: own place out, and the answers the room is waiting for.
 export function frame(g){
   const L=net.live;if(!L||!ws||ws.readyState!==1)return;const t=now();if(t-beat>3000){beat=t;ping()}if(t-(ws.alive||t)>(ws.poll?9000:7000)){again();return}
   if(L.chk!==null&&g.tick>=L.chk&&!g.out){send({t:'at',no:L.no,tick:g.tick,run:pack(g.result(false))});L.chk=null}
   if(!g.out&&g.run.upgrades!==L.ups){L.ups=g.run.upgrades;send({t:'ups',no:L.no,u:g.up})}
-  if(g.out||g.tick<1)return;const p=g.me||g.player,x=Math.round(p.x*80),y=Math.round(p.y*80),d=Math.round(g.dmgOut*10),since=t-L.sent;
-  if(since<gapOf(L)/.12-4)return;if(since<2000&&x===L.px&&y===L.py&&g.hp===L.hp&&d===L.sd)return;L.sent=t;L.px=x;L.py=y;L.hp=g.hp;L.sd=d;
+  if(g.out||g.tick<1||g.behind>240)return;const p=g.me||g.player,x=Math.round(p.x*80),y=Math.round(p.y*80),d=Math.round(g.dmgOut*10),since=t-L.sent;
+  if(since<gapOf(L)/.12-4)return;if(!L.bond&&since<2000&&x===L.px&&y===L.py&&g.hp===L.hp&&d===L.sd)return;L.sent=t;L.px=x;L.py=y;L.hp=g.hp;L.sd=d;
   const v=new DataView(new ArrayBuffer(16)),k=Math.min(16777215,g.tick);v.setUint8(0,1);v.setUint8(1,k>>16);v.setUint16(2,k&65535);v.setUint16(4,x);v.setUint16(6,y);v.setUint8(8,Math.max(0,Math.min(255,g.hp)));v.setUint32(9,Math.min(4294967295,Math.floor(g.score)));v.setUint8(13,Math.min(255,g.wave));v.setUint16(14,Math.min(65535,d));ws.send(v.buffer)}
 export const out=(o)=>{const L=net.live;if(L){L.outMsg={t:'out',no:L.no,tick:o.tick,win:o.win,run:pack(o.run)};send(L.outMsg)}};
 // The tape of the round that is over, in small parts, so that a slow line is never blocked. The room plays it again. Without a tape the round simply stays unconfirmed.
@@ -66,13 +66,13 @@ export const picked=no=>send({t:'picked',no});
 function bytes(b){
   const v=new DataView(b),k=v.getUint8(0);if(k===3){pong(now()-v.getFloat64(1),v.getFloat64(9));return}
   if(k!==2)return;const L=net.live,o=L&&L.others[v.getUint8(1)];if(!o)return;const t=v.getUint8(2)<<16|v.getUint16(3);if(o.l.length&&t<=o.l[o.l.length-1][0])return;
-  o.l.push([t,v.getUint16(5)/80,v.getUint16(7)/80]);if(o.l.length>40)o.l.shift();o.hp=v.getUint8(9);o.score=v.getUint32(10);
+  o.l.push([t,v.getUint16(5)/80,v.getUint16(7)/80]);if(o.l.length>40)o.l.shift();o.hp=v.getUint8(9);o.score=v.getUint32(10);if(net.game&&net.game.mate)net.game.mate(t,v.getUint16(5),v.getUint16(7));
   const late=(now()+off-L.at)*.12-t+gapOf(L);o.lag+=(late-o.lag)*(late>o.lag?.5:.03)} // follow a worse line quickly, a better one slowly
 function text(m){
   const L=net.live,g=net.game;
   switch(m.t){
     case'room':{const old=net.room;net.room=m;secret='';if(old&&m.phase==='play'&&L&&!L.done)for(const p of m.pl){const q=old.pl.find(q=>q.slot===p.slot);if(q&&q.on!==p.on&&p.slot!==m.you&&L.slots.includes(p.slot)&&!L.dead[p.slot])say('line',nameOf(p),p.on)}keepSeat(true);if(since||!old){tries=0;since=0;fails=0;if(document.hidden)send({t:'hide',v:true})}if(!old)burst(5),setTimeout(()=>send({t:'ms',v:net.ms}),1300);say('room',m,!old);break}
-    case'go':if(L&&L.no===m.no){if(L.outMsg)send(L.outMsg);else if(m.out)say('late');else if(m.hunt&&g&&g.health){g.health(m.hunt.hp);for(const c of m.hunt.casts)g.cast(c)}else if(g&&g.state==='ready')picked(g.offerNo);break}burst(7);say('go',m);break;
+    case'go':if(L&&L.no===m.no){if(L.outMsg)send(L.outMsg);else if(m.out)say('late');else if(m.hunt&&g&&g.health){g.health(m.hunt.hp);for(const c of m.hunt.casts)g.cast(c)}else if(m.bond&&g&&g.cast){for(const c of m.bond.log)g.cast(c)}else if(g&&g.state==='ready')picked(g.offerNo);break}burst(7);say('go',m);break;
     case'hp':if(g&&L&&!g.ledger.some(e=>e.tick===m.tick)&&!(L.led||={})[m.tick]){L.led[m.tick]=1;g.wound(m)}break;
     case'cast':if(g&&g.cast)g.cast(m);break;
     case'bhp':if(g&&g.health)g.health(m.v);break;

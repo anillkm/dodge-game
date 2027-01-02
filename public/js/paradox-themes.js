@@ -127,3 +127,5 @@ const mirrors={id:'hallofmirrors',name:'Hall of Mirrors',how:L(300000),ui:U('#0c
     if(s3>0){c.globalAlpha=.12*s3;c.strokeStyle='#ffd98a';c.lineWidth=3;for(let i=0;i<4;i++){const R=((i/4+t*.06)%1)*520;c.beginPath();for(let j=0;j<=n;j++)c.lineTo(cos(j/n*TAU)*R,sin(j/n*TAU)*R);c.stroke()}}c.restore()},
   trim(c,g,t,b){side(c,k=>{for(let i=0;i<32;i++){const x=i*25,u=i%2,h=180+((i<16?i:31-i)*9+t*14)%110,l=42+18*sin(t*1.4+(i<16?i:31-i)*.6)+10*b;c.globalAlpha=.95;path(c,u?[x,-7,x+25,-7,x+12.5,-31]:[x,-31,x+25,-31,x+12.5,-7],`hsl(${h} 70% ${l}%)`);path(c,u?[x+6,-10,x+19,-10,x+12.5,-22]:[x+6,-28,x+19,-28,x+12.5,-16],`hsl(${(h+50)} 80% ${l+14}%)`)}});c.globalAlpha=1}};
 export const THEMES=[weavers,mercury,city,stairs,concert,mirrors];
+// The second dozen (paradox-themes2.js) comes from the same workshop.
+export {S,U,H,cl,RE,two,three,dot,ring,path,at,side};

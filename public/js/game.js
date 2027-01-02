@@ -12,7 +12,7 @@ import {Boss,BOSS_IDS,bossInfo} from './bosses.js';
 import {Rival,RIVALS} from './rivals.js';
 import {makeRng} from './rng.js';
 import {edge,guarded,TAU,rgba,glow,style} from './draw.js';
-import {T} from './lang.js';
+import {T} from './lang.js';import * as Feel from './feel.js';
 import {find,drawSkin,aura,skinCopy,skinMantle,drawTrail,drawBurst} from './cosmetics.js';
 const STEP=1/120,cl=(v,a,b)=>v<a?a:v>b?b:v,HN=960;
 const nop=()=>{};
@@ -158,14 +158,14 @@ export class Game{
     this.addMult(m);const v=this.gain(pts);if(this.boss)this.boss.damage(dmg);
     if(s.slip)this.slipT=1;if(s.static&&++this.staticN>=s.static){this.staticN=0;this.pulse(p.x,p.y,190);this.sfx('pulse')}
     this.pop((on&&s.onbeat?'ON BEAT ':'')+name+' +'+Math.round(v),p.x,p.y-24,echo?'#c9adff':name==='PERFECT'?'#ffffff':this.pal.accent,name.endsWith('PERFECT')?19:14);
-    this.burst(p.x,p.y,echo?'#b18cff':this.pal.accent,name==='PERFECT'?10:4,120);this.sfx(echo?'echo':'graze',d<s.perfect?2:d<s.graze*.56?1:0);this.hooks.graze&&this.hooks.graze(name,echo);
+    this.burst(p.x,p.y,echo?'#b18cff':this.pal.accent,name==='PERFECT'?10:4,120);this.sfx(echo?'echo':'graze',d<s.perfect?2:d<s.graze*.56?1:0);this.hooks.graze&&this.hooks.graze(name,echo,h);
   }
   refill(){if(this.dashes<this.s.charges){this.dashes++;this.dashCd=0}}
   hit(h){
     const s=this.s,p=this.player;if(this.inv>0||this.dashT>0||this.state!=='play')return;
     if(h.kind==='echo'&&s.kindred&&this.kin){this.kin=0;this.inv=.8;this.sfx('shield');this.pop('KINDRED',p.x,p.y-26,'#c9adff',18);return}
     if(s.bubble&&this.bub<=0){this.bub=s.bubble;this.inv=1;this.rings.push({x:p.x,y:p.y,r:90,t:0});this.sfx('shield');this.pop('BLOCKED',p.x,p.y-26,this.pal.safe,18);return}
-    this.run.hits++;this.killer=(h.d&&h.d.name?'boss':h.kind||'other')+(this.ev[0]?'+'+this.ev[0].id:'');this.hitWave=1;this.sinceHit=0;this.chain=0;this.mult=s.reset?1:Math.max(1,this.mult*(1-s.loss));this.inv=s.inv;this.shake(14);this.hitStop(.09);this.burst(p.x,p.y,this.pal.hz,26,260);h.cool=1.6;h.near=Infinity;this.flash=1;this.sfx('hit');this.hooks.hit&&this.hooks.hit();
+    this.run.hits++;this.killer=(h.d&&h.d.name?'boss':h.kind||'other')+(this.ev[0]?'+'+this.ev[0].id:'');this.hitWave=1;this.sinceHit=0;this.chain=0;this.mult=s.reset?1:Math.max(1,this.mult*(1-s.loss));this.inv=s.inv;this.shake(14);this.hitStop(.09);this.burst(p.x,p.y,this.pal.hz,26,260);h.cool=1.6;h.near=Infinity;this.flash=1;this.sfx('hit');this.hooks.hit&&this.hooks.hit(h);
     for(const q of this.hazards)if(q.kind==='bullet'&&q.vx!==undefined&&Math.hypot(q.x-p.x,q.y-p.y)<150)q.dead=true;
     if(this.sets.has('flux'))this.slowT=2;
     if(this.mode==='rush'||this.mode==='training'||this.tut)return;
@@ -241,6 +241,7 @@ export class Game{
     let wx=0,wy=0;if(this.well&&this.state==='play'){const w=this.well;w.a+=dt*.35;w.x=400+Math.cos(w.a)*120;w.y=400+Math.sin(w.a*1.3)*120;const dx=w.x-p.x,dy=w.y-p.y,d=Math.hypot(dx,dy)||1,f=62*Math.min(1,d/60);wx=dx/d*f;wy=dy/d*f}
     if(this.has('wind')&&this.state==='play'){const e=this.ev.find(e=>e.id==='wind'),a=e?e.dir:Math.floor(this.t/6)*2.4;wx+=Math.cos(a)*105;wy+=Math.sin(a)*105}
     if(this.ev.length&&this.state==='play'){const[a,b]=push(this,p.x,p.y);wx+=a;wy+=b}
+    if(this.tug){wx+=this.tug[0];wy+=this.tug[1]} // the bond, see bondgame.js
     const v=Math.hypot(vx,vy);if(v>20&&this.dashT<=0){ // two keys let go a moment apart still mean the diagonal
       const X=vx/v,Y=vy/v,turn=Math.abs(p.fx)>.4&&Math.abs(p.fy)>.4&&Math.min(Math.abs(X),Math.abs(Y))<.4&&X*p.fx+Y*p.fy>.6;this.axT=turn?(this.axT||0)+dt:0;if(!turn||this.axT>.07){p.fx=X;p.fy=Y}}
     const lo=14+this.inset,hi=S-lo;p.x=cl(p.x+(p.vx+wx)*dt,lo,hi);p.y=cl(p.y+(p.vy+wy)*dt,lo,hi);
@@ -294,10 +295,10 @@ export class Game{
     if(this.well){const w=this.well;for(let i=0;i<4;i++){c.strokeStyle=rgba(pal.accent,.16);c.lineWidth=2;const q=1-((this.t*.35+i/4)%1);c.beginPath();c.arc(w.x,w.y,20+210*q,0,TAU);c.stroke()}glow(c,w.x,w.y,70,pal.accent,.5)}
     // Everything the player wears goes under every hazard and warning, in colours that cannot pass for danger.
     const alive=this.state!=='dying'&&this.state!=='over'&&!this.out,ang=Math.atan2(p.fy,p.fx),body=()=>{
-      if(this.inv>0&&this.t%.16<.08&&this.dashT<=0)c.globalAlpha=.35;drawSkin(c,cos.skin,p.x,p.y,cos.color,this.t,ang,(this.dashT>0?.8:1)*(this.has('big')?1.5:1)*(1+.07*R.beat+.12*R.graze),R);c.globalAlpha=1};
+      if(this.inv>0&&this.t%.16<.08&&this.dashT<=0)c.globalAlpha=.35;Feel.body(c,this,()=>drawSkin(c,cos.skin,p.x,p.y,cos.color,this.t,ang,(this.dashT>0?.8:1)*(this.has('big')?1.5:1)*(1+.07*R.beat+.12*R.graze),R));c.globalAlpha=1};
     guarded(c,pal.hz,()=>{
       if(this.state!=='over'&&!this.out&&!this.o.headless)skinMantle(c,cos.skin,p.x,p.y,cos.color,this.t,ang,R);
-      if(alive){const n=Math.min(this.hi,46);drawTrail(c,cos.trail,q=>q*46>n?null:this.past(q*46/120),cos.color,this.t,skin,R);if(cos.aura)aura(c,p.x,p.y,cos.aura,cos.color,this.t,R);body()}
+      if(alive){const n=Math.min(this.hi,46);drawTrail(c,cos.trail,q=>q*46>n?null:this.past(q*46/120),cos.color,this.t,skin,R);if(cos.aura)aura(c,p.x,p.y,cos.aura,cos.color,this.t,R);Feel.under(c,this);body()}
       else if(this.dieT<1.1){c.save();c.translate(p.x,p.y);drawBurst(c,cos.burst,Math.min(1,this.dieT/1.1),cos.color);c.restore();c.globalAlpha=1}
     });
     const top=[];for(const h of this.hazards){if(h.kind==='bullet'||h.kind==='missile'||h.kind==='comet')top.push(h);else h.draw(c,this)}
@@ -317,6 +318,6 @@ export class Game{
       if(this.focus){c.fillStyle='#fff';c.strokeStyle='#ff2255';c.lineWidth=2.5;c.beginPath();c.arc(p.x,p.y,this.hitR,0,TAU);c.fill();c.stroke();c.strokeStyle=rgba('#ffffff',.25);c.lineWidth=1;c.beginPath();c.arc(p.x,p.y,this.s.graze+this.s.hit,0,TAU);c.stroke()}
       else{c.fillStyle='#07040f';c.beginPath();c.arc(p.x,p.y,5,0,TAU);c.fill();c.fillStyle='#fff';c.beginPath();c.arc(p.x,p.y,3.4,0,TAU);c.fill()} // the point that must not be touched, the same for every skin
     }
-    c.textAlign='center';for(const q of this.pops){const f=q.t/.8;c.globalAlpha=f<.6?1:1-(f-.6)/.4;c.font=`800 italic ${q.s*(1+.25*Math.max(0,1-q.t*9))}px Display, sans-serif`;c.fillStyle=style.light?'rgba(255,255,255,.85)':'rgba(5,4,12,.75)';const x=cl(q.x,80,S-80),y=Math.max(26,q.y-34*Math.sqrt(f));const tx=T(q.text);c.fillText(tx,x+1.5,y+2);c.fillStyle=style.light&&/^#(fff|ffe14d|c9adff)/.test(q.c)?'#3a1d5c':q.c;c.fillText(tx,x,y)}c.globalAlpha=1;
+    Feel.last(c,this);c.textAlign='center';for(const q of this.pops){const f=q.t/.8;c.globalAlpha=f<.6?1:1-(f-.6)/.4;c.font=`800 italic ${q.s*(1+.25*Math.max(0,1-q.t*9))}px Display, sans-serif`;c.fillStyle=style.light?'rgba(255,255,255,.85)':'rgba(5,4,12,.75)';const x=cl(q.x,80,S-80),y=Math.max(26,q.y-34*Math.sqrt(f));const tx=T(q.text);c.fillText(tx,x+1.5,y+2);c.fillStyle=style.light&&/^#(fff|ffe14d|c9adff)/.test(q.c)?'#3a1d5c':q.c;c.fillText(tx,x,y)}c.globalAlpha=1;
   }
 }

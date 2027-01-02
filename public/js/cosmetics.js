@@ -1,7 +1,7 @@
 import {TAU,glow,rgba,style,soft,prepare} from './draw.js';
 import {THEMES} from './themes.js';
 import * as P from './premium.js';
-import * as X from './eternal.js';import * as Y from './paradox.js';
+import * as X from './eternal.js';import * as Y from './paradox.js';import * as V from './paradox2.js';
 import {TRAILS as FATED} from './special-themes.js';
 const calmR=R=>style.fx>1?R:{...REST,under:R.under,...(style.fx?{beat:R.beat*.25,graze:R.graze*.4,dash:R.dash*.4,mult:Math.min(.27,R.mult*.4)}:{})},pace=t=>t*[.25,.55,1][style.fx];
 const REST={graze:0,dash:0,mult:0,beat:0},INK='#160f2b';
@@ -142,7 +142,7 @@ export const COLORS=[
  {id:'coral',name:'Coral',hex:'#ff8f7a',how:['coins',100]},{id:'peach',name:'Peach',hex:'#ffc9a0',how:['coins',100]},{id:'teal',name:'Teal',hex:'#2fe0d0',how:['coins',120]},{id:'orchid',name:'Orchid',hex:'#e58bff',how:['coins',120]},{id:'leaf',name:'Leaf',hex:'#8ef06a',how:['level',14]},
  {id:'cobalt',name:'Cobalt',hex:'#5f7dff',how:['coins',160]},{id:'honey',name:'Honey',hex:'#ffb52e',how:['level',18]},{id:'pearl',name:'Pearl',hex:'#ffe9f4',how:['coins',200]},{id:'neon',name:'Neon',hex:'#39ff9c',how:['season',0]},{id:'plasma',name:'Plasma',hex:'#ff6bff',how:['season',1]},{id:'seaglass',name:'Sea Glass',hex:'#2fe6c8',how:['season',2]},{id:'glacier',name:'Glacier',hex:'#a8d8ff',how:['season',3]},
 ];
-SKINS.push(...P.SKINS,...X.SKINS,...Y.SKINS);TRAILS.push(...P.TRAILS,...X.TRAILS,...FATED,...Y.TRAILS);BURSTS.push(...P.BURSTS,...X.BURSTS,...Y.BURSTS);
+SKINS.push(...P.SKINS,...X.SKINS,...Y.SKINS,...V.SKINS);TRAILS.push(...P.TRAILS,...X.TRAILS,...FATED,...Y.TRAILS,...V.TRAILS);BURSTS.push(...P.BURSTS,...X.BURSTS,...Y.BURSTS,...V.BURSTS);
 // Collections: own all four parts for the title, wear them together for the aura.
 export const COLLECTIONS=[['paper','Paper Cut','origami','scraps','crumple'],['arcade','Coin-Op','pixel','bits','gameover'],['blueprint','Blueprint','compass','dashed','exploded'],['sakura','Petal Night','petal','petals','bloom'],['abyssal','Deep End','jelly','bubbles','splash'],['solar','Solar Court','sunny','rays','flare'],['toxic','Lab Accident','flask','spill','meltdown'],['candy','Sugar Rush','lolly','sprinkles','pinata'],['haunt','Closing Time','lanternjack','wisps','spooked'],['aurora','North Lights','polaris','curtain','skyfall'],...P.SETS,...X.SETS].map(([id,name,skin,trail,burst])=>({id,name,parts:{skin,trail,burst,theme:id}}));
 export const COSMETICS={skin:SKINS,trail:TRAILS,burst:BURSTS,color:COLORS,theme:THEMES};
@@ -161,7 +161,7 @@ function figure(c,id,x,y,color,t,ang,scale,R){
   c.save();c.translate(x,y);c.scale(scale,scale);
   if(s.m){if(!R.under&&style.fx){c.save();if(s.dir)c.rotate(ang);big(c,s,color,t,R);c.restore()}else glow(c,0,0,34,color,.6*q);pad()}
   else{glow(c,0,0,38+14*R.mult,color,.8*q);pad();if(s.rar>3&&style.fx)style.fx>1?P.regalia(c,s,color,t,R):soft(c,.5,()=>P.regalia(c,s,color,t,R))}
-  if(s.dir)c.rotate(ang);s.d(c,color,t,R);c.restore();
+  if(s.dir||s.aim)c.rotate(ang);s.d(c,color,t,R);c.restore();
 }
 // What belongs to a Paradox skin: its own trail and its own exit.
 export const kit=c=>c&&c.rar===7&&SKINS.includes(c)?{trail:TRAILS.find(x=>x.how[0]==='with'&&x.how[1]===c.id).id,burst:BURSTS.find(x=>x.how[0]==='with'&&x.how[1]===c.id).id}:null;

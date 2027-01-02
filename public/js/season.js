@@ -23,5 +23,7 @@ export const until=(ok,n=seasonNo())=>{for(let i=0;i<SEASONS.length;i++)if(ok(th
 // What a run is worth. The save counts it as XP, the server counts the same for the season ranking.
 export const soft=score=>score>30000?30000+Math.pow(score-30000,.82):score;
 export const runPoints=r=>Math.min(4000,Math.max(0,Math.round(soft(+r.score||0)/30+(+r.waves||0)*18+(+r.time||0)*.5)));
+// Season XP of a run, for the track on the page and for what the server counts.
+export const runXp=r=>Math.round(soft(+r.score||0)/30+(+r.waves||0)*18+(+r.bosses||0)*80+(+r.challenges||0)*25+(+r.time||0)*.5);
 // A round with other people: the time the room saw you alive, and a bonus for the winners.
 export const roundPoints=(secs,won)=>Math.round(Math.min(600,Math.max(0,secs))*2)+(won?40:0);

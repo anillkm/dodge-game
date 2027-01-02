@@ -4,7 +4,9 @@ import {WEEKLY} from './content.js';
 import {TITLES,MAKER} from './titles.js';
 import {dayKey,weekKey,weekNo,seasonNo} from './period.js';
 import {makeRng,hash} from './rng.js';
-import {TIER_XP,TIERS,TITLE_AT,SEASONS,theme,tierOf,tierReward,until,soft as softScore} from './season.js';
+import {T,seasonMissions} from './missions.js';
+import {AW,UNPAID,awardPay} from './awards.js';
+import {TIER_XP,TIERS,TITLE_AT,SEASONS,theme,tierOf,tierReward,until,runXp,soft as softScore} from './season.js';
 export {TIER_XP,TIERS,tierReward};
 import {KEY,DEF,priceOf} from './defaults.js';
 import {clean,ended,merge} from './save.js';
@@ -14,14 +16,15 @@ const read=()=>{try{return localStorage.getItem(KEY)}catch(e){return null}},pars
 let raw=read(),was=null;
 function load(){const j=parse(raw);const d=clean(j&&j.v===1?j:{},DEF);if(!j)try{if(matchMedia('(prefers-reduced-motion: reduce)').matches){d.set.fx=0}}catch(e){}return d}
 export const store=load();was=clone(store);
+export const room={full:false,fn:null}; // full: the browser does not take the save, its storage is full or blocked
 export const onSave={fn:null}; // cloud sync listens here
 export const onOther={fn:null}; // another tab changed the save
 const fill=n=>{const{set}=store,{keys}=set;for(const k in store)delete store[k];Object.assign(store,n);store.set=Object.assign(set,n.set,{keys:Object.assign(keys,n.set.keys)})}, // an open settings page holds on to these two
-put=()=>{try{const t=JSON.stringify(store);localStorage.setItem(KEY,t);raw=t}catch(e){}was=clone(store)};
+put=()=>{const was0=room.full;try{const t=JSON.stringify(store);localStorage.setItem(KEY,t);raw=t;room.full=false}catch(e){room.full=true}was=clone(store);if(room.full!==was0&&room.fn)room.fn()};
 // Takes in what another tab wrote since. What both tabs earned adds up; a choice made here stays, any other choice is the other tab's.
 const OWN=['eq','set','mode','diff','title','ghost','goal','fits','fav','nick','acct','asked','reported'];
 export function catchUp(){
-  const t=read();if(!t||t===raw)return false;const j=parse(t);if(!j)return false;const o=clean(j,DEF),same=(k,x)=>JSON.stringify(k?store[k]:store)===JSON.stringify(k?x[k]:x);
+  const t=read();if(!t||t===raw)return false;const j=parse(t);if(!j)return false;const o=clean(j,DEF);if(!j.aw)o.aw=clone(was.aw);/* a tab from before the awards forgets them */const same=(k,x)=>JSON.stringify(k?store[k]:store)===JSON.stringify(k?x[k]:x);
   if(same('',was))fill(clone(o));else{const m=merge(o,clone(store),priceOf,was);for(const k of OWN)m[k]=clone(same(k,was)?o[k]:store[k])??o[k];fill(m)}raw=t;was=o;return true}
 export function save(quiet){catchUp();if(!quiet)store.mt=Date.now();put();if(!quiet&&onSave.fn)onSave.fn()}
 export function replace(o){fill(clean(o,DEF));put()}
@@ -33,12 +36,6 @@ export const need=l=>300+l*150;
 export function levelOf(xp){let l=1;while(xp>=need(l)){xp-=need(l);l++}return{level:l,into:xp,need:need(l)}}
 export const today=()=>dayKey();
 const week=()=>weekKey();
-const T=[
- ['grazes',n=>`Graze ${n} hazards`,[40,60,80],[400,600]],['perfect',n=>`Land ${n} Perfect grazes`,[8,12,18],[80,120]],['echo',n=>`Graze your Echo ${n} times`,[5,8,12],[50,80]],
- ['phase',n=>`Dash through ${n} hazards`,[6,10,15],[60,100]],['waves',n=>`Clear ${n} waves`,[8,12,16],[60,90]],['clean',n=>`Clear ${n} waves without a hit`,[3,5,7],[25,40]],
- ['bosses',n=>`Beat ${n} boss${n>1?'es':''}`,[1,2],[7,10]],['runs',n=>`Finish ${n} runs`,[3,4,5],[20,30]],['challenges',n=>`Survive ${n} challenges`,[2,3,5],[20,35]],['upgrades',n=>`Pick ${n} upgrades`,[4,6,8],[30,45]],
- ['score',n=>`Score ${n.toLocaleString('en')} points in total`,[8000,15000,25000],[120000,200000]],['time',n=>`Survive ${n/60} minutes in total`,[300,480,600],[3000,4500]],
-];
 export function missions(){
   const out=[];for(const[kind,k,gi,coins,xp]of[['daily',today(),2,40,120],['weekly',week(),3,200,700]]){
     let m=store.missions[kind];if(!m||m.key!==k)m=store.missions[kind]={key:k,prog:{},done:{}};
@@ -46,10 +43,9 @@ export function missions(){
   }
   // Three for the season every week, for anyone, and one more for a round with other people. They pay season XP.
   const k='s'+week();let m=store.missions.season;if(!m||m.key!==k)m=store.missions.season={key:k,prog:{},done:{}};
-  const r=makeRng(hash('season'+k));[...r.shuffle(T).slice(0,3),ONLINE].forEach((t,i)=>{const n=r.pick(t[3]);out.push({kind:'season',i,stat:t[0],text:t[1](n),goal:n,have:Math.min(n,Math.floor(m.prog[t[0]]||0)),claimed:!!m.done[i],coins:60,xp:500,sea:1})});
+  seasonMissions(week()).forEach(({t,n},i)=>{out.push({kind:'season',i,stat:t[0],text:t[1](n),goal:n,have:Math.min(n,Math.floor(m.prog[t[0]]||0)),claimed:!!m.done[i],coins:60,xp:500,sea:1})});
   return out;
 }
-const ONLINE=['online',n=>`Finish ${n} online rounds`,[3],[5,8]];
 export function claim(kind,i){const m=missions().find(x=>x.kind===kind&&x.i===i);if(!m||m.claimed||m.have<m.goal)return null;store.missions[kind].done[i]=1;store.coins+=m.coins;if(m.sea)m.got=seasonGain(m.xp);else store.xp+=m.xp;add('coinsTotal',m.coins);add('missions',1);save();return m}
 const add=(k,n)=>store.stats[k]=(store.stats[k]||0)+n,mx=(k,n)=>store.stats[k]=Math.max(store.stats[k]||0,n);
 export const ACH=[
@@ -102,7 +98,7 @@ export const setOwned=(s,has=unlocked)=>Object.entries(s.parts).filter(([k,id])=
 // Takes off anything this player may not wear.
 export function fitCheck(){for(const k in store.eq){const c=COSMETICS[k]&&COSMETICS[k].find(x=>x.id===store.eq[k]);if(c&&!unlocked(k,c))store.eq[k]=DEF.eq[k]}}
 export const auraId=(eq=store.eq)=>{const s=COLLECTIONS.find(s=>Object.entries(s.parts).every(([k,id])=>eq[k]===id));return s?s.id:null};
-export function titles(){if(grant.on)return Object.keys(TITLES).filter(t=>t!==MAKER||grant.maker);const o=COLLECTIONS.filter(s=>setOwned(s)===4).map(s=>s.id);CHAPTERS.forEach((c,i)=>{if(chapterDone(i))o.push('ch'+(i+1))});for(const m of['adventure','endless','rush','bossrush','daily','event'])if(mastery(m).level>=MAST_MAX)o.push('m_'+m);if((store.stats.seasonTier||0)>=30)o.push('s1');else if((store.stats.seasonTier||0)>=15)o.push('s2');for(const s of SEASONS)if(finished(s.id)>=TITLE_AT)o.push(s.title);if(store.ach.hairline10)o.push('hair');if((store.stats.league||0)>=5)o.push('lg');if((store.stats.collections||0)>=5)o.push('col');for(const[t,k]of[['chosen','death'],['returned','life'],['hour','hour'],['slayer','rival']])if(store.stats['fate_'+k]>0)o.push(t);return o.filter(t=>TITLES[t])}
+export function titles(){if(grant.on)return Object.keys(TITLES).filter(t=>t!==MAKER||grant.maker);const o=COLLECTIONS.filter(s=>setOwned(s)===4).map(s=>s.id);CHAPTERS.forEach((c,i)=>{if(chapterDone(i))o.push('ch'+(i+1))});for(const m of['adventure','endless','rush','bossrush','daily','event'])if(mastery(m).level>=MAST_MAX)o.push('m_'+m);if((store.stats.seasonTier||0)>=30)o.push('s1');else if((store.stats.seasonTier||0)>=15)o.push('s2');for(const s of SEASONS)if(finished(s.id)>=TITLE_AT)o.push(s.title);if(store.ach.hairline10)o.push('hair');if((store.stats.league||0)>=5)o.push('lg');if((store.stats.collections||0)>=5)o.push('col');for(const id in store.aw)if(AW[id]&&AW[id].title)o.push(AW[id].title);for(const[t,k]of[['chosen','death'],['returned','life'],['hour','hour'],['slayer','rival']])if(store.stats['fate_'+k]>0)o.push(t);return o.filter(t=>TITLES[t])}
 const give=(k,id)=>{const key=k+':'+id;if(store.own.includes(key))return false;store.own.push(key);return true};
 const pay=n=>{store.coins+=n;add('coinsTotal',n)};
 // ---------- story missions: five steps per chapter, all-time progress counts ----------
@@ -137,7 +133,11 @@ export const event=()=>{const w=weekNo();return{...WEEKLY[w%8],w,best:store.ev['
 export function rested(){const d=today(),q=store.rest;if(q.day!==d){const days=q.day?Math.max(1,Math.round((Date.parse(d)-Date.parse(q.day))/864e5)):0;q.n=Math.min(9,q.n+3*days);q.day=d;save()}return q.n}
 export function refresh(){
   fitCheck();const count=()=>all().filter(x=>earned(x.kind,x.c)).length;const st=store.stats;st.level=levelOf(store.xp).level;st.owned=count();st.collections=COLLECTIONS.filter(s=>setOwned(s,earned)===4).length;st.mastTop=Math.max(0,...Object.keys(store.mast).map(m=>mastery(m).level));const got=[];
-  for(const a of ACH)if(!store.ach[a.id]&&(st[a.stat]||0)>=a.goal){store.ach[a.id]=Date.now();pay(30);got.push(a)}if(got.length)st.owned=count();return got}
+  for(const a of ACH)if(AW[a.id]&&!store.ach[a.id]&&(st[a.stat]||0)>=a.goal){store.ach[a.id]=UNPAID;got.push(a)}if(got.length)st.owned=count();return got}
+// What the server has confirmed: awards, and the skins chosen with a season reward. Both only ever grow, and an award pays by being in the set, so telling this twice changes nothing.
+export function confirmed(r){
+  const was=awardPay(store),got=(r.got||[]).filter(id=>AW[id]&&!store.aw[id]),skins=(r.picks||[]).map(p=>p.skin).filter(x=>!store.own.includes('skin:'+x)&&COSMETICS.skin.some(c=>c.id===x));if(!got.length&&!skins.length)return[];
+  for(const id of got){store.aw[id]=1;if(AW[id].old&&!store.ach[id])store.ach[id]=UNPAID}store.coins+=awardPay(store)-was;for(const x of skins){store.own.push('skin:'+x);store.paid['skin:'+x]=0}refresh();save();return got.map(id=>AW[id])}
 export function nextUnlock(){
   const L=levelOf(store.xp),lk=h=>all().filter(x=>x.c.how[0]===h&&!unlocked(x.kind,x.c)).sort((a,b)=>a.c.how[1]-b.c.how[1])[0],lv=lk('level'),co=lk('coins'),c=[];
   if(lv){let tot=0,prev=0;for(let i=1;i<lv.c.how[1];i++)tot+=need(i);for(let i=1;i<L.level;i++)prev+=need(i);c.push({...lv,f:(store.xp-prev)/(tot-prev),text:`Level ${lv.c.how[1]}`})}
@@ -149,7 +149,7 @@ export const bestKey=(mode,diff,day=today())=>mode==='daily'?'daily:'+day:mode==
 export function record(run,mode,diff,day,duel=false,net=false){
   const before=new Set(all().filter(x=>unlocked(x.kind,x.c)).map(x=>x.kind+x.c.id)),L0=levelOf(store.xp),st=store.stats;
   const k=bestKey(mode,diff,day),old=store.best[k]||0,pb=!duel&&run.score>old;if(pb)store.best[k]=run.score;
-  const dbl=rested()>0;if(dbl)store.rest.n--;const m0=mastery(mode).level;const soft=softScore(run.score);let xp=Math.round(soft/30+run.waves*18+run.bosses*80+run.challenges*25+run.time*.5),coins=Math.floor(soft/600)+run.waves*4+run.bosses*20+run.challenges*6;if(dbl){xp*=2;coins*=2}store.xp+=xp;store.coins+=coins;
+  const dbl=rested()>0;if(dbl)store.rest.n--;const m0=mastery(mode).level;const soft=softScore(run.score);let xp=runXp(run),coins=Math.floor(soft/600)+run.waves*4+run.bosses*20+run.challenges*6;if(dbl){xp*=2;coins*=2}store.xp+=xp;store.coins+=coins;
   add('runs',1);add('coinsTotal',coins);add('score',run.score);for(const s of['time','waves','grazes','close','great','perfect','phase','echo','dashes','hits','bosses','events','clean','upgrades','sets'])add(s,run[s]||0);add('challenges',run.challenges);add('flawless',run.flawless||0);
   if(run.fate==='death')add('fate_death',1);if(run.life)add('fate_life',1);if(run.hour)add('fate_hour',1);
   for(const b of run.bossIds)add('boss_'+b,1);mx('maxMult',run.maxMult);mx('runGrazes',run.grazes);mx('runClean',run.clean);mx('runSets',run.sets);if(!net){mx('best_'+mode,run.score);mx('bestAny',run.score)}mx('longest',run.time);

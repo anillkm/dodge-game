@@ -9,7 +9,7 @@ assert.equal((await call('/api/name',{name:'Trinity',auth:neo}))[0],409);assert.
 const tk=async(m=M)=>(await call('/api/start',m))[1].ticket;
 const t=await tk();assert.equal((await call('/api/submit',{...M,ticket:t,auth:neo,run:RUN}))[0],422,'too soon');
 const go=async(auth,o={},m=M)=>{const k=await tk(m);shift+=210e3;return call('/api/submit',{...m,ticket:k,auth,title:'paper',run:{...RUN,...o}})};
-assert.deepEqual((await go(neo))[1],{day:1,week:1,all:1,champion:true});
+{const{aw,...r}=(await go(neo))[1];assert.deepEqual(r,{day:1,week:1,all:1,champion:true});assert.equal(aw.c.runs,1)}
 shift+=210e3;assert.equal((await call('/api/submit',{...M,ticket:t,auth:neo,run:RUN}))[0],200);assert.equal((await call('/api/submit',{...M,ticket:t,auth:neo,run:RUN}))[0],409,'replay');
 assert.equal((await go(neo,{score:1e9}))[0],422);assert.equal((await go(neo,{grazes:9000}))[0],422);assert.equal((await go(neo,{log:[]}))[0],422);assert.equal((await go(neo,{log:[[1,1,1],[2,2,2],[3,3,3],[4,4,4]]}))[0],422);assert.equal((await go({id:neo.id,key:'no'}))[0],403,'stolen name');
 assert.equal((await call('/api/submit',{...M,ticket:t.slice(0,-1)+(t.endsWith('0')?'1':'0'),auth:neo,run:RUN}))[0],403,'forged');
@@ -17,7 +17,7 @@ assert.equal((await call('/api/submit',{...M,ticket:t.slice(0,-1)+(t.endsWith('0
 assert.equal((await call('/api/message',{auth:tri,message:'hi'}))[0],403);assert.equal((await call('/api/message',{auth:neo,message:'visit evil.com now'}))[0],400);assert.equal((await call('/api/message',{auth:neo,message:'x'.repeat(61)}))[0],400);
 assert.deepEqual((await call('/api/message',{auth:neo,message:'Çok sıkı çalıştım, şimdi sıra sizde!'}))[1],{message:'Çok sıkı çalıştım, şimdi sıra sizde!'});
 let h=(await call('/api/home?id='+neo.id))[1];assert.equal(h.champion.name,'Neo One');assert.ok(h.mine&&h.champion.message&&!('pid'in h.champion));
-assert.deepEqual((await go(tri,{score:21000}))[1],{day:1,week:1,all:1,champion:true});h=(await call('/api/home?id='+neo.id))[1];assert.equal(h.champion.name,'Trinity');assert.equal(h.champion.message,null,'message goes with the title');assert.equal((await call('/api/message',{auth:neo,message:'still me'}))[0],403);
+{const{aw,...r}=(await go(tri,{score:21000}))[1];assert.deepEqual(r,{day:1,week:1,all:1,champion:true});assert.ok(aw.got.includes('champ1'))}h=(await call('/api/home?id='+neo.id))[1];assert.equal(h.champion.name,'Trinity');assert.equal(h.champion.message,null,'message goes with the title');assert.equal((await call('/api/message',{auth:neo,message:'still me'}))[0],403);
 await call('/api/message',{auth:tri,message:'Beat this'});for(let i=0;i<4;i++)await call('/api/report',{message:'Beat this'},'r'+i);await call('/api/report',{message:'Beat this'},'r0');assert.equal((await call('/api/home'))[1].champion.message,'Beat this','one person cannot hide it');
 await call('/api/report',{message:'Beat this'},'r9');assert.equal((await call('/api/home'))[1].champion.message,null,'hidden after five people');assert.equal((await call('/api/message',{auth:tri,message:'again'}))[0],403);
 let[,b]=await call('/api/top?mode=endless&diff=hairline&period=day&id='+neo.id);assert.deepEqual(b.rows.map(x=>[x.name,x.score,x.title,x.me]),[['Trinity',21000,'paper',0],['Neo One',20000,'paper',1]]);assert.equal(b.me.rank,2);assert.ok(!JSON.stringify(b).includes(tri.id));

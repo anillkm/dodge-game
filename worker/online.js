@@ -9,17 +9,18 @@ import {WEEKLY,MODES,DIFFS,UPGRADES,CURSES} from '../public/js/content.js';
 import {plausible} from './index.js';
 import {CrowdCore,seal,fits,goodPw} from './crowd.js';
 import * as hunt from './hunt.js';
+import * as bond from './bond.js';
 import {roundPoints} from '../public/js/season.js';
-const J=JSON.stringify,own=(o,k)=>Object.hasOwn(o,k),MODE=new Set([...MODES.map(m=>m.id),hunt.HUNT]),DIFF=new Set(DIFFS.map(d=>d.id)),DRILL=new Set(['lasers','bullets','shockwaves','walls','spinners','missiles','zones','pendulums','nets','boomerangs','shears','fuses','tides','echo']);
+const J=JSON.stringify,own=(o,k)=>Object.hasOwn(o,k),MODE=new Set([...MODES.map(m=>m.id),hunt.HUNT,bond.BOND]),DIFF=new Set(DIFFS.map(d=>d.id)),DRILL=new Set(['lasers','bullets','shockwaves','walls','spinners','missiles','zones','pendulums','nets','boomerangs','shears','fuses','tides','echo']);
 export const VIS=['open','locked','private'];
-export const CAP={duel:2,group:8},MIN={duel:2,group:2},WAIT=4500,GRACE=3e4,KEEP=9e5,HOST=12e4,AWAY=3e4,SILENT=3e4; // half a minute: a tunnel, a phone call or the change from Wi-Fi to mobile data does not cost the round
+export const CAP={duel:2,group:8},MIN={duel:2,group:2},WAIT=4500,GRACE=3e4,KEEP=9e5,HOST=12e4,SOON=3e4,AWAY=3e4,SILENT=3e4; // half a minute: a tunnel, a phone call or the change from Wi-Fi to mobile data does not cost the round
 const WINS={adventure:300,rush:58,bossrush:40,rival:15,training:58}; // modes with an end, and the seconds it takes at the very least
 // Finishers first, the earlier the better, then the higher score. Then whoever lived longest. The same moment is the same place.
 export function ranks(l){
   const k=o=>o.win?[2,-o.tick,o.score]:[o.last?1:0,o.tick,0],cmp=(a,b)=>{const x=k(a),y=k(b);for(let i=0;i<3;i++)if(x[i]!==y[i])return y[i]-x[i];return 0},s=l.slice().sort((a,b)=>cmp(a,b)||a.slot-b.slot);
   s.forEach((o,i)=>o.rank=i&&!cmp(s[i-1],o)?s[i-1].rank:i+1);return s}
 export const look=l=>{l=l&&typeof l==='object'?l:{};const ok=(r,v,d)=>typeof v==='string'&&r.test(v)?v:d,w=/^[a-z0-9_-]{1,24}$/i;return{skin:ok(w,l.skin,'spark'),color:ok(/^#[0-9a-f]{6}$/i,l.color,'#ffe14d'),trail:ok(w,l.trail,'line')}};
-const SOFT=new Set(['jolts','cast missing','cast late','late','slow','silent','none','boss']); // what being away for a moment looks like
+const SOFT=new Set(['jolts','cast missing','cast late','late','slow','silent','none','boss','away','partner missing','led missing']); // what being away for a moment looks like
 const PROOF=25e3; // how long the room waits for the tapes of a round that is over
 const CARD=Object.fromEntries([...UPGRADES,...CURSES].map(u=>[u.id,u.max||1]));
 const sane=(r,m,d,secs)=>!plausible(r,['daily','event','training'].includes(m)?'endless':m==='rival'?'bossrush':m,d,secs);
@@ -55,7 +56,7 @@ export class RoomCore{
     const t=[from,now];s.tries=[...T,t];const ok=await fits(pw,s.pw);if(ok&&this.s){this.s.tries=this.s.tries.filter(x=>x!==t)}if(this.s)this.io.save(this.s);return ok?null:'pwbad'}
   async lock(v,pw){const s=this.s;if(!s||!VIS.includes(v))return;if(v==='locked'){if(pw===undefined&&s.pw);else if(!goodPw(pw))return'A password has 4 to 20 characters.';else{const h=await seal(pw);if(this.s!==s)return;s.pw=h;s.tries=[]}}else{delete s.pw;delete s.tries}s.vis=v}
   join(p,make){
-    const mine=!this.s;if(!this.s){if(!make)return'gone';this.s={code:make.code,kind:own(CAP,make.kind)?make.kind:'duel',mode:MODE.has(make.mode)?make.mode:'endless',diff:DIFF.has(make.diff)?make.diff:'standard',drill:'bullets',host:p.id,phase:'lobby',pl:{},no:[],m:null,vis:VIS.includes(make.vis)&&(make.vis!=='locked'||make.pw)?make.vis:'private',...(make.vis==='locked'&&make.pw?{pw:make.pw}:{})}}
+    const mine=!this.s;if(!this.s){if(!make)return'gone';this.s={code:make.code,kind:make.mode!==bond.BOND&&own(CAP,make.kind)?make.kind:'duel',mode:MODE.has(make.mode)?make.mode:'endless',diff:DIFF.has(make.diff)?make.diff:'standard',drill:'bullets',host:p.id,phase:'lobby',pl:{},no:[],m:null,vis:VIS.includes(make.vis)&&(make.vis!=='locked'||make.pw)?make.vis:'private',...(make.vis==='locked'&&make.pw?{pw:make.pw}:{})}}
     const why=mine?null:this.deny(p.id,p.acc,{nb:p.nb,ref:p.ref,pw:p.pass});if(why)return why;const s=this.s,old=own(s.pl,p.id)?s.pl[p.id]:null,acc=p.acc||p.id;if(!old&&this.list().length>=CAP[s.kind]){const q=this.idle();this.io.send(q.id,J({t:'bye',why:'seat'}));this.io.cut(q.id,4003);delete s.pl[q.id]}
     // The same account on a second device is a second player: "name (2)".
     let nth=1;if(!old)while(this.list().some(q=>q.acc===acc&&q.nth===nth))nth++;
@@ -65,12 +66,12 @@ export class RoomCore{
     if(s.phase==='lobby'&&s.last&&s.last.ids.includes(p.id))this.io.send(p.id,J({t:'over',no:s.last.no,rows:s.last.rows,...(s.last.won?{won:s.last.won}:{})}));
     if(s.phase==='play'){this.io.send(p.id,J(this.start(p.id,1)));for(const l of s.m.led)this.io.send(p.id,J(l));for(const g of s.m.gos)this.io.send(p.id,J(g));for(const[id,u]of Object.entries(s.m.ups||{}))if(id!==p.id)this.io.send(p.id,J({t:'ups',slot:s.m.sl[id],u}));for(const[id,o]of Object.entries(s.m.out))this.io.send(p.id,J({t:'dead',slot:s.m.sl[id],tick:o.tick,win:o.win}));this.settle()}
     this.keep();return null}
-  start(id,back){const m=this.s.m;return{t:'go',back:!!back,no:m.no,now:this.io.now(),at:m.at,seed:m.seed,mode:m.mode,diff:m.diff,drill:m.drill,mods:m.mods,kind:m.kind,n:m.ids.length,slots:m.ids.map(i=>m.sl[i]),out:!!m.out[id],watch:!m.ids.includes(id),lot:m.lots[id]||null,...(m.boss?{hunt:hunt.brief(m)}:{})}}
+  start(id,back){const m=this.s.m;return{t:'go',back:!!back,no:m.no,now:this.io.now(),at:m.at,seed:m.seed,mode:m.mode,diff:m.diff,drill:m.drill,mods:m.mods,kind:m.kind,n:m.ids.length,slots:m.ids.map(i=>m.sl[i]),out:!!m.out[id],watch:!m.ids.includes(id),lot:m.lots[id]||null,...(m.boss?{hunt:hunt.brief(m)}:{}),...(m.bond?{bond:bond.brief(this,id)}:{})}}
   begin(o){
     const s=this.s,on=this.list().filter(p=>this.here(p)||p.id===s.host&&p.on);if(on.length<MIN[s.kind])return'Waiting for a second player.';if(on.some(p=>!p.ready&&p.id!==s.host))return'Not everyone is ready yet.';
     const now=this.io.now(),r=n=>crypto.getRandomValues(new Uint32Array(n)),ids=on.map(p=>p.id),d=dayKey(now),rule=DECREE_IDS.includes(o.rule)?o.rule:decreeDefault(d),lots={};
     for(const i of ids){const q=r(2),l=lot(q[0],q[1],s.mode);if(l)lots[i]=l} // the same 1 in 1,000 as anywhere else, drawn for each player
-    s.m={no:(s.m?s.m.no:0)+1,at:now+WAIT,seed:r(1)[0],mode:s.mode,diff:s.diff,drill:s.drill,mods:s.mode==='daily'&&rule?[rule]:s.mode==='event'?WEEKLY[weekNo(now)%WEEKLY.length].mods:[],kind:Number.isInteger(o.boss)&&o.boss>=0&&o.boss<4?o.boss:weekNo(now)%4,ids,sl:Object.fromEntries(on.map(p=>[p.id,p.slot])),nm:Object.fromEntries(on.map(p=>[p.id,p.name])),ti:Object.fromEntries(on.filter(p=>p.title).map(p=>[p.id,p.title])),gu:on.filter(p=>p.guest).map(p=>p.id),lots,ups:{},out:{},pick:{},led:[],gos:[]};s.last=null;if(s.mode===hunt.HUNT)hunt.open(s,s.m,on);
+    s.m={no:(s.m?s.m.no:0)+1,at:now+WAIT,seed:r(1)[0],mode:s.mode,diff:s.diff,drill:s.drill,mods:s.mode==='daily'&&rule?[rule]:s.mode==='event'?WEEKLY[weekNo(now)%WEEKLY.length].mods:[],kind:Number.isInteger(o.boss)&&o.boss>=0&&o.boss<4?o.boss:weekNo(now)%4,ids,sl:Object.fromEntries(on.map(p=>[p.id,p.slot])),nm:Object.fromEntries(on.map(p=>[p.id,p.name])),ti:Object.fromEntries(on.filter(p=>p.title).map(p=>[p.id,p.title])),gu:on.filter(p=>p.guest).map(p=>p.id),lots,ups:{},out:{},pick:{},led:[],gos:[]};s.last=null;if(s.mode===hunt.HUNT)hunt.open(s,s.m,on);if(s.mode===bond.BOND)bond.open(s.m);
     s.phase='play';this.pend=0;this.lf=now;this.lord=[];for(const p of this.list()){p.ready=0;if(p.hid)p.hid=now;this.mem[p.id]={seen:now,dmg:0,bad:0}}for(const p of on)this.io.send(p.id,J(this.start(p.id)));this.keep();return null}
   // ---- a run ends ----
   drop(id,o){
@@ -81,7 +82,7 @@ export class RoomCore{
     m.out[id]={tick,win,last:!!o.last&&!o.win,score:ok?Math.floor(run.score):0,time:ok?Math.min(run.time,Math.round(tick/12)/10):Math.round(tick/12)/10,wave:ok?Math.floor(run.wave):0,left:!!o.left};
     this.all({t:'dead',slot:m.sl[id],tick,win});this.settle();if(this.s&&this.s.phase==='play')this.keep()}
   settle(){
-    const s=this.s,m=s.m;if(s.phase!=='play')return;const live=m.ids.filter(i=>!m.out[i]),outs=Object.values(m.out);
+    const s=this.s,m=s.m;if(s.phase!=='play')return;const live=m.ids.filter(i=>!m.out[i]),outs=Object.values(m.out);if(m.bond){if(outs.length)bond.broke(this);return}
     if(m.boss){if(m.out[m.boss])this.end('run');else if(live.length===1)this.end('boss');return}
     if(!live.length)return this.end();
     // One left: that player has won once their own clock has passed the moment of the last death.
@@ -89,50 +90,52 @@ export class RoomCore{
     else this.picks()}
   end(won){
     const s=this.s,m=s.m;if(m.boss){m.endAt=Math.max(0,Math.min(hunt.END,Math.round(this.tick)));if(this.pend)this.all({t:'bhp',v:m.hp});this.pend=0}
-    const rows=m.boss?hunt.rows(m,won):ranks(Object.entries(m.out).map(([id,o])=>({slot:m.sl[id],name:m.nm[id],title:(m.ti||{})[id]||'',guest:m.gu.includes(id),...o})));
+    const rows=m.bond?bond.rows(m):m.boss?hunt.rows(m,won):ranks(Object.entries(m.out).map(([id,o])=>({slot:m.sl[id],name:m.nm[id],title:(m.ti||{})[id]||'',guest:m.gu.includes(id),...o})));
     const pay=this.worth(m,rows,won);s.phase='lobby';this.review(m,rows,pay);m.led=[];m.gos=[];s.last={no:m.no,ids:m.ids,rows,...(won?{won}:{})};this.all({t:'over',no:m.no,rows,...(won?{won}:{})});this.crown();this.state();this.keep()}
   // What the round is worth for the season ranking, for everybody with a nickname. The main worker asks for it once per player.
-  worth(m,rows,won){const of=i=>i.split('~')[0];if(m.mode==='training'||new Set(m.ids.map(of)).size<2)return null;const id=Object.fromEntries(m.ids.map(i=>[m.sl[i],i])),pts={},may={};
-    for(const r of rows){const i=id[r.slot];if(i===undefined||m.gu.includes(i))continue;const a=of(i),v=roundPoints(Math.min(r.time??(r.tick||0)/120,Math.max(0,this.tick)/120),r.won===undefined?r.rank===1:r.won);RULE.loose?pts[a]=Math.max(pts[a]||0,v):may[i]=v}
-    const e={no:m.no,at:m.at,pts,may,with:[...new Set(m.ids.map(i=>m.gu.includes(i)?'guest':of(i)))].sort(),...(m.boss?{h:hunt.tally(m,won)}:{})};this.s.sea=[...(this.s.sea||[]),e].slice(-3);return e}
+  worth(m,rows,won){const of=i=>i.split('~')[0];if(m.mode==='training'||new Set(m.ids.map(of)).size<2)return null;const id=Object.fromEntries(m.ids.map(i=>[m.sl[i],i])),pts={},may={},f={};
+    for(const r of rows){const i=id[r.slot];if(i===undefined||m.gu.includes(i))continue;const a=of(i),v=roundPoints(Math.min(r.time??(r.tick||0)/120,Math.max(0,this.tick)/120),m.bond?false:r.won===undefined?r.rank===1:r.won);RULE.loose?pts[a]=Math.max(pts[a]||0,v):may[i]=v;if(!f[a]||v>f[a].v)f[a]={v,mode:m.mode,diff:m.diff,n:m.ids.length,won:r.won===undefined?r.rank===1:!!r.won,score:r.score||0,wave:r.wave||0,time:r.time??Math.round((r.tick||0)/12)/10,...(i===m.boss?{boss:1}:{})}}
+    const e={no:m.no,at:m.at,mode:m.mode,pts,may,f,...(m.bond?{bond:{time:rows[0].time,wave:rows[0].wave,open:m.ids.length,sure:[],lifts:Object.fromEntries(m.ids.map(i=>[of(i),m.lifts[i]||0]))}}:{}),with:[...new Set(m.ids.map(i=>m.gu.includes(i)?'guest':of(i)))].sort(),...(m.boss?{h:hunt.tally(m,won)}:{})};this.s.sea=[...(this.s.sea||[]),e].slice(-3);return e}
   // wait: the round of this player is still being played again.
-  score(no,acc){const r=((this.s||{}).sea||[]).find(x=>x.no===no)||this.tail.find(x=>x.no===no);if(r&&Object.keys(r.may||{}).some(i=>i.split('~')[0]===acc))return{pts:0,wait:1};return r&&own(r.pts,acc)?{pts:r.pts[acc],at:r.at,with:r.with,...(r.h?{h:r.h}:{})}:{pts:0}}
+  score(no,acc){const r=((this.s||{}).sea||[]).find(x=>x.no===no)||this.tail.find(x=>x.no===no);if(r&&(Object.keys(r.may||{}).some(i=>i.split('~')[0]===acc)||r.bond&&r.bond.open>0&&r.with.includes(acc)))return{pts:0,wait:1};const B=r&&r.bond;return r&&own(r.pts,acc)?{...(r.f&&own(r.f,acc)?r.f[acc]:{}),pts:r.pts[acc],at:r.at,with:r.with,mode:r.mode,...(B?{time:B.time,revives:B.lifts[acc]||0,wave:B.wave,...(B.sure.length===2&&!r.with.includes('guest')?{pair:r.with}:{})}:{}),...(r.h?{h:r.h}:{})}:{pts:0}}
   // ---- was it true? Every player sends the tape of the round, and the referee plays it again with what this room knows (worker/referee.js) ----
   // Only a round that was confirmed is worth season points. Whoever has an old page, or reloaded in the middle, has no tape: nothing else happens to them.
   review(m,rows,pay){
     this.old=null;if(m.mode==='training')return;const old=this.old={no:m.no,m,rows,pay,led:m.led,gos:m.gos,mem:{...this.mem},lord:this.lord,from:this.boot>m.at?Math.ceil((this.boot-m.at)*.12):0,by:this.io.now()+PROOF,ok:{},why:{},got:{},n:{},busy:new Set()};
-    for(const i of m.ids)if(i!==m.boss){const q=old.mem[i]||{},c=(m.said||{})[i];if((m.out[i]||{}).left)this.sure(old,i,false,'left');else if(c&&c.late||(q.lag||0)>3+(q.n||0)*.1)this.sure(old,i,false,'slow')}}
+    for(const i of m.ids)if(i!==m.boss){const q=old.mem[i]||{},c=(m.said||{})[i];if((m.out[i]||{}).left&&!m.bond)this.sure(old,i,false,'left');else if(c&&c.late||(q.lag||0)>3+(q.n||0)*.1)this.sure(old,i,false,'slow')}}
   tape(id,b){
     const old=this.old;if(!old||b.no!==old.no||!old.m.ids.includes(id)||id===old.m.boss||own(old.ok,id)||old.busy.has(id))return;if(b.n===0)return this.sure(old,id,false,'none');
     if(!Number.isInteger(b.n)||b.n<1||b.n>PARTS||!Number.isInteger(b.i)||typeof b.d!=='string'||b.d.length>PART||(old.n[id]=(old.n[id]||0)+1)>PARTS*3)return;if(b.v!==SIM)return this.sure(old,id,false,'old');
     if(b.i===0)old.got[id]=[];const l=old.got[id];if(!l||l.length!==b.i)return;l.push(b.d);if(l.length<b.n)return;delete old.got[id];old.busy.add(id);
-    const m=old.m,q=old.mem[id]||{},c=(m.said||{})[id],o={mode:m.mode,kind:m.kind,diff:m.diff,drill:m.drill,seed:m.seed,mods:m.mods,lot:m.lots[id]||null,led:old.led,gos:old.gos,way:q.way||[],from:old.from,dmg:m.boss?m.dealt[id]||0:q.dmg||0,d:l.join(''),
-      claim:m.out[id]?c&&{tick:c.tick,out:!c.last,win:c.win,score:c.score,time:c.time,wave:c.wave}:{till:m.endAt},...(m.boss?{hunt:{k:m.k,rest:m.rest,hp:m.max,max:m.max,hearts:hunt.HEARTS,boss:m.sl[m.boss],name:''},casts:m.log||[],lord:old.lord}:{})};
+    const m=old.m,q=old.mem[id]||{},c=(m.said||{})[id],o={mode:m.mode,kind:m.kind,diff:m.diff,drill:m.drill,seed:m.seed,mods:m.mods,lot:m.lots[id]||null,led:old.led,gos:old.gos,way:q.way||[],from:old.from,...(m.bond?{bond:{slot:m.sl[id],mate:m.sl[m.ids.find(i=>i!==id)],seen:(old.mem[m.ids.find(i=>i!==id)]||{}).all||[]},casts:m.log}:{}),dmg:m.boss?m.dealt[id]||0:q.dmg||0,d:l.join(''),
+      claim:m.out[id]&&!m.bond?c&&{tick:c.tick,out:!c.last,win:c.win,score:c.score,time:c.time,wave:c.wave}:{till:m.endAt},...(m.boss?{hunt:{k:m.k,rest:m.rest,hp:m.max,max:m.max,hearts:hunt.HEARTS,boss:m.sl[m.boss],name:''},casts:m.log||[],lord:old.lord}:{})};
     if(!o.claim||o.claim.tick>LONG||Math.abs(o.claim.tick-(m.out[id]||{tick:o.claim.tick}).tick)>120)return this.sure(old,id,false,'claim');
     this.queue=this.queue.then(()=>(this.io.ask||sitNet)(o)).catch(()=>({ok:false,why:'busy'})).then(r=>{if(this.io.seen)this.io.seen(r,o);this.sure(old,id,!!r.ok,r.why)})}
   // ok: 1 confirmed, 0 not, 2 this player was away for a moment (another app, a tunnel, a reload), so there is nothing to confirm: no mark, and no points.
   sure(old,id,ok,why){
-    if(own(old.ok,id))return;if(!ok&&SOFT.has(why)&&(old.mem[id]||{}).away)ok=2;const m=old.m,row=old.rows.find(r=>r.slot===m.sl[id]),e=old.pay;old.ok[id]=ok===2?2:ok?1:0;if(why)old.why[id]=why;if(row)row.ok=old.ok[id];if(e&&own(e.may,id)){const a=id.split('~')[0];if(ok===true)e.pts[a]=Math.max(e.pts[a]||0,e.may[id]);delete e.may[id]}
+    if(own(old.ok,id))return;if(!ok&&SOFT.has(why)&&(old.mem[id]||{}).away)ok=2;const m=old.m,row=old.rows.find(r=>r.slot===m.sl[id]),e=old.pay;old.ok[id]=ok===2?2:ok?1:0;if(why)old.why[id]=why;if(e&&e.bond){e.bond.open--;if(ok===true)e.bond.sure.push(id.split('~')[0])}if(row)row.ok=old.ok[id];if(e&&own(e.may,id)){const a=id.split('~')[0];if(ok===true)e.pts[a]=Math.max(e.pts[a]||0,e.may[id]);delete e.may[id]}
     if(this.s&&id!==m.boss&&!(m.out[id]||{}).left)this.all({t:'sure',no:old.no,slot:m.sl[id],ok:old.ok[id]});
     // The boss has nothing to claim: the room itself decides about every attack, and the others say when they fall. It counts when at least half of those who stayed until the end have proved that there was a real round, and when it walked no faster than a boss can.
     if(m.boss&&id!==m.boss&&m.ids.every(i=>i===m.boss||own(old.ok,i))){const l=m.ids.filter(i=>i!==m.boss&&!(m.out[i]||{}).left);this.sure(old,m.boss,!(m.out[m.boss]||{}).left&&l.length>0&&l.filter(i=>old.ok[i]===1).length*2>=l.length&&!((old.mem[m.boss]||{}).off>3))}
     else if(this.s){if(m.ids.every(i=>own(old.ok,i))&&this.old===old)this.old=null;this.io.save(this.s)}}
-  crown(){const s=this.s,h=own(s.pl,s.host)?s.pl[s.host]:null;if(h&&(this.here(h)||this.io.now()-this.since(h)<HOST-50))return;const l=this.list(),n=l.find(p=>this.here(p))||(h?null:l.find(p=>p.on)||l[0]);if(n)s.host=n.id}
+  // The first invitation takes time in another app. Once a round was played the others should not wait that long for somebody to start the next one.
+  patience(){return this.s.m&&this.s.phase==='lobby'?SOON:HOST}
+  crown(){const s=this.s,h=own(s.pl,s.host)?s.pl[s.host]:null;if(h&&(this.here(h)||this.io.now()-this.since(h)<this.patience()-50))return;const l=this.list(),n=l.find(p=>this.here(p))||(h?null:l.find(p=>p.on)||l[0]);if(n)s.host=n.id}
   leave(id){
     const s=this.s;if(!s||!own(s.pl,id))return;const play=s.phase==='play'&&s.m.ids.includes(id);s.pl[id].on=0;if(play)this.drop(id,{left:1});if(!own(s.pl,id))return;delete s.pl[id];this.crown();
     delete this.tok[id];if(!this.list().length){this.tail=s.sea||[];if(this.io.tell)this.io.tell({c:s.code,gone:1});this.s=null;this.io.save(null);this.io.wake(null);return}this.state();this.keep()}
   gone(id){const s=this.s;if(!s||!own(s.pl,id)||!s.pl[id].on)return;s.pl[id].on=0;s.pl[id].gone=this.io.now();this.state();this.keep()}
   // The next moment something has to happen without anybody sending a message.
   plan(){
-    const s=this.s;if(!s)return;let t=Infinity;const now=this.io.now();for(const p of this.list()){const a=this.since(p),run=s.phase==='play'&&s.m.ids.includes(p.id)&&!s.m.out[p.id],B=run&&s.m.boss===p.id;if(this.io.tell&&!a&&s.told)t=Math.min(t,s.told.at+(s.told.due?2e3:12e4));if(!p.on)t=Math.min(t,p.gone+(B?hunt.BACK:run?GRACE:KEEP));if(p.id===s.host&&a&&now-a<HOST)t=Math.min(t,a+HOST);if(p.hid&&s.phase==='play'&&!s.m.out[p.id])t=Math.min(t,p.hid+(B?hunt.BACK:AWAY))}
+    const s=this.s;if(!s)return;let t=Infinity;const now=this.io.now();for(const p of this.list()){const a=this.since(p),run=s.phase==='play'&&s.m.ids.includes(p.id)&&!s.m.out[p.id],B=run&&(s.m.bond||s.m.boss===p.id);if(this.io.tell&&!a&&s.told)t=Math.min(t,s.told.at+(s.told.due?2e3:12e4));if(!p.on)t=Math.min(t,p.gone+(B?hunt.BACK:run?GRACE:KEEP));if(p.id===s.host&&a&&now-a<this.patience())t=Math.min(t,a+this.patience());if(p.hid&&s.phase==='play'&&!s.m.out[p.id])t=Math.min(t,p.hid+(B?hunt.BACK:AWAY))}
     if(this.old)t=Math.min(t,this.old.by);
-    if(s.phase==='play'&&s.m.boss)t=Math.min(t,Math.max(now+200,hunt.ends(s.m)+20));
-    if(s.phase==='play')for(const i of s.m.ids)if(!s.m.out[i]&&own(s.pl,i)&&s.pl[i].on)t=Math.min(t,Math.max(now+1e3,Math.max((this.mem[i]||{}).seen||0,s.m.at,this.boot)+(i===s.m.boss?hunt.BACK:SILENT)+50));if(t===Infinity)return;if(this.due&&this.due<=t&&this.due>now)return;this.due=t;this.io.wake(Math.max(now+50,t))}
+    if(s.phase==='play'&&s.m.boss)t=Math.min(t,Math.max(now+200,hunt.ends(s.m)+20));if(s.phase==='play'&&s.m.bond)t=Math.min(t,Math.max(now+200,bond.due(s.m)));
+    if(s.phase==='play')for(const i of s.m.ids)if(!s.m.out[i]&&own(s.pl,i)&&s.pl[i].on)t=Math.min(t,Math.max(now+1e3,Math.max((this.mem[i]||{}).seen||0,s.m.at,this.boot)+(i===s.m.boss||s.m.bond?hunt.BACK:SILENT)+50));if(t===Infinity)return;if(this.due&&this.due<=t&&this.due>now)return;this.due=t;this.io.wake(Math.max(now+50,t))}
   alarm(){
     this.due=0;const s=this.s;if(!s)return;const now=this.io.now(),old=this.old;if(old&&now>=old.by-50)for(const i of old.m.ids)if(i!==old.m.boss&&!old.busy.has(i))this.sure(old,i,false,'none');if(this.old===old&&old&&now>=old.by-50)old.by=Infinity;
-    for(const p of this.list()){if(!p.on&&now>=p.gone+KEEP-50){this.leave(p.id);if(!this.s)return;continue}const B=s.phase==='play'&&s.m.boss===p.id;if(!p.on&&now>=p.gone+(B?hunt.BACK:GRACE)-50&&s.phase==='play')this.drop(p.id,{left:1});
+    for(const p of this.list()){if(!p.on&&now>=p.gone+KEEP-50){this.leave(p.id);if(!this.s)return;continue}const B=s.phase==='play'&&(s.m.bond||s.m.boss===p.id);if(!p.on&&now>=p.gone+(B?hunt.BACK:GRACE)-50&&s.phase==='play')this.drop(p.id,{left:1});
       if(this.s.phase==='play'&&this.s.m.ids.includes(p.id)&&!this.s.m.out[p.id]){const q=this.mem[p.id]||{};if(p.hid&&now>=p.hid+(B?hunt.BACK:AWAY)-50||p.on&&now>Math.max(q.seen||0,s.m.at,this.boot)+(B?hunt.BACK:SILENT))this.lost(p.id)}}
-    if(this.s&&this.s.phase==='play'&&this.s.m.boss)hunt.over(this);
+    if(this.s&&this.s.phase==='play'&&this.s.m.boss)hunt.over(this);if(this.s&&this.s.phase==='play'&&this.s.m.bond)bond.over(this);
     if(this.s){const h=this.s.host;this.crown();if(h!==this.s.host)this.state();this.keep()}}
   lost(id){this.io.send(id,J({t:'lost'}));this.drop(id,{left:1})}
   // ---- what players send ----
@@ -149,6 +152,8 @@ export class RoomCore{
     q.n=(q.n||0)+1;if(T-tick>360&&now-(q.back||0)>5e3)q.lag=(q.lag||0)+1;if(id!==m.boss){const w=q.way||=[];if((!w.length||tick-w[w.length-1][0]>=120)&&w.length<2000)w.push([tick,x,y,dmg])}
     const o=new Uint8Array(15);o[0]=2;o[1]=m.sl[id];o.set(new Uint8Array(v.buffer,v.byteOffset+1,12),2);this.all(o,id);
     if(m.boss)return hunt.heard(this,id,q,dmg,tick,v.getUint8(8));
+    // The way of a pair is kept place by place: the partner's tape has to hold the same one.
+    if(m.bond){const l=q.all||=[];if(l.length<6e4)l.push(tick,v.getUint16(4),v.getUint16(6));return bond.heard(this,id,q,tick)}
     if(q.w!==wave){q.w=wave;q.pend=0}if(dmg>q.dmg){q.pend=(q.pend||0)+Math.min(dmg-q.dmg,span/120*30+12)/m.ids.length;q.dmg=dmg}
     // The wave most players are in comes first, so nobody can push the damage of the others aside by naming another wave.
     if(now-this.lf>=400){const v={};for(const i of m.ids)if(!m.out[i]&&this.mem[i]&&this.mem[i].w!==undefined){const a=v[this.mem[i].w]||=[0,0];a[0]++;a[1]+=this.mem[i].pend||0}const w=Object.keys(v).map(Number).filter(k=>v[k][1]>.05).sort((a,b)=>v[b][0]-v[a][0]||(a===this.pw)-(b===this.pw)||a-b)[0];
@@ -162,7 +167,8 @@ export class RoomCore{
       case'ready':if(lobby&&!p.ready!==!b.v&&few()){p.ready=b.v?1:0;show()}break; // what changes nothing is neither told nor written
       case'look':{const l=look(b.look);if(J(l)!==J(p.look)&&few()){p.look=l;show()}break}
       case'ms':{const v=Number.isFinite(b.v)?Math.max(0,Math.min(9999,b.v|0)):0;if(Math.abs(v-(p.ms||0))>15&&lobby&&few()){p.ms=v;show()}break}
-      case'set':if(host&&lobby){const was=[s.mode,s.diff,s.drill,s.kind].join();if(MODE.has(b.mode))s.mode=b.mode;if(DIFF.has(b.diff))s.diff=b.diff;if(DRILL.has(b.drill))s.drill=b.drill;if(b.turn==='order'||b.turn==='free')s.turn=b.turn;if(typeof b.kind==='string'&&own(CAP,b.kind)&&this.list().length<=CAP[b.kind])s.kind=b.kind;if([s.mode,s.diff,s.drill,s.kind].join()!==was){for(const q of this.list())q.ready=0}show()}break; // choosing what is already chosen must not undo a Ready that was on its way
+      case'set':if(host&&lobby){const was=[s.mode,s.diff,s.drill,s.kind].join();if(b.mode===bond.BOND&&this.list().length>2){say('The Bond is for two players.');break}if(MODE.has(b.mode)){s.mode=b.mode;if(s.mode===bond.BOND)s.kind='duel'}if(DIFF.has(b.diff))s.diff=b.diff;if(DRILL.has(b.drill))s.drill=b.drill;if(b.turn==='order'||b.turn==='free')s.turn=b.turn;if(typeof b.kind==='string'&&own(CAP,b.kind)&&this.list().length<=CAP[b.kind]&&(s.mode!==bond.BOND||b.kind==='duel'))s.kind=b.kind;if([s.mode,s.diff,s.drill,s.kind].join()!==was){for(const q of this.list())q.ready=0}show()}break; // choosing what is already chosen must not undo a Ready that was on its way
+      case'bond':if(!lobby&&m.bond&&b.no===m.no&&m.ids.includes(id)&&this.spend(id,'bond',20,2))bond.claim(this,id,b);break;
       case'say':tell(this,id,b.n);break;
       case'vol':if(lobby&&!p.vol!==!b.v&&few()){p.vol=b.v?1:0;show()}break;
       case'cast':if(!lobby&&m.boss&&b.no===m.no)hunt.cast(this,id,b.k);break;
@@ -175,7 +181,7 @@ export class RoomCore{
       case'picked':if(!lobby&&m.ids.includes(id)&&!m.out[id]&&Number.isInteger(b.no)&&b.no>(m.pick[id]||0)&&b.no<400){m.pick[id]=b.no;this.picks()}break;
       // What somebody has picked, for the list at the edge of the others' screens. Only cards that exist, never more than there are.
       case'ups':if(!lobby&&b.no===m.no&&m.ids.includes(id)&&!m.out[id]&&b.u&&typeof b.u==='object'){const u={};if(!this.spend(id,'ups',12,1))break;for(const k of Object.keys(b.u).slice(0,80))if(own(CARD,k)&&Number.isInteger(b.u[k])&&b.u[k]>0)u[k]=Math.min(b.u[k],CARD[k]);(m.ups||={})[id]=u;this.all({t:'ups',slot:m.sl[id],u},id)}break;
-      case'out':if(!lobby&&b.no===m.no)this.drop(id,{tick:b.tick,win:b.win,run:b.run});break; // only these three: who left or came last is for the room to say
+      case'out':if(!lobby&&b.no===m.no&&!m.bond)this.drop(id,{tick:b.tick,win:b.win,run:b.run});break; // only these three: who left or came last is for the room to say
       case'tape':this.tape(id,b);break;
       case'at':if(!lobby&&b.no===m.no&&m.chk!==undefined&&Number.isInteger(b.tick)&&Math.min(b.tick,Math.ceil(Math.max(0,this.tick))+12)>=m.chk&&Object.keys(m.out).length===m.ids.length-1&&!Object.values(m.out).some(o=>o.win)&&Math.max(...Object.values(m.out).map(o=>o.tick))<=b.tick)this.drop(id,{tick:b.tick,run:b.run,last:1});break;
     }}

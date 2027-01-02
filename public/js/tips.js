@@ -18,4 +18,7 @@ const TIPS={
  boss:['The boss','Touching the boss hurts too. Keep some distance while you dodge.'],
  fate:['Absolute Death','1 run in 1,000 ends like this, whatever you do. Nothing could have saved you.'],
  other:['A hazard','Dash through danger. During a dash nothing can hurt you.']};
+// What has a drill of its own in training. Comets, bosses and the rest have none.
+const DRILL={bullet:'bullets',laser:'lasers',zone:'zones',shockwave:'shockwaves',wall:'walls',spinner:'spinners',missile:'missiles',pendulum:'pendulums',lattice:'nets',boomerang:'boomerangs',shears:'shears',fuse:'fuses',tide:'tides',echo:'echo'};
+export const drillFor=k=>DRILL[String(k||'').split('+')[0]]||'';
 export const tipFor=k=>TIPS[String(k||'').split('+')[0]]||TIPS.other;

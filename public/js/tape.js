@@ -19,13 +19,14 @@ export class Tape{
   bytes(){return this.b.slice(0,this.n)}
 }
 // The tape of an online round. The attacks follow the clock of the room there, so it also holds how many steps every picture made, and when a message of the room arrived (which one, never what it said: the room knows that).
-// 5 steps of the pictures that follow, plus one (0: the round has not begun), 6 steps the last picture really made, 7 damage done together, by its tick, 8 the next attack is called, by its number, 9 an attack of the boss, by its number, 10 where the boss stands.
+// 5 steps of the pictures that follow, plus one (0: the round has not begun), 6 steps the last picture really made, 7 damage done together, by its tick, 8 the next attack is called, by its number, 9 an attack of the boss, by its number, 10 where the boss stands, 11 where the partner of the bond was: ticks since the last one, then the place in 1/80.
 export class NetTape extends Tape{
   constructor(){super();this.st=-1;this.bx=this.by=0}
   // raw: how long the last picture took. n: see 5. boss: [x, y] in eighths, or null.
   pic(raw,i,n,boss){if(n!==this.st){this.event(5,n);this.st=n}if(boss){const z=v=>v<0?-v*2-1:v*2,x=z(boss[0]-this.bx),y=z(boss[1]-this.by);this.event(10,x<64&&y<64?x*64+y:4096+x*16384+y);this.bx=boss[0];this.by=boss[1]}return this.frame(Math.min(raw,.25),i,null)}
 }
 export const spot=(v,at)=>{const u=z=>z%2?-(z+1)/2:z/2,w=v<4096?[v>>6,v&63]:[Math.floor((v-4096)/16384),(v-4096)%16384];return[at[0]+u(w[0]),at[1]+u(w[1])]};
+export const place=(d,x,y)=>(d*65536+x)*65536+y,unplace=v=>[Math.floor(v/4294967296),Math.floor(v/65536)%65536,v%65536];
 // Reads a tape: calls frame(r) and event(k,v) in order. Throws on anything that no tape looks like. top: the highest event this kind of tape may hold.
 export function read(b,frame,event,top=2){
   let p=0,dt=-1,mx=0,my=0,tx=0,ty=0,beat=0,back=false;const get=()=>{if(p>=b.length)throw new Error('tape');return b[p++]},num=()=>{let v=0,m=1,x;do{x=get();v+=(x&127)*m;m*=128;if(m>4398046511104)throw new Error('tape')}while(x>127);return v};

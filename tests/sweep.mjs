@@ -1,0 +1,48 @@
+// Opens every screen in Turkish and in English and reads what stands there: no English left in Turkish, no Turkish in English. Texts, labels and placeholders.
+// Usage: node tests/sweep.mjs [folder] [port]. LIST=1 prints every text that the Turkish page left as it was.
+import assert from 'node:assert/strict';import {createRequire} from 'node:module';import {spawn} from 'node:child_process';import path from 'node:path';
+import {COSMETICS} from '../public/js/cosmetics.js';import {DECREES} from '../public/js/content.js';
+const pw=createRequire(process.env.PW||import.meta.url)('playwright'),[site='public',port='8711']=process.argv.slice(2),U=`http://localhost:${port}/`,sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const srv=spawn('node',['--no-warnings','tests/serve.mjs'],{cwd:path.resolve(import.meta.dirname,'..'),env:{...process.env,ROOT:path.resolve(site),PORT:port},stdio:'ignore'});process.on('exit',()=>srv.kill());for(let i=0;i<300;i++){try{await fetch(U);break}catch(e){await sleep(150)}}
+// Names stay names: countries and clubs, looks, keys, brands. Everything else that stayed English has to be listed here with a reason.
+const SAME=new Set(['ECHOSKIM','Boss','XP','Google','WASD','Prism','Forge','Warden','Abyss','Mirror','PRISM','FORGE','WARDEN','ABYSS','MIRROR','Esc','Escape','Space','English','Türkçe','Paradox','Echo','KORVAX','ABC234']),
+ EN=/(?<!\p{L})(the|your|you|and|with|this|that|is|are|was|were|has|have|its|of|to|for|from|by|not|no|yes|all|any|every|each|when|then|than|more|less|play|run|runs|score|scores|best|level|wave|waves|today|week|days?|hours?|reward|rewards|title|owned|locked|free|choose|pick|save|send|copy|back|close|open|reach|finish|beat|graze|survive|clear|coins?|hearts?|points?|room|friend|friends|players?|nickname|hit|new|next|loading|page|current|dash|off)(?!\p{L})/iu;
+const SAVE=lang=>({v:1,nick:'',xp:60000,coins:400000,tut:true,asked:9e9,lid:'ab',world:4,mode:'endless',diff:'calm',title:'',own:['skin:cat','skin:origami'],season:{n:-1,xp:0},past:[{n:1,xp:30000},{n:2,xp:900}],best:{'endless:calm':50000,'rush:calm':9000},chap:{'0.0':1,'0.1':1,'0.2':1,'0.3':1,'0.4':1},
+ stats:{runs:60,time:4000,longest:300,grazes:900,close:400,great:300,perfect:200,echo:60,phase:80,waves:120,clean:20,bosses:6,challenges:30,flawless:12,hits:80,maxMult:8,bestAny:50000,coinsTotal:9000,sets:3,upgrades:90},set:{lang,mute:true}});
+const br=await pw.chromium.launch(),bad=[],left=new Set();let texts=0,pages=0;
+for(const lang of['tr','en'])for(const size of[[390,844],[1280,800]]){
+  const c=await br.newContext({viewport:{width:size[0],height:size[1]},hasTouch:size[0]<700,locale:lang==='tr'?'tr-TR':'en-US',serviceWorkers:'block'});await c.addInitScript(o=>{if(!localStorage.getItem('echoskim.v1'))localStorage.setItem('echoskim.v1',JSON.stringify(o))},SAVE(lang));
+  const p=await c.newPage();p.setDefaultTimeout(15000);const err=[];p.on('pageerror',e=>err.push(e.message));await p.goto(U+'?test');await p.waitForSelector('.home .play');
+  const read=async name=>{await sleep(130);pages++;const l=await p.evaluate(()=>{const out=[],seen=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&!e.closest('[hidden]')},w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while(n=w.nextNode()){const t=n.nodeValue.trim().replace(/\s+/g,' '),e=n.parentElement;if(t&&!e.closest('script,style,noscript,[lang]:not(html),.ocode,.sel q')&&(seen(e)||e.closest('option,details')))out.push(t)}
+      for(const e of document.querySelectorAll('[aria-label],[placeholder],[title],[alt]'))if(seen(e)&&!e.closest('[lang]:not(html)'))for(const a of['aria-label','placeholder','title','alt'])if(e.getAttribute(a))out.push(e.getAttribute(a));return out});
+    for(const t of l){texts++;if(SAME.has(t))continue;if(lang==='tr'?EN.test(t):/[çğıöşüÇĞİÖŞÜ]/.test(t.replace(/Schrödinger|Möbius|Türkiye/g,'')))bad.push([lang,name,t])}};
+  const ui=async(name,f,a)=>{await p.evaluate(f,a);await read(name)},home=()=>p.evaluate(()=>__t.go.home());
+  // the main menu in every mode, and its lists
+  for(const m of['adventure','endless','rush','bossrush','daily','event','rival','training'])await ui('home '+m,m=>{__t.store.mode=m;__t.go.home()},m);
+  await ui('home first',()=>{const r=__t.store.stats.runs;__t.store.stats.runs=0;__t.store.mode='endless';__t.go.home();__t.store.stats.runs=r});
+  await ui('home goal',()=>{__t.store.goal='skin:ufo';__t.go.home()});
+  for(const k of['choose:mode','choose:diff','top10'])if(await p.locator(`[data-a="${k}"]`).count()){await ui(k,k=>document.querySelector(`[data-a="${k}"]`).click(),k);await home()}
+  const tabs=async(page,pre='tab')=>{const l=await p.evaluate(pre=>[...document.querySelectorAll(`.sheet [data-a^="${pre}:"]`)].map(b=>b.dataset.a),pre);for(const t of l){await p.evaluate(t=>{const b=document.querySelector(`[data-a="${t}"]`);b&&b.click()},t);await sleep(150);await read(page+' '+t)}};
+  for(const k of['locker','season','missions','profile','settings','ranks']){await ui(k,k=>{__t.go.home();__t.UI.open(k,__t.go)},k);await tabs(k)}await tabs('ranks','v');
+  await ui('settings drag',()=>{__t.store.set.drag=true;__t.UI.open('settings',__t.go)});for(const fx of[0,1,2])await ui('settings fx',fx=>{__t.store.set.fx=fx;__t.UI.open('settings',__t.go)},fx);await ui('settings key',()=>document.querySelector('[data-a="key:dash"]').click());await p.keyboard.press('F5');await read('refused key');
+  await ui('connection test',()=>document.querySelector('[data-a=net]').click());await sleep(1500);await read('connection test done');
+  for(const f of['topPage','rivalPage'])await ui(f,f=>{__t.go.home();__t.UI[f](__t.go)},f);await sleep(300);await read('rival page');
+  await ui('nickname',()=>__t.UI.askName(()=>{}));await ui('message',()=>__t.UI.writeMessage(()=>{}));
+  // online, as far as one person gets
+  await ui('online',()=>{__t.go.home();__t.go.online()});await sleep(400);await read('online');await ui('friends',()=>__t.O.friendsPage());await ui('leave',()=>__t.O.menu(()=>{},()=>{}));
+  // a run: the tutorial, the pause, upgrades, what ends it, the page after it
+  await home();await ui('tutorial',()=>__t.go.tutorial());await home();
+  const start=async o=>{await p.evaluate(o=>__t.begin(o),o);await p.waitForFunction(m=>__t.phase==='play'&&__t.g&&__t.g.mode===m&&__t.g.state==='play'&&__t.g.t<3,o.mode);await sleep(200)};
+  await start({mode:'endless',diff:'calm',world:0});await read('run');await ui('pause',()=>document.querySelector('#b-pause').click());await p.evaluate(()=>__t.go.resume());
+  const offer=await p.evaluate(async()=>{const C=await import('./js/content.js');return[C.UPGRADES.length,C.CURSES.length]});for(let i=0;i<offer[0]+offer[1];i+=3)await ui('upgrades',async i=>{const C=await import('./js/content.js');__t.UI.upgrade([...C.UPGRADES,...C.CURSES].slice(i,i+3),__t.g,()=>{})},i);await p.evaluate(()=>__t.UI.hide());
+  for(const[mode,diff,k]of[['endless','brutal','laser'],['endless','hairline','comet'],['rush','calm','wall'],['adventure','calm','boss'],['daily','calm','echo'],['event','calm','tide']]){await start({mode,diff,world:0});await p.evaluate(k=>{const g=__t.g;g.killer=k;g.wave=9;g.score=70000;Object.assign(g.run,{waves:9,bosses:2,bossIds:['prism'],grazes:90,perfect:30});g.finish(k==='wall')},k);await p.waitForFunction(()=>__t.phase==='results'&&__t.UI.screen()==='results');await sleep(250);await p.evaluate(()=>document.querySelectorAll('details').forEach(d=>d.open=true));await read('results '+mode)}
+  for(const k of['bullet','zone','shockwave','spinner','missile','pendulum','lattice','boomerang','shears','fuse','fate','other'])await ui('results '+k,k=>{const g=__t.g;g.killer=k;__t.UI.results({...g.run,cause:k,fate:k==='fate'?'death':''},{L0:{level:3,into:1,need:9},L1:{level:3,into:2,need:9},xp:5,coins:5,ach:[],fresh:[],story:[],sea:{got:[]},m0:0,m1:0,pb:false,old:0},{mode:'endless',diff:'calm'},__t.go,null)},k);
+  await ui('picture',()=>document.querySelector('[data-a=pic]').click());await start({mode:'training',diff:'calm',drill:'walls',world:0,back:{mode:'endless',diff:'calm'}});await read('practice');
+  await ui('challenges',async()=>{const{CH}=await import('./js/challenges.js');document.querySelector('#tip').hidden=false;document.querySelector('#tip').innerHTML=Object.values(CH).map(c=>`<b>${c.name}</b><span>${typeof c.hint==='function'?c.hint({need:7}):c.hint}</span>`).join('')});
+  if(lang==='tr')for(const t of await p.evaluate(async()=>[...(await import('./js/lang.js')).missed]))left.add(t);
+  assert.deepEqual(err,[]);await c.close();
+  if(size[0]<700)for(const f of['how-to-play','privacy']){const c=await br.newContext(),q=await c.newPage();await q.goto(U+(lang==='tr'?'tr/':'')+f+'.html');const t=await q.evaluate(()=>{for(const e of document.querySelectorAll('[lang]:not(html),script,style,nav'))e.remove();return document.body.innerText});for(const s of t.split('\n'))if(s.trim()!=='Türkçe'&&(lang==='tr'?/\b(the|your|you|and|with|this|that)\b/i.test(s):/[çğışÇĞİŞ]/.test(s)))bad.push([lang,f,s]);await c.close()}
+}
+// Whatever the Turkish page passed through untouched has to be a name, a number or one of SAME.
+const names=new Set([...SAME,...COSMETICS.theme.filter(t=>t.grp).map(t=>t.name)]);const odd=[...left].filter(t=>!names.has(t)&&/[a-z]{2}/i.test(t)&&!/nojs|^then reload/.test(t)&&!/[çğıöşüÇĞİÖŞÜ]/.test(t));if(process.env.LIST)console.log('left as it was:\n'+odd.join('\n'));
+for(const t of odd)bad.push(['tr','left as it was',t]);await br.close();const uniq=[...new Map(bad.map(b=>[b[0]+b[2],b])).values()];for(const b of uniq)console.log(b.join(' | '));console.log(`${pages} screens, ${texts} texts, ${uniq.length} in the wrong language`);process.exit(uniq.length?1:0);

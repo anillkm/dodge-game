@@ -25,6 +25,7 @@ export const packPath=p=>({w:p.w,p:pack64(p.b)});
 export function keepGhost(path,score,day){const g=myGhost();if(day===today()&&(!g||score>g.score))LS('echoskim.ghost',{day,score,path})}
 export const freshGhost=()=>{world.at=0;return loadGhost()}; // the server took this run as the ghost of the day
 // ---- leagues ----
+export const bondTop=p=>call('/api/bond?p='+p+'&id='+(store.acct?store.acct.id:''));
 export const league=()=>call('/api/league?id='+(store.acct?store.acct.id:''));
 // ---- balance counter: mode, difficulty, world, wave and cause. Nothing about the player ----
 export const count=(run,o,cause)=>{fetch(base()+'/api/end',{method:'POST',keepalive:true,body:JSON.stringify({mode:o.mode,diff:['daily','event','rival'].includes(o.mode)?'standard':o.diff,world:run.world,wave:run.wave,cause,secs:Math.round(run.time)})}).catch(()=>{})};
