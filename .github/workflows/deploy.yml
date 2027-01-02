@@ -30,7 +30,7 @@ jobs:
           - { name: from inside another app, eng: 'chromium webkit', run: 'node --no-warnings tests/inapp.mjs $SITE chromium,webkit' }
           - { name: titles, run: 'node --no-warnings tests/titles.mjs $SITE' }
           - { name: the bond can be survived, eng: 'none', run: 'node --no-warnings tests/bond.mjs' }
-          - { name: the bond, run: 'node --no-warnings tests/bond.mjs http://localhost:8080/ chromium,firefox,webkit' }
+          - { name: the bond, run: 'node --no-warnings tests/bond.mjs http://localhost:8081/ chromium,firefox,webkit' }
           - { name: after a run, eng: 'chromium', run: 'node --no-warnings tests/after.mjs public chromium' }
           - { name: every screen in its own language, eng: 'chromium', run: 'node --no-warnings tests/sweep.mjs public' }
           - { name: awards and the season reward, eng: 'chromium', run: 'node --no-warnings tests/awards.mjs $SITE chromium 8441' }

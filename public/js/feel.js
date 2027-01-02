@@ -31,7 +31,7 @@ export function under(c,g){
 }
 // The run is over: everything steps back except what ended it, and that gets a ring and its name.
 export function last(c,g){
-  const f=of(g),h=f.hit;if(g.state!=='dying'||!h)return;f.dead=true;const k=ease(g.dieT/.5),S=800;c.save();c.globalAlpha=.5*k;c.fillStyle=g.pal.bg;c.fillRect(0,0,S,S);c.globalAlpha=1;h.h.draw(c,g);
+  const f=of(g),h=f.hit;if(g.state!=='dying'||!h)return;f.dead=true;const k=ease(g.dieT/.5),S=800;c.save();c.globalAlpha=.5*k;c.fillStyle=g.pal.bg;c.fillRect(0,0,S,S);c.globalAlpha=1;if(h.h.draw)h.h.draw(c,g);
   const dot=h.h.x!==undefined&&Math.hypot(h.h.x-h.x,h.h.y-h.y)<90,x=dot?h.h.x:h.x+Math.cos(h.a)*8,y=dot?h.h.y:h.y+Math.sin(h.a)*8,r=dot?cl((h.h.r||9)+13,20,60):22,ink=style.light?'#3a1d5c':'#ffffff';
   c.globalAlpha=k;c.strokeStyle=ink;c.lineWidth=3;c.beginPath();c.arc(x,y,r+(1-k)*22*amp(),0,TAU);edge(c,4);
   const s=T(h.name);c.font='700 17px Text, sans-serif';c.textAlign='center';const w=c.measureText(s).width+20,X=cl(x,w/2+70,S-w/2-70),Y=y<150?y+r+30:y-r-24;c.fillStyle=style.light?'rgba(255,255,255,.9)':'rgba(5,4,12,.85)';c.fillRect(X-w/2,Y-16,w,26);c.fillStyle=ink;c.fillText(s,X,Y+3);c.restore()}

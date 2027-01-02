@@ -3,8 +3,8 @@
 const ID='__ID__',FILES=__FILES__,SUMS=__SUMS__,CDN='',C='echoskim-'+ID;
 self.addEventListener('install',e=>e.waitUntil((async()=>{
   const c=await caches.open(C);
-  try{await Promise.all(FILES.map(async f=>{let r;const s=SUMS[f]; // a file with a known sum may come from what the browser just loaded, or from our other address
-    for(let i=0;i<3;i++)try{const far=s&&CDN&&!i,a=new AbortController(),w=far&&setTimeout(()=>a.abort(),15000);r=await fetch((far?CDN+f:f)+(/^\/fonts/.test(f)?'?v=2':''),{cache:s&&!i?'default':'reload',credentials:'same-origin',signal:a.signal,...(s?{integrity:s}:{})});if(r.ok){const h=new Headers(r.headers);h.delete('content-encoding');h.delete('content-length');r=new Response(await r.blob(),{headers:h});clearTimeout(w);break}}catch(x){if(i>1)throw x;await new Promise(d=>setTimeout(d,800*(i+1)))}
+  try{await Promise.all(FILES.map(async f=>{let r;const s=SUMS[f]; // a file with a known sum may come from what the browser just loaded, or from our other address. The style sheet differs there, so it comes from here
+    for(let i=0;i<3;i++)try{const far=s&&CDN&&!i&&!f.endsWith('.css'),a=new AbortController(),w=far&&setTimeout(()=>a.abort(),15000);r=await fetch((far?CDN+f:f)+(/^\/fonts/.test(f)?'?v=2':''),{cache:s&&!i?'default':'reload',credentials:'same-origin',signal:a.signal,...(s?{integrity:s}:{})});if(r.ok){const h=new Headers(r.headers);h.delete('content-encoding');h.delete('content-length');r=new Response(await r.blob(),{headers:h});clearTimeout(w);break}}catch(x){if(i>1)throw x;await new Promise(d=>setTimeout(d,800*(i+1)))}
     if(!r||!r.ok)throw new Error(f);const t=await r.clone().text();if(f==='/'&&!t.includes('/a/'+ID+'/'))throw new Error('another release');await c.put(f,r)}))}
   catch(x){await caches.delete(C);throw x}
   await self.skipWaiting()})()));
