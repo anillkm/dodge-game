@@ -1,0 +1,7 @@
+// The name of a friend stays readable beside every way to play, on every width and in both languages. Usage: node tests/rows.mjs <url> [engines]
+import {createRequire} from 'node:module';import assert from 'node:assert/strict';
+const pw=createRequire(process.env.PW||import.meta.url)('playwright'),[url,eng='chromium']=process.argv.slice(2);
+for(const e of eng.split(',')){const br=await pw[e].launch();for(const w of[320,390,600,768,1280]){const p=await br.newPage({viewport:{width:w,height:700}});await p.goto(url);await p.waitForSelector('.home .play');
+  for(const[st,l]of[['Online',['Duel','The Bond','Group']],['Çevrimiçi',['Düello','İkili Bağ','Grup']]]){const r=await p.evaluate(([st,l])=>{const s=window.__s||(window.__s=document.querySelector('.home').parentElement);s.innerHTML='<div class="sheet" data-raw><ul class="list"><li class="li"><div class="onm"><span class="onm2"><b>Fourteen chars</b><small class="isn">'+st+'</small></span></div><div class="row">'+l.concat('...').map(x=>'<button class="btn osm">'+x+'</button>').join('')+'</div></li></ul></div>';
+    const b=q=>s.querySelector(q).getBoundingClientRect(),last=[...s.querySelectorAll('.osm')].map(x=>x.getBoundingClientRect());return{name:b('.onm2').width,on:b('.isn').width,right:Math.max(...last.map(x=>x.right)),w:innerWidth}},[st,l]);
+    assert.ok(r.name>90&&r.on>40&&r.right<=r.w,e+' '+w+' '+st+' '+JSON.stringify(r));if(process.env.SHOT&&w===390&&st!=='Online')await p.screenshot({path:process.env.SHOT})}await p.close()}await br.close();console.log('ok '+e)}

@@ -33,6 +33,7 @@ jobs:
           - { name: the bond, run: 'node --no-warnings tests/bond.mjs http://localhost:8081/ chromium,firefox,webkit' }
           - { name: after a run, eng: 'chromium', run: 'node --no-warnings tests/after.mjs public chromium' }
           - { name: every screen in its own language, eng: 'chromium', run: 'node --no-warnings tests/sweep.mjs public' }
+          - { name: friends stay readable, run: 'node --no-warnings tests/rows.mjs http://localhost:8080/ chromium,webkit,firefox' }
           - { name: awards and the season reward, eng: 'chromium', run: 'node --no-warnings tests/awards.mjs $SITE chromium 8441' }
           - { name: keys touch mouse and gamepad, run: 'node --no-warnings tests/input.mjs public chromium,webkit,firefox' }
           - { name: seasons, run: 'node --no-warnings tests/season.mjs $SITE' }
